@@ -350,10 +350,20 @@ function AppProvider({ children }) {
     </AppContext.Provider>
   );
 }
+// The official USAM logo (UI-01, order 017): the owner's PNG, copied unedited
+// from the brand files into public/brand/. Never traced or redrawn. The PNG
+// has a white background; CSS blends it into light and dark surfaces
+// (multiply on light, invert + screen on dark), so the file stays untouched.
+// variant="nav" is the navigation file (1000x559), "full" the main one (900x491).
+// eslint-disable-next-line react/prop-types -- internal component
+function UsamLogo({ variant = "nav", className = "", decorative = false }) {
+  const [src, w, h] = variant === "full" ? ["/brand/usam-logo.png", 900, 491] : ["/brand/usam-navigation-logo.png", 1000, 559];
+  return <img className={`usam-logo ${className}`} src={src} width={w} height={h} alt={decorative ? "" : "USAM"} decoding="async" />;
+}
 function Brand({ compact = false }) {
   return (
     <Link to="/" className="brand" aria-label="USAM Communities">
-      <img className="brand-logo" src="/usam-wordmark.png" alt="USAM" />
+      <UsamLogo className="brand-logo" />
       {!compact && (
         <span className="brand-type">
           <span>COMMUNITIES</span>
@@ -598,7 +608,7 @@ function HeroVisual() {
       <div className="visual-line line-a" />
       <div className="visual-line line-b" />
       <div className="visual-center">
-        <img className="visual-logo" src="/usam-wordmark.png" alt="" />
+        <UsamLogo className="visual-logo on-dark" decorative />
         <strong>COMMUNITIES</strong>
       </div>
       <div className="visual-chip chip-a">
