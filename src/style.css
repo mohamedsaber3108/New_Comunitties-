@@ -3043,13 +3043,18 @@ strong {
   width: 108px;
   height: 60px;
   object-fit: contain;
-  filter: brightness(0) invert(1);
 }
-:root[data-theme="dark"] .brand-logo {
-  filter: brightness(0) invert(1);
+/* UI-01: the official logo PNG has a white background. On light surfaces
+   multiply hides the white; on dark surfaces invert + screen shows white
+   letters and hides the (now black) background. The file is not edited. */
+.usam-logo {
+  mix-blend-mode: multiply;
 }
+.visual-logo.on-dark,
+:root[data-theme="dark"] .brand-logo,
 .footer .brand-logo {
-  filter: brightness(0) invert(1);
+  filter: invert(1);
+  mix-blend-mode: screen;
 }
 .sidebar .brand-logo {
   height: 39px;
