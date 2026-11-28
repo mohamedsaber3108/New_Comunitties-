@@ -15,7 +15,7 @@ const STATUSES = ["pending", "approved", "rejected", "expired", "needs_review"];
 const stale = () => Object.assign(new Error("request_stale"), { status: 409 });
 
 export function registerApprovalRoutes(app, deps) {
-  const { sequelize, Op, User, Plan, Subscription, PaymentAttempt, ApprovalRequest, auth, admin, fail, audit, notify, hasRole } = deps;
+  const { sequelize, Op, User, Plan, Subscription, PaymentAttempt, ApprovalRequest, auth, admin, fail, audit, notify, hasRole, denyStaff } = deps;
 
   const text = (v) => (typeof v === "string" ? v.trim() : "");
 
@@ -76,7 +76,7 @@ export function registerApprovalRoutes(app, deps) {
       await expireOld();
       const status = STATUSES.includes(req.query.status) ? req.query.status : "pending";
       // needs_review: super_admin only. Includes approved rows whose action never ran.
-      if (status === "needs_review" && !hasRole(req.user, "super_admin")) return fail(res, 403, "super_admin_required");
+      if (status === "needs_review" && !hasRole(req.user, "super_admin")) return denyStaff(req, res, "super_admin_required");
       const where =
         status === "needs_review"
           ? { [Op.or]: [{ status: "needs_review" }, { status: "approved", executedAt: null }] }
@@ -118,8 +118,8 @@ export function registerApprovalRoutes(app, deps) {
     const r = await ApprovalRequest.findByPk(req.params.id);
     if (!r) return fail(res, 404, "not_found"), null;
     if (r.action === "activate_subscription" && !hasRole(req.user, "super_admin"))
-      return fail(res, 403, "super_admin_required"), null;
-    if (r.requestedById === req.user.id) return fail(res, 403, "self_approval_forbidden"), null;
+      return denyStaff(req, res, "super_admin_required"), null;
+    if (r.requestedById === req.user.id) return denyStaff(req, res, "self_approval_forbidden", "another_admin"), null;
     if (r.status !== "pending") return fail(res, 409, "request_not_pending"), null;
     if (r.expiresAt <= new Date()) {
       await ApprovalRequest.update({ status: "expired" }, { where: { id: r.id, status: "pending" } });

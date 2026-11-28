@@ -125,4 +125,34 @@ test.describe.serial("admin operations", () => {
     await admin.ctx.close();
     await guest.ctx.close();
   });
+
+  test("COM-ADM-01: roles catalogue is read-only, and a refused member shows in the audit log", async ({ browser }) => {
+    const admin = await person(browser, "Rana", "admin");
+    const member = await person(browser, "Murad");
+    // A member who opens the admin page is refused, and that is logged.
+    await member.page.goto("/admin");
+    await expect(member.page.getByText("You do not have access")).toBeVisible();
+    const res = await member.page.request.get("/api/v1/admin/users");
+    expect(res.status()).toBe(403);
+
+    await admin.page.goto("/admin");
+    await admin.page.getByRole("button", { name: "Roles", exact: true }).click();
+    const table = admin.page.locator("table.roles-table");
+    await expect(table).toBeVisible();
+    await expect(table.getByRole("columnheader", { name: /Super admin/ })).toBeVisible();
+    const grant = table.getByRole("row", { name: /Grant admin or super admin/ });
+    await expect(grant.getByRole("cell")).toHaveText(["No", "No", "No", "Yes"]);
+    // Nothing on the page can change a role.
+    await expect(admin.page.locator(".settings-form").getByRole("button")).toHaveCount(0);
+
+    await admin.page.getByRole("button", { name: "Audit log", exact: true }).click();
+    await admin.page.getByLabel("Refused attempts only").check();
+    await admin.page.getByRole("button", { name: "Filter", exact: true }).click();
+    const row = admin.page.locator(".audit-row", { hasText: "GET /api/v1/admin/users" }).first();
+    await expect(row).toBeVisible();
+    await expect(row.getByText("access_denied")).toBeVisible();
+    await expect(row.getByText("Murad")).toBeVisible();
+    await admin.ctx.close();
+    await member.ctx.close();
+  });
 });

@@ -7462,26 +7462,108 @@ function AdminJobsPanel() {
   );
 }
 // --- Admin: audit log viewer (wires /admin/audit) -------------------------
+// Read-only. Filters go to the server (action, denied only, from/to dates);
+// each row names its actor. Rows cannot be edited anywhere (insert-only).
 function AdminAuditPanel() {
   const [, L] = useText();
   const [page, setPage] = useState(1);
-  const { data, loading, error } = useData(`/admin/audit?page=${page}`);
+  const [form, setForm] = useState({ action: "", from: "", to: "", denied: false });
+  const [applied, setApplied] = useState(form);
+  const query = new URLSearchParams({ page: String(page) });
+  if (applied.denied) query.set("denied", "true");
+  else if (applied.action.trim()) query.set("action", applied.action.trim());
+  if (applied.from) query.set("from", applied.from);
+  if (applied.to) query.set("to", applied.to);
+  const { data, loading, error } = useData(`/admin/audit?${query}`);
+  const roleName = (r) =>
+    ({
+      member: L("عضو", "Member"),
+      moderator: L("مشرف", "Moderator"),
+      admin: L("مدير", "Admin"),
+      super_admin: L("مدير عام", "Super admin"),
+    })[r] || r;
   return (
     <div className="settings-form">
       <h2>{L("سجل التدقيق", "Audit log")}</h2>
+      <p className="muted">
+        {L(
+          "للقراءة فقط. الصفوف تُضاف ولا تُعدَّل ولا تُحذف.",
+          "Read only. Rows are added and never changed or deleted.",
+        )}
+      </p>
+      <form
+        className="audit-filters"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setPage(1);
+          setApplied(form);
+        }}
+      >
+        <label>
+          {L("الإجراء", "Action")}
+          <input
+            value={form.action}
+            disabled={form.denied}
+            aria-describedby="audit-action-hint"
+            placeholder="suspend_user"
+            onChange={(e) => setForm({ ...form, action: e.target.value })}
+          />
+        </label>
+        <label>
+          {L("من", "From")}
+          <input type="date" value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} />
+        </label>
+        <label>
+          {L("إلى", "To")}
+          <input type="date" value={form.to} onChange={(e) => setForm({ ...form, to: e.target.value })} />
+        </label>
+        <label className="check-row">
+          <input
+            type="checkbox"
+            checked={form.denied}
+            onChange={(e) => setForm({ ...form, denied: e.target.checked })}
+          />
+          {L("محاولات مرفوضة فقط", "Refused attempts only")}
+        </label>
+        <small id="audit-action-hint" className="muted">
+          {L("مع «المرفوضة فقط» لا يُستخدم حقل الإجراء.", "With refused only, the action field is not used.")}
+        </small>
+        <button className="button button-outline" type="submit">
+          {L("تصفية", "Filter")}
+        </button>
+      </form>
+      <p className="sr-only" role="status" aria-live="polite">
+        {data ? L(`${data.total} صف`, `${data.total} rows`) : ""}
+      </p>
       <Loadable loading={loading} error={error}>
-        <div className="audit-list">
-          {data?.items?.map((a) => (
-            <div className="audit-row" key={a.id}>
-              <strong>{a.action}</strong>
-              <span className="muted">
-                {a.subjectType}:{String(a.subjectId).slice(0, 8)}
-                {a.details ? ` · ${a.details}` : ""}
-              </span>
-              <small>{new Date(a.createdAt).toLocaleString()}</small>
-            </div>
-          ))}
-        </div>
+        {data?.items?.length ? (
+          <div className="audit-list" role="list">
+            {data.items.map((a) => (
+              <div className="audit-row" role="listitem" key={a.id}>
+                <strong>{a.action}</strong>
+                {/* Routes and codes are Latin text: keep them left-to-right in Arabic. */}
+                <bdi dir="ltr" className="muted">
+                  {a.subjectType}:{String(a.subjectId).slice(0, a.subjectType === "route" ? 80 : 8)}
+                  {a.details ? ` · ${a.details}` : ""}
+                </bdi>
+                <span>
+                  {a.actor ? (
+                    <>
+                      <bdi>{a.actor.name}</bdi> · {roleName(a.actor.role)}
+                    </>
+                  ) : a.UserId ? (
+                    L("مستخدم غير معروف", "Unknown user")
+                  ) : (
+                    L("النظام", "System")
+                  )}
+                </span>
+                <small>{new Date(a.createdAt).toLocaleString()}</small>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty icon={Shield} title={L("لا توجد صفوف لهذه التصفية", "No rows for this filter")} />
+        )}
         {data && data.totalPages > 1 && (
           <div className="pagination-row">
             <button
@@ -7503,6 +7585,71 @@ function AdminAuditPanel() {
             </button>
           </div>
         )}
+      </Loadable>
+    </div>
+  );
+}
+// --- Admin: role and permission catalogue (wires /admin/roles) ------------
+// Read-only: what each role may do and how many accounts hold it. Role
+// changes stay in the Users tab (super admin only for admin roles).
+function AdminRolesPanel() {
+  const [, L] = useText();
+  const { lang } = useApp();
+  const { data, loading, error } = useData("/admin/roles");
+  const roles = data?.roles || [];
+  const rank = Object.fromEntries(roles.map((r) => [r.key, r.rank]));
+  return (
+    <div className="settings-form">
+      <h2>{L("الأدوار والصلاحيات", "Roles and permissions")}</h2>
+      <p className="muted">
+        {L(
+          "للقراءة فقط. هذا ما يسمح به الخادم لكل دور.",
+          "Read only. This is what the server allows each role.",
+        )}
+      </p>
+      <Loadable loading={loading} error={error}>
+        <div className="table-scroll">
+          <table className="roles-table">
+            <caption className="sr-only">{L("صلاحيات كل دور", "Permissions per role")}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{L("الصلاحية", "Permission")}</th>
+                {roles.map((r) => (
+                  <th scope="col" key={r.key}>
+                    {lang === "ar" ? r.nameAr : r.nameEn}
+                    <small className="muted"> ({r.accounts})</small>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {(data?.permissions || []).map((p) => (
+                <tr key={p.key}>
+                  <th scope="row">
+                    {lang === "ar" ? p.ar : p.en}
+                    {(p.noteEn || p.noteAr) && (
+                      <small className="muted"> · {lang === "ar" ? p.noteAr : p.noteEn}</small>
+                    )}
+                  </th>
+                  {roles.map((r) => {
+                    const yes = r.rank >= rank[p.minRole];
+                    return (
+                      <td key={r.key} className={yes ? "yes" : "no"}>
+                        {yes ? L("نعم", "Yes") : L("لا", "No")}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <h3>{L("قواعد لكل الأدوار", "Rules for every role")}</h3>
+        <ul>
+          {(data?.rules || []).map((r, i) => (
+            <li key={i}>{lang === "ar" ? r.ar : r.en}</li>
+          ))}
+        </ul>
       </Loadable>
     </div>
   );
@@ -7638,6 +7785,7 @@ function AdminPage() {
           ["flags", L("الميزات", "Feature flags")],
           ["cms", L("المحتوى", "CMS")],
           ["jobs", L("المهام الخلفية", "Background jobs")],
+          ["roles", L("الأدوار", "Roles")],
           ["audit", L("سجل التدقيق", "Audit log")],
         ]
           // Moderators only work the reports queue; every other tab calls
@@ -7730,6 +7878,7 @@ function AdminPage() {
         <AdminCmsPanel refresh={refresh} setRefresh={setRefresh} />
       )}
       {tab === "jobs" && <AdminJobsPanel />}
+      {tab === "roles" && <AdminRolesPanel />}
       {tab === "audit" && <AdminAuditPanel />}
       {tab === "subscriptions" && (
         <Loadable loading={subscriptions.loading} error={subscriptions.error}>
