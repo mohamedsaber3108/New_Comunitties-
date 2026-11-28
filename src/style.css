@@ -2042,6 +2042,55 @@ strong {
   gap: 7px;
   margin-bottom: 27px;
 }
+/* COM-ADM-02: admin tabs in labelled groups; wraps instead of one long row. */
+.admin-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 22px;
+  margin-bottom: 27px;
+}
+.admin-nav-group {
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+}
+.admin-nav-label {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.admin-nav .admin-tabs {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  margin-bottom: 0;
+}
+.chart-table {
+  margin-block-start: 6px;
+  font-size: 12px;
+}
+.chart-table table {
+  border-collapse: collapse;
+  inline-size: 100%;
+}
+.chart-table th,
+.chart-table td {
+  border-block-end: 1px solid var(--line);
+  padding: 4px 8px;
+  text-align: start;
+}
+.stale-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--ink);
+}
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
