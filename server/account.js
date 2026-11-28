@@ -30,6 +30,7 @@ export function registerAccountRoutes(app, deps) {
     fail,
     clean,
     audit,
+    denyStaff,
     publicPlan,
     publicUser,
     contains,
@@ -203,7 +204,7 @@ export function registerAccountRoutes(app, deps) {
       // (suspend, reinstate or role change); an admin manages members and
       // moderators only.
       if (["admin", "super_admin"].includes(target.role) && req.user.role !== "super_admin")
-        return fail(res, 403, "super_admin_required");
+        return denyStaff(req, res, "super_admin_required");
       if (action === "suspend") {
         await target.update({
           status: "suspended",
@@ -227,13 +228,13 @@ export function registerAccountRoutes(app, deps) {
           ["admin", "super_admin"].includes(role) &&
           req.user.role !== "super_admin"
         )
-          return fail(res, 403, "super_admin_required");
+          return denyStaff(req, res, "super_admin_required");
         // An admin cannot demote another admin/super_admin.
         if (
           ["admin", "super_admin"].includes(target.role) &&
           req.user.role !== "super_admin"
         )
-          return fail(res, 403, "super_admin_required");
+          return denyStaff(req, res, "super_admin_required");
         await target.update({ role });
         // A role change signs the target out everywhere (server-side delete).
         const revoked = await Session.destroy({ where: { UserId: target.id } });
@@ -325,12 +326,16 @@ export function registerAccountRoutes(app, deps) {
       const range = {};
       for (const [k, op] of [["from", Op.gte], ["to", Op.lte]]) {
         if (!req.query[k]) continue;
-        const d = new Date(String(req.query[k]));
+        // ISO shape only (2026-11-28 or 2026-11-28T10:00...), so "1" is not a date.
+        // A bare date is a UTC day; a bare ?to= date covers the whole day.
+        const raw = String(req.query[k]);
+        if (!/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(raw)) return fail(res, 400, "invalid_date");
+        const d = new Date(raw);
         if (Number.isNaN(d.getTime())) return fail(res, 400, "invalid_date");
-        // A bare date in ?to= means the whole of that day.
-        if (k === "to" && /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.to))) d.setUTCHours(23, 59, 59, 999);
+        if (k === "to" && raw.length === 10) d.setUTCHours(23, 59, 59, 999);
         range[op] = d;
       }
+      if (range[Op.gte] && range[Op.lte] && range[Op.gte] > range[Op.lte]) return fail(res, 400, "invalid_date_range");
       if (Object.getOwnPropertySymbols(range).length) where.createdAt = range;
       const { rows, count } = await AuditLog.findAndCountAll({
         where,
@@ -365,7 +370,9 @@ export function registerAccountRoutes(app, deps) {
   // plus how many accounts hold each role. Grants nothing.
   app.get("/api/v1/admin/roles", auth, admin, async (req, res, next) => {
     try {
+      // Accounts not deleted (suspended accounts are counted).
       const counts = await User.findAll({
+        where: { isDeleted: false },
         attributes: ["role", [sequelize.fn("COUNT", sequelize.col("id")), "n"]],
         group: ["role"],
         raw: true,

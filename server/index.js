@@ -383,26 +383,44 @@ app.use("/api", (req, res, next) =>
 // ---- Role-based access control -----------------------------------------
 // Role hierarchy: member < moderator < admin < super_admin.
 // ROLE_RANK lives in server/roles.js with the read-only catalogue.
-// A signed-in caller refused by a role guard is written to the audit log
-// (COM-ADM-01) as access_denied / access_denied_mfa, at most once a minute
-// per user and route, so a retry loop cannot flood the log. Logging never
-// delays or changes the 403.
+// A signed-in caller refused by a staff permission check is written to the
+// audit log (COM-ADM-01): access_denied (role guard), access_denied_mfa (no
+// two-factor) or the handler's own code (super_admin_required,
+// self_approval_forbidden). The route is the PATTERN (/admin/users/:id), not
+// the raw URL, so walking ids cannot create one row per id. At most one row
+// per user, action and route a minute, and at most 60 rows per user an hour.
+// Logging never delays or changes the 403.
 const deniedSeen = new Map();
+const deniedPerUser = new Map();
 function logDenied(req, action, need) {
-  const route = `${req.method} ${req.baseUrl || ""}${req.path}`.slice(0, 80);
+  if (!req.user) return;
+  const pattern = req.route?.path ? `${req.baseUrl || ""}${req.route.path}` : `${req.baseUrl || ""}${req.path}`;
+  const route = `${req.method} ${pattern}`.slice(0, 80);
   const key = `${req.user.id}|${action}|${route}`;
   const now = Date.now();
   if (now - (deniedSeen.get(key) || 0) < 60_000) return;
-  if (deniedSeen.size > 5000) deniedSeen.clear();
+  const hour = deniedPerUser.get(req.user.id);
+  const bucket = hour && now - hour.start < 3_600_000 ? hour : { start: now, n: 0 };
+  if (bucket.n >= 60) return;
+  bucket.n++;
+  deniedPerUser.set(req.user.id, bucket);
+  // Drop only expired entries, so the limits hold when the maps grow.
+  if (deniedSeen.size > 5000) for (const [k, t] of deniedSeen) if (now - t >= 60_000) deniedSeen.delete(k);
+  if (deniedPerUser.size > 5000) for (const [k, b] of deniedPerUser) if (now - b.start >= 3_600_000) deniedPerUser.delete(k);
   deniedSeen.set(key, now);
   AuditLog.create({
     UserId: req.user.id,
-    action,
+    action: String(action).slice(0, 80),
     subjectType: "route",
     subjectId: route,
-    details: `role=${req.user.role} need=${need}`,
+    details: `role=${req.user.role} need=${need}`.slice(0, 200),
   }).catch((err) => logger.warn("audit.denied_write_failed", { error: String(err.message || err) }));
 }
+// For staff refusals decided inside a handler: log, then send the 403.
+const denyStaff = (req, res, code, need = "super_admin") => {
+  logDenied(req, code, need);
+  return fail(res, 403, code);
+};
 const atLeast = (role) => (req, res, next) => {
   if (!req.user) return signInRequired(req, res);
   if (ROLE_RANK[req.user.role] < ROLE_RANK[role]) {
@@ -4150,7 +4168,7 @@ app.patch(
       // Break-glass path. Once the real payment provider is live, only a
       // super_admin may bypass it (the action is audited either way).
       if (paymob.isConfigured() && !hasRole(req.user, "super_admin"))
-        return fail(res, 403, "super_admin_required");
+        return denyStaff(req, res, "super_admin_required");
       const item = await Subscription.findByPk(req.params.id, {
         include: [Plan],
       });
@@ -4350,6 +4368,7 @@ const routeDeps = {
   fail,
   clean,
   audit,
+  denyStaff,
   notify,
   authLimit,
   paidAccess,

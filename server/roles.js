@@ -2,9 +2,10 @@
 //
 // This mirrors the route guards in server/index.js and the table in
 // documentation/04-Backend/RBAC.md. It grants nothing: guards stay in code.
-// Each permission with a `probe` route is checked against the real guards in
-// server/admin.test.js, so the catalogue cannot drift from what the server
-// enforces without a failing test.
+// Each permission lists `probes` (GET routes behind its guard) that
+// server/admin.test.js checks for every role, or says in `checkedBy` which
+// other test covers it. A permission with neither fails that test, so the
+// catalogue cannot drift from what the server enforces.
 
 export const ROLE_RANK = { member: 0, moderator: 1, admin: 2, super_admin: 3 };
 
@@ -23,20 +24,22 @@ export const PERMISSIONS = [
     ar: "الانضمام إلى مجتمع، النشر، التعليق، التفاعل، الحفظ، الإبلاغ",
     noteEn: "Verified email when required",
     noteAr: "مع بريد موثّق عند الطلب",
+    checkedBy: "member routes: server/api.test.js, server/permissions.test.js",
   },
   {
     key: "reports_queue",
     minRole: "moderator",
     en: "Work the reports queue; delete any post or comment",
     ar: "مراجعة البلاغات وحذف أي منشور أو تعليق",
-    probe: ["GET", "/admin/reports"],
+    probes: [["GET", "/admin/reports"]],
+    checkedBy: "deleting others’ posts: server/admin.test.js (moderator test)",
   },
   {
     key: "manage_content",
     minRole: "admin",
     en: "Create events, offers, challenges, groups, rooms; review organizations, mentors, submissions, contact",
     ar: "إنشاء الفعاليات والعروض والتحديات والمجموعات والغرف، ومراجعة المؤسسات والمرشدين والمشاركات والتواصل",
-    probe: ["GET", "/admin/events"],
+    probes: [["GET", "/admin/events"], ["GET", "/admin/organizations"], ["GET", "/admin/contact"]],
   },
   {
     key: "manage_users",
@@ -45,14 +48,14 @@ export const PERMISSIONS = [
     ar: "إيقاف الأعضاء وإعادتهم، والخطط وأكواد الخصم والمحتوى ومفاتيح الميزات",
     noteEn: "Only a super admin may act on an admin or super admin",
     noteAr: "المدير العام وحده يتصرف في حساب مدير أو مدير عام",
-    probe: ["GET", "/admin/users"],
+    probes: [["GET", "/admin/users"], ["GET", "/admin/plans"], ["GET", "/admin/coupons"], ["GET", "/admin/feature-flags"], ["GET", "/admin/cms"]],
   },
   {
     key: "analytics_audit",
     minRole: "admin",
     en: "Analytics, audit log, background jobs, this role catalogue",
     ar: "التحليلات وسجل التدقيق والمهام الخلفية وهذا الدليل",
-    probe: ["GET", "/admin/audit"],
+    probes: [["GET", "/admin/audit"], ["GET", "/admin/analytics?days=30"], ["GET", "/admin/outbox"], ["GET", "/admin/roles"]],
   },
   {
     key: "refunds",
@@ -61,6 +64,8 @@ export const PERMISSIONS = [
     ar: "طلب استرداد، والموافقة على طلب مدير آخر",
     noteEn: "Two-person rule: never your own request",
     noteAr: "قاعدة الشخصين: لا توافق على طلبك",
+    probes: [["GET", "/admin/approvals"]],
+    checkedBy: "two-person rule: server/payments.test.js",
   },
   {
     key: "manual_activation_request",
@@ -69,18 +74,21 @@ export const PERMISSIONS = [
     ar: "طلب تفعيل اشتراك يدويًا",
     noteEn: "A super admin approves it",
     noteAr: "يوافق عليه مدير عام",
+    probes: [["GET", "/admin/subscriptions"]],
   },
   {
     key: "manual_activation_approve",
     minRole: "super_admin",
     en: "Approve a manual activation (not your own)",
     ar: "الموافقة على تفعيل يدوي (ليس طلبك)",
+    checkedBy: "super_admin_required on approve: server/payments.test.js",
   },
   {
     key: "grant_roles",
     minRole: "super_admin",
     en: "Grant admin or super admin; change an admin\u2019s role",
     ar: "منح دور مدير أو مدير عام، وتغيير دور مدير",
+    checkedBy: "set_role as admin vs super admin: server/admin.test.js (COM-ADM-01 grant test)",
   },
 ];
 
@@ -102,11 +110,11 @@ export const RULES = [
     ar: "مع REQUIRE_ADMIN_MFA=true يُرفض الطاقم بلا تحقق بخطوتين في صفحات الطاقم.",
   },
   {
-    en: "Every refused staff route is written to the audit log as access_denied.",
-    ar: "كل رفض لصفحة طاقم يُسجَّل في سجل التدقيق باسم access_denied.",
+    en: "Every staff permission refusal is written to the audit log: access_denied, access_denied_mfa, super_admin_required, self_approval_forbidden (one row per user and route a minute, at most 60 an hour).",
+    ar: "كل رفض لصلاحية طاقم يُسجَّل في سجل التدقيق: access_denied و access_denied_mfa و super_admin_required و self_approval_forbidden (صف واحد لكل مستخدم ومسار في الدقيقة، و60 صفًا في الساعة كحد أقصى).",
   },
   {
-    en: "Audit log rows can be added but never changed or deleted (database trigger).",
-    ar: "صفوف سجل التدقيق تُضاف فقط ولا تُعدَّل ولا تُحذف (قاعدة في قاعدة البيانات).",
+    en: "The app can add audit log rows but never change or delete them (database trigger). The database owner role could still drop the trigger.",
+    ar: "التطبيق يضيف صفوف سجل التدقيق ولا يعدّلها ولا يحذفها (قاعدة في قاعدة البيانات). مالك قاعدة البيانات وحده يستطيع إزالة القاعدة.",
   },
 ];

@@ -534,23 +534,41 @@ test("COM-ADM-01: role catalogue matches the real guards", async () => {
   assert.equal(cat.status, 200);
   assert.deepEqual(cat.body.roles.map((r) => r.key), ["member", "moderator", "admin", "super_admin"]);
   for (const r of cat.body.roles) {
-    assert.equal(r.accounts, await User.count({ where: { role: r.key } }), `account count for ${r.key}`);
+    assert.equal(r.accounts, await User.count({ where: { role: r.key, isDeleted: false } }), `account count for ${r.key}`);
   }
   assert.ok(cat.body.permissions.length >= 8);
   assert.ok(cat.body.permissions.every((p) => !("probe" in p)), "probe routes stay server-side");
 
-  // Every permission with a probe route: below its minRole is refused, at or
-  // above it is allowed. A guard change without a catalogue change fails here.
-  const probed = PERMISSIONS.filter((p) => p.probe);
-  assert.ok(probed.length >= 4);
-  for (const p of probed) {
-    const [method, route] = p.probe;
-    for (const [role, cookie] of Object.entries(byRole)) {
-      const r = await req(route, method, null, cookie);
-      const allowed = ROLE_RANK[role] >= ROLE_RANK[p.minRole];
-      assert.equal(r.status, allowed ? 200 : 403, `${p.key}: ${role} on ${method} ${route}`);
+  // Every permission is either probed here or names the test that covers it.
+  for (const p of PERMISSIONS) assert.ok(p.probes?.length || p.checkedBy, `${p.key} has no probe and no checkedBy`);
+  // Every probe route: below the permission's minRole is refused, at or above
+  // it is allowed. A guard change without a catalogue change fails here.
+  let probes = 0;
+  for (const p of PERMISSIONS) {
+    for (const [method, route] of p.probes || []) {
+      for (const [role, cookie] of Object.entries(byRole)) {
+        const r = await req(route, method, null, cookie);
+        const allowed = ROLE_RANK[role] >= ROLE_RANK[p.minRole];
+        assert.equal(r.status, allowed ? 200 : 403, `${p.key}: ${role} on ${method} ${route}`);
+        probes++;
+      }
     }
   }
+  assert.ok(probes >= 60, `probed ${probes} role/route pairs`);
+  // grant_roles (super admin only): an admin may not grant admin, a super admin may.
+  await signup("catalogue-target@example.test");
+  const t = await User.findOne({ where: { email: "catalogue-target@example.test" } });
+  const asAdmin = await req(`/admin/users/${t.id}`, "PATCH", { action: "set_role", role: "admin" }, adminCookie);
+  assert.equal(asAdmin.status, 403);
+  assert.equal(asAdmin.body.error, "super_admin_required");
+  const asSuper = await req(`/admin/users/${t.id}`, "PATCH", { action: "set_role", role: "admin" }, byRole.super_admin);
+  assert.equal(asSuper.status, 200);
+  await new Promise((r) => setTimeout(r, 50));
+  // The in-handler refusal is logged too, with the route pattern, not the id.
+  const adminUser = await User.findOne({ where: { email: "catalogue-admin@example.test" } });
+  const logged = await AuditLog.findOne({ where: { UserId: adminUser.id, action: "super_admin_required" } });
+  assert.ok(logged, "super_admin_required is in the audit log");
+  assert.equal(logged.subjectId, "PATCH /api/v1/admin/users/:id");
 });
 
 test("COM-ADM-01: refused staff routes are logged once a minute, and the viewer filters them", async () => {
@@ -579,6 +597,9 @@ test("COM-ADM-01: refused staff routes are logged once a minute, and the viewer 
   assert.equal(inDay.body.total, 1, "a bare ?to= date covers the whole day");
   assert.equal((await req("/admin/audit?actorId=nope", "GET", null, adminCookie)).status, 400);
   assert.equal((await req("/admin/audit?from=not-a-date", "GET", null, adminCookie)).status, 400);
+  assert.equal((await req("/admin/audit?from=1", "GET", null, adminCookie)).status, 400);
+  assert.equal((await req("/admin/audit?from=2026-02-02&to=2026-01-01", "GET", null, adminCookie)).status, 400);
+  assert.equal((await req("/admin/audit?action[]=x", "GET", null, adminCookie)).status, 200);
   // Members cannot read the log.
   assert.equal((await req("/admin/audit", "GET", null, cookie)).status, 403);
 });

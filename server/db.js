@@ -983,26 +983,38 @@ export async function ensureIndexes({ log = () => {} } = {}) {
   return { created, trigram };
 }
 
-// Audit log rows are insert-only (COM-ADM-01, plan A-01): a database trigger
-// refuses every UPDATE and DELETE on AuditLogs, so not even the app's own
-// database user can rewrite history. Users are never hard-deleted today, so
-// the AuditLogs.UserId foreign key never needs an update. A future hard purge
-// (plan T-22) must keep audit rows (housekeeping already never deletes them).
-// Idempotent. Production gets it through migration 0008.
-export async function ensureAuditInsertOnly() {
+// Audit log rows are insert-only (COM-ADM-01, plan A-01): database triggers
+// refuse every UPDATE and DELETE on AuditLogs (and TRUNCATE on PostgreSQL),
+// so the app cannot rewrite history. The database role that OWNS the table
+// could still drop or disable the trigger; a separate owner role is a deploy
+// choice (see RBAC.md).
+// Nothing in the app updates or deletes audit rows: users are never
+// hard-deleted (the purge in housekeeping.js updates the user row and never
+// touches AuditLogs), so the AuditLogs.UserId foreign key never fires, and
+// no code calls sync({ alter }) or truncates the table. A future hard delete
+// (plan T-22) must keep audit rows.
+// Idempotent. Pass { transaction } to run inside a migration. PostgreSQL 11+
+// (EXECUTE FUNCTION). Production gets it through migration 0008.
+export async function ensureAuditInsertOnly({ transaction } = {}) {
   if (isMysql) return { enforced: false, reason: "mysql" };
+  const q = (sql) => sequelize.query(sql, { transaction });
   if (isPostgres) {
-    await sequelize.query(
+    await q(
       "CREATE OR REPLACE FUNCTION audit_log_insert_only() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'audit_log_insert_only'; END; $$ LANGUAGE plpgsql",
     );
-    await sequelize.query('DROP TRIGGER IF EXISTS audit_log_insert_only ON "AuditLogs"');
-    await sequelize.query(
-      'CREATE TRIGGER audit_log_insert_only BEFORE UPDATE OR DELETE ON "AuditLogs" FOR EACH ROW EXECUTE FUNCTION audit_log_insert_only()',
+    await q("DROP TRIGGER IF EXISTS audit_log_insert_only ON \"AuditLogs\"");
+    await q(
+      "CREATE TRIGGER audit_log_insert_only BEFORE UPDATE OR DELETE ON \"AuditLogs\" FOR EACH ROW EXECUTE FUNCTION audit_log_insert_only()",
+    );
+    await q("DROP TRIGGER IF EXISTS audit_log_no_truncate ON \"AuditLogs\"");
+    await q(
+      "CREATE TRIGGER audit_log_no_truncate BEFORE TRUNCATE ON \"AuditLogs\" FOR EACH STATEMENT EXECUTE FUNCTION audit_log_insert_only()",
     );
     return { enforced: true };
   }
+  // SQLite has no TRUNCATE; DELETE without WHERE is caught by the DELETE trigger.
   for (const op of ["UPDATE", "DELETE"]) {
-    await sequelize.query(
+    await q(
       `CREATE TRIGGER IF NOT EXISTS audit_log_no_${op.toLowerCase()} BEFORE ${op} ON "AuditLogs" BEGIN SELECT RAISE(ABORT, 'audit_log_insert_only'); END`,
     );
   }

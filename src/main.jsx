@@ -7494,6 +7494,7 @@ function AdminAuditPanel() {
           <input
             value={form.action}
             disabled={form.denied}
+            aria-describedby="audit-action-hint"
             placeholder="suspend_user"
             onChange={(e) => setForm({ ...form, action: e.target.value })}
           />
@@ -7514,25 +7515,34 @@ function AdminAuditPanel() {
           />
           {L("محاولات مرفوضة فقط", "Refused attempts only")}
         </label>
+        <small id="audit-action-hint" className="muted">
+          {L("مع «المرفوضة فقط» لا يُستخدم حقل الإجراء.", "With refused only, the action field is not used.")}
+        </small>
         <button className="button button-outline" type="submit">
           {L("تصفية", "Filter")}
         </button>
       </form>
+      <p className="sr-only" role="status" aria-live="polite">
+        {data ? L(`${data.total} صف`, `${data.total} rows`) : ""}
+      </p>
       <Loadable loading={loading} error={error}>
         {data?.items?.length ? (
-          <div className="audit-list">
+          <div className="audit-list" role="list">
             {data.items.map((a) => (
-              <div className="audit-row" key={a.id}>
+              <div className="audit-row" role="listitem" key={a.id}>
                 <strong>{a.action}</strong>
-                <span className="muted">
+                {/* Routes and codes are Latin text: keep them left-to-right in Arabic. */}
+                <bdi dir="ltr" className="muted">
                   {a.subjectType}:{String(a.subjectId).slice(0, a.subjectType === "route" ? 80 : 8)}
                   {a.details ? ` · ${a.details}` : ""}
-                </span>
+                </bdi>
                 <span>
                   {a.actor ? (
                     <>
                       <bdi>{a.actor.name}</bdi> · {roleName(a.actor.role)}
                     </>
+                  ) : a.UserId ? (
+                    L("مستخدم غير معروف", "Unknown user")
                   ) : (
                     L("النظام", "System")
                   )}
@@ -7583,7 +7593,7 @@ function AdminRolesPanel() {
       <h2>{L("الأدوار والصلاحيات", "Roles and permissions")}</h2>
       <p className="muted">
         {L(
-          "للقراءة فقط. هذا ما تسمح به الخادم لكل دور.",
+          "للقراءة فقط. هذا ما يسمح به الخادم لكل دور.",
           "Read only. This is what the server allows each role.",
         )}
       </p>
