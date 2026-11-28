@@ -974,21 +974,80 @@ function Empty({ icon: Icon = Layers, title, body, action, href }) {
     </div>
   );
 }
-function Loadable({ loading, error, onRetry, children }) {
-  const [t] = useText();
+// The states of a loaded screen (COM-ADM-02): loading, no permission, error,
+// and stale (a refresh failed but the last good data is still shown, with
+// its time). A failure never renders as zeros: the error replaces the data,
+// or the old data stays under a warning. Empty lists stay with each screen.
+// Pass a useData result with stateOf(x) to get stale data and a real retry.
+function stateOf(x) {
+  return { loading: x.loading, error: x.error, stale: x.stale, updatedAt: x.updatedAt, onRetry: x.reload };
+}
+// The same for a screen built from several loads: loading while any loads,
+// the first error wins, stale only if every failed load still holds data,
+// and Try again reloads all of them.
+function stateOfAll(...xs) {
+  const failed = xs.filter((x) => x.error);
+  return {
+    loading: xs.some((x) => x.loading),
+    error: failed[0]?.error || "",
+    stale: failed.length > 0 && failed.every((x) => x.stale),
+    updatedAt: Math.min(...xs.map((x) => x.updatedAt || Date.now())),
+    onRetry: () => xs.forEach((x) => x.reload()),
+  };
+}
+// eslint-disable-next-line react/prop-types -- internal component, props documented above
+function Loadable({ loading, error, onRetry, stale, updatedAt, children }) {
+  const [t, L] = useText();
+  const { lang } = useApp();
+  const retry = onRetry || (() => window.location.reload());
   if (loading)
     return (
-      <div className="skeleton-grid" aria-label={t.loading}>
+      <div className="skeleton-grid" role="status" aria-label={t.loading}>
         {[0, 1, 2].map((i) => (
           <div className="skeleton" key={i} />
         ))}
       </div>
     );
+  if (error === "forbidden" || error === "super_admin_required")
+    return (
+      <Empty
+        icon={Shield}
+        title={L("ليس لديك صلاحية لهذا القسم", "You do not have access to this section")}
+        body={L("اطلب الصلاحية من مدير عام.", "Ask a super admin for access.")}
+      />
+    );
+  if (error === "mfa_setup_required")
+    return (
+      <Empty
+        icon={Shield}
+        title={L("فعّل التحقق بخطوتين أولًا", "Turn on two-factor sign-in first")}
+        body={L("صفحات الطاقم تحتاج التحقق بخطوتين.", "Staff pages need two-factor sign-in.")}
+        action={L("افتح الإعدادات", "Open Settings")}
+        href="/settings"
+      />
+    );
+  // A permission refusal wins over old data: never keep showing it.
+  if (error && stale)
+    return (
+      <>
+        <div className="stale-banner" role="status">
+          <AlertCircle size={16} />
+          <span>
+            {L("تعذّر التحديث. هذه بيانات من", "Could not refresh. Showing data from")}{" "}
+            {updatedAt ? new Date(updatedAt).toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-GB") : ""}
+          </span>
+          <button className="button button-outline" onClick={retry}>
+            <RefreshCcw size={14} /> {t.retry}
+          </button>
+        </div>
+        {children}
+      </>
+    );
   if (error)
     return (
-      <div className="load-error">
+      <div className="load-error" role="alert">
         <Empty icon={AlertCircle} title={t.error} />
-        <button onClick={onRetry || (() => window.location.reload())}>
+        <button onClick={retry}>
           <RefreshCcw size={16} /> {t.retry}
         </button>
       </div>
@@ -1051,7 +1110,9 @@ function useData(url, refresh = 0, enabled = true) {
   const [data, setData] = useState(null),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
-    [loadedUrl, setLoadedUrl] = useState(null);
+    [loadedUrl, setLoadedUrl] = useState(null),
+    [updatedAt, setUpdatedAt] = useState(null),
+    [retries, setRetries] = useState(0);
   useEffect(() => {
     let active = true;
     if (!enabled || !url) {
@@ -1076,14 +1137,18 @@ function useData(url, refresh = 0, enabled = true) {
         if (!active) return;
         setData(x);
         setLoadedUrl(target);
+        setUpdatedAt(Date.now());
       })
       .catch((e) => active && setError(e.message))
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
-  }, [url, refresh, enabled]);
-  return { data, loading, error };
+  }, [url, refresh, enabled, retries]);
+  // stale: the last refresh failed but data from an earlier load of the same
+  // url is still held (shown with its time, never replaced by zeros).
+  const stale = !!error && data !== null && loadedUrl === url;
+  return { data, loading, error, stale, updatedAt, reload: () => setRetries((n) => n + 1) };
 }
 function Communities() {
   const [t, L] = useText();
@@ -5740,6 +5805,7 @@ function AdminWorkflowPanel({ refresh, setRefresh }) {
   return (
     <div className="settings-form">
       <h2>{L("طلبات التشغيل الجديدة", "New workflow requests")}</h2>
+      <Loadable {...stateOfAll(groups, rooms, partnerships)}>
       {groups.data?.items
         ?.flatMap((g) => g.GroupMemberships || [])
         .filter((m) => m.status === "pending")
@@ -5863,6 +5929,7 @@ function AdminWorkflowPanel({ refresh, setRefresh }) {
             </button>
           </div>
         ))}
+      </Loadable>
     </div>
   );
 }
@@ -5873,15 +5940,43 @@ function AdminAnalyticsPanel() {
   const [, L] = useText();
   const { lang } = useApp();
   const [days, setDays] = useState(30);
-  const { data, loading, error } = useData(`/admin/analytics?days=${days}`);
-  const Bars = ({ series, money }) => {
+  const { data, loading, error, stale, updatedAt, reload } = useData(`/admin/analytics?days=${days}`);
+  // Every chart has the same numbers as a table (COM-ADM-02), for screen
+  // readers and for anyone who wants the exact values. Called as a function,
+  // not <Bars/>, so a re-render does not remount it and close the table.
+  const Bars = ({ series, money, title }) => {
     const max = Math.max(1, ...series.map((d) => d.value));
+    const show = (v) => (money ? formatEgp(v, lang) : v);
     return (
-      <div className="analytics-bars" role="img" aria-label={series.map((d) => `${d.day}: ${d.value}`).join(", ")}>
-        {series.map((d) => (
-          <span key={d.day} title={`${d.day}: ${money ? formatEgp(d.value, lang) : d.value}`} style={{ blockSize: `${Math.max(2, (d.value / max) * 100)}%` }} />
-        ))}
-      </div>
+      <>
+        <div className="analytics-bars" aria-hidden="true">
+          {series.map((d) => (
+            <span key={d.day} title={`${d.day}: ${show(d.value)}`} style={{ blockSize: `${Math.max(2, (d.value / max) * 100)}%` }} />
+          ))}
+        </div>
+        <details className="chart-table">
+          <summary>{L("عرض كجدول", "Show as table")}</summary>
+          <div className="table-scroll">
+            <table>
+              <caption className="sr-only">{title}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{L("اليوم", "Day")}</th>
+                  <th scope="col">{L("القيمة", "Value")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {series.map((d) => (
+                  <tr key={d.day}>
+                    <td>{d.day}</td>
+                    <td>{show(d.value)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </>
     );
   };
   const Seg = ({ title, map, label = (k) => k }) => {
@@ -5931,7 +6026,7 @@ function AdminAnalyticsPanel() {
           )}
         </div>
       </div>
-      <Loadable loading={loading} error={error}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {data && (
           <>
             <div className="stat-grid">
@@ -5953,15 +6048,15 @@ function AdminAnalyticsPanel() {
             <div className="analytics-charts">
               <div>
                 <h3>{L("أعضاء جدد يوميًا", "New members per day")}</h3>
-                <Bars series={data.growth.newMembersByDay} />
+                {Bars({ series: data.growth.newMembersByDay, title: L("أعضاء جدد يوميًا", "New members per day") })}
               </div>
               <div>
                 <h3>{L("صافي الإيرادات يوميًا", "Net revenue per day")}</h3>
-                <Bars series={data.revenue.netByDay} money />
+                {Bars({ series: data.revenue.netByDay, money: true, title: L("صافي الإيرادات يوميًا", "Net revenue per day") })}
               </div>
               <div>
                 <h3>{L("المنشورات يوميًا", "Posts per day")}</h3>
-                <Bars series={data.engagement.postsByDay} />
+                {Bars({ series: data.engagement.postsByDay, title: L("المنشورات يوميًا", "Posts per day") })}
               </div>
             </div>
             <p className="muted">
@@ -6005,7 +6100,7 @@ function AdminCouponsPanel() {
   const [, L] = useText();
   const { setToast, lang } = useApp();
   const [refresh, setRefresh] = useState(0);
-  const { data, loading, error } = useData("/admin/coupons", refresh);
+  const { data, loading, error, stale, updatedAt, reload } = useData("/admin/coupons", refresh);
   const plans = useData("/admin/plans").data?.items || [];
   const blank = {
     code: "", description: "", discountType: "percent", value: "", appliesTo: "any",
@@ -6145,7 +6240,7 @@ function AdminCouponsPanel() {
       </form>
       <div className="settings-form">
         <h2>{L("أكواد الخصم", "Promo codes")}</h2>
-        <Loadable loading={loading} error={error}>
+        <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
           {data?.items?.length ? (
             data.items.map((c) => (
               <div className="admin-row coupon-row-admin" key={c.id}>
@@ -6200,7 +6295,7 @@ function AdminCouponsPanel() {
 function AdminEventsList({ refresh, setRefresh }) {
   const [, L] = useText();
   const { setToast, lang } = useApp();
-  const { data, loading, error } = useData("/admin/events", refresh);
+  const { data, loading, error, stale, updatedAt, reload } = useData("/admin/events", refresh);
   async function cancel(ev) {
     const msg =
       ev.priceType === "paid"
@@ -6229,7 +6324,7 @@ function AdminEventsList({ refresh, setRefresh }) {
   return (
     <div className="settings-form">
       <h2>{L("الفعاليات", "Events")}</h2>
-      <Loadable loading={loading} error={error}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {data?.items?.length ? (
           data.items.map((ev) => (
             <div className="admin-row" key={ev.id}>
@@ -6272,7 +6367,7 @@ function AdminPerkCatalog({ refresh, setRefresh }) {
     }
   }
   return (
-    <Loadable loading={perks.loading} error={perks.error}>
+    <Loadable {...stateOf(perks)}>
       <div className="settings-form">
         <h2>{L("كتالوج المزايا", "Perk catalog")}</h2>
         {perks.data?.items?.map((p) => (
@@ -6317,7 +6412,7 @@ function AdminPerksPanel({ refresh, setRefresh }) {
     }
   }
   return (
-    <Loadable loading={applications.loading} error={applications.error}>
+    <Loadable {...stateOf(applications)}>
       <div className="settings-form admin-perks-panel">
         <h2>{L("طلبات مزايا الأعضاء", "Member perk applications")}</h2>
         {appList.items.length ? (
@@ -6586,8 +6681,8 @@ function AdminContentPanel({ refresh, setRefresh }) {
         </button>
         <small className="muted">
           {L(
-            `${groups.data?.items?.length || 0} مجموعة موجودة`,
-            `${groups.data?.items?.length || 0} groups exist`,
+            `${groups.data?.items ? groups.data.items.length : "—"} مجموعة موجودة`,
+            `${groups.data?.items ? groups.data.items.length : "—"} groups exist`,
           )}
         </small>
       </form>
@@ -6637,8 +6732,8 @@ function AdminContentPanel({ refresh, setRefresh }) {
         </button>
         <small className="muted">
           {L(
-            `${rooms.data?.items?.length || 0} غرفة موجودة`,
-            `${rooms.data?.items?.length || 0} rooms exist`,
+            `${rooms.data?.items ? rooms.data.items.length : "—"} غرفة موجودة`,
+            `${rooms.data?.items ? rooms.data.items.length : "—"} rooms exist`,
           )}
         </small>
       </form>
@@ -6663,7 +6758,7 @@ function AdminPlansPanel({ refresh, setRefresh }) {
     }
   }
   return (
-    <Loadable loading={plans.loading} error={plans.error}>
+    <Loadable {...stateOf(plans)}>
       <div className="settings-form">
         <h2>{L("إدارة الخطط والأسعار", "Plans & pricing")}</h2>
         <p className="muted">
@@ -6906,7 +7001,7 @@ function AdminPaymentsPanel() {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("");
   const [refresh, setRefresh] = useState(0);
-  const { data, loading, error } = useData(
+  const { data, loading, error, stale, updatedAt, reload } = useData(
     `/admin/payments?page=${page}${status ? `&status=${status}` : ""}`,
     refresh,
   );
@@ -6957,7 +7052,7 @@ function AdminPaymentsPanel() {
           ))}
         </select>
       </label>
-      <Loadable loading={loading} error={error}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {data?.items?.map((p) => (
           <div className="admin-row" key={p.id}>
             <div>
@@ -7015,7 +7110,7 @@ function AdminApprovalsPanel() {
   const [review, setReview] = useState(false);
   const [confirmDialog, askConfirm] = useConfirmDialog(L);
   const isSuper = currentUser.role === "super_admin";
-  const { data, loading, error } = useData(`/admin/approvals${review ? "?status=needs_review" : ""}`, refresh);
+  const { data, loading, error, stale, updatedAt, reload } = useData(`/admin/approvals${review ? "?status=needs_review" : ""}`, refresh);
   // Move focus into the note field when it opens.
   useEffect(() => {
     if (rejecting) noteRef.current?.focus();
@@ -7075,7 +7170,7 @@ function AdminApprovalsPanel() {
           {L("عرض ما يحتاج مراجعة فقط", "Show only items that need review")}
         </label>
       )}
-      <Loadable loading={loading} error={error}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {data?.items?.map((item) => {
           const own = item.requestedBy?.id === currentUser.id;
           const needsSuper = item.action === "activate_subscription" && currentUser.role !== "super_admin";
@@ -7162,7 +7257,7 @@ function AdminUsersPanel({ currentUser }) {
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState(1);
   useEffect(() => setPage(1), [submitted]);
-  const { data, loading, error } = useData(
+  const { data, loading, error, stale, updatedAt, reload } = useData(
     `/admin/users?q=${encodeURIComponent(submitted)}&page=${page}`,
     refresh,
   );
@@ -7199,7 +7294,7 @@ function AdminUsersPanel({ currentUser }) {
         />
         <button className="button button-accent">{L("بحث", "Search")}</button>
       </form>
-      <Loadable loading={loading} error={error}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {data?.items?.map((u) => (
           <div className="admin-row" key={u.id}>
             <div>
@@ -7295,7 +7390,7 @@ function AdminFlagsPanel({ refresh, setRefresh }) {
     }
   }
   return (
-    <Loadable loading={flags.loading} error={flags.error}>
+    <Loadable {...stateOf(flags)}>
       <div className="settings-form">
         <h2>{L("مفاتيح الميزات", "Feature flags")}</h2>
         {flags.data?.items?.map((f) => (
@@ -7386,7 +7481,7 @@ function AdminCmsPanel({ refresh, setRefresh }) {
       </form>
       <div className="settings-form">
         <h2>{L("المحتوى الحالي", "Current entries")}</h2>
-        <Loadable loading={cms.loading} error={cms.error}>
+        <Loadable {...stateOf(cms)}>
           {cms.data?.items?.length ? (
             cms.data.items.map((c) => (
               <div className="admin-row" key={`${c.key}-${c.locale}`}>
@@ -7424,7 +7519,7 @@ function AdminJobsPanel() {
   const [, L] = useText();
   const { setToast } = useApp();
   const [refresh, setRefresh] = useState(0);
-  const { data, loading, error } = useData("/admin/outbox", refresh);
+  const { data, loading, error, stale, updatedAt, reload } = useData("/admin/outbox", refresh);
   async function retry(id) {
     try {
       await api(`/admin/outbox/${id}/retry`, { method: "POST" });
@@ -7437,7 +7532,7 @@ function AdminJobsPanel() {
   return (
     <div className="settings-form">
       <h2>{L("المهام الخلفية", "Background jobs")}</h2>
-      <Loadable loading={loading} error={error} onRetry={() => setRefresh((x) => x + 1)}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {data?.items?.map((j) => (
           <div className="admin-row" key={j.id}>
             <div>
@@ -7474,7 +7569,7 @@ function AdminAuditPanel() {
   else if (applied.action.trim()) query.set("action", applied.action.trim());
   if (applied.from) query.set("from", applied.from);
   if (applied.to) query.set("to", applied.to);
-  const { data, loading, error } = useData(`/admin/audit?${query}`);
+  const { data, loading, error, stale, updatedAt, reload } = useData(`/admin/audit?${query}`);
   const roleName = (r) =>
     ({
       member: L("عضو", "Member"),
@@ -7535,7 +7630,7 @@ function AdminAuditPanel() {
       <p className="sr-only" role="status" aria-live="polite">
         {data ? L(`${data.total} صف`, `${data.total} rows`) : ""}
       </p>
-      <Loadable loading={loading} error={error}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {data?.items?.length ? (
           <div className="audit-list" role="list">
             {data.items.map((a) => (
@@ -7595,7 +7690,7 @@ function AdminAuditPanel() {
 function AdminRolesPanel() {
   const [, L] = useText();
   const { lang } = useApp();
-  const { data, loading, error } = useData("/admin/roles");
+  const { data, loading, error, stale, updatedAt, reload } = useData("/admin/roles");
   const roles = data?.roles || [];
   const rank = Object.fromEntries(roles.map((r) => [r.key, r.rank]));
   return (
@@ -7607,7 +7702,7 @@ function AdminRolesPanel() {
           "Read only. This is what the server allows each role.",
         )}
       </p>
-      <Loadable loading={loading} error={error}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         <div className="table-scroll">
           <table className="roles-table">
             <caption className="sr-only">{L("صلاحيات كل دور", "Permissions per role")}</caption>
@@ -7761,48 +7856,80 @@ function AdminPage() {
           "Live operational data and audited actions.",
         )}
       />
-      <div className="admin-tabs">
+      {/* Grouped admin navigation (COM-ADM-02). Same tabs and names as
+          before, sorted into labelled groups. Moderators only work the reports
+          queue; every other tab calls admin-only endpoints (the server
+          enforces this regardless). */}
+      <nav className="admin-nav" aria-label={L("أقسام الإدارة", "Admin sections")}>
         {[
-          ["overview", L("نظرة عامة", "Overview")],
-          ["challenges", L("التحديات", "Challenges")],
-          ["mentors", t.mentors],
-          ["reports", L("البلاغات", "Reports")],
-          ["organizations", t.organizations],
-          ["contact", L("التواصل", "Contact")],
-          ["subscriptions", L("الاشتراكات", "Subscriptions")],
-          ["perks", L("مزايا الأعضاء", "Member perks")],
-          ["workflows", L("مسارات التشغيل", "Workflows")],
-          ["events", t.events],
-          ["offers", t.offers],
-          ["checkin", L("تسجيل الحضور", "Check-in")],
-          ["content", L("المجموعات والغرف", "Groups & rooms")],
-          ["plans", L("الخطط", "Plans")],
-          ["payments", L("المدفوعات", "Payments")],
-          ["approvals", L("الموافقات", "Approvals")],
-          ["coupons", L("أكواد الخصم", "Promo codes")],
-          ["analytics", L("التحليلات", "Analytics")],
-          ["users", L("المستخدمون", "Users")],
-          ["flags", L("الميزات", "Feature flags")],
-          ["cms", L("المحتوى", "CMS")],
-          ["jobs", L("المهام الخلفية", "Background jobs")],
-          ["roles", L("الأدوار", "Roles")],
-          ["audit", L("سجل التدقيق", "Audit log")],
+          [L("نظرة عامة", "Overview"), [["overview", L("نظرة عامة", "Overview")], ["analytics", L("التحليلات", "Analytics")]]],
+          [
+            L("المجتمع", "Community"),
+            [
+              ["reports", L("البلاغات", "Reports")],
+              ["contact", L("التواصل", "Contact")],
+              ["mentors", t.mentors],
+              ["organizations", t.organizations],
+              ["challenges", L("التحديات", "Challenges")],
+              ["content", L("المجموعات والغرف", "Groups & rooms")],
+              ["workflows", L("مسارات التشغيل", "Workflows")],
+            ],
+          ],
+          [
+            L("الفعاليات والعروض", "Events and offers"),
+            [
+              ["events", t.events],
+              ["checkin", L("تسجيل الحضور", "Check-in")],
+              ["offers", t.offers],
+              ["perks", L("مزايا الأعضاء", "Member perks")],
+            ],
+          ],
+          [
+            L("المال", "Money"),
+            [
+              ["subscriptions", L("الاشتراكات", "Subscriptions")],
+              ["payments", L("المدفوعات", "Payments")],
+              ["approvals", L("الموافقات", "Approvals")],
+              ["plans", L("الخطط", "Plans")],
+              ["coupons", L("أكواد الخصم", "Promo codes")],
+            ],
+          ],
+          [
+            L("المنصة", "Platform"),
+            [
+              ["users", L("المستخدمون", "Users")],
+              ["flags", L("الميزات", "Feature flags")],
+              ["cms", L("المحتوى", "CMS")],
+              ["jobs", L("المهام الخلفية", "Background jobs")],
+              ["roles", L("الأدوار", "Roles")],
+              ["audit", L("سجل التدقيق", "Audit log")],
+            ],
+          ],
         ]
-          // Moderators only work the reports queue; every other tab calls
-          // admin-only endpoints (the server enforces this regardless).
-          .filter(([k]) => isAdminRole || k === "reports")
-          .map(([k, v]) => (
-          <button
-            className={tab === k ? "active" : ""}
-            onClick={() => setTab(k)}
-            key={k}
-          >
-            {v}
-          </button>
-        ))}
-      </div>
+          .map(([label, tabs]) => [label, tabs.filter(([k]) => isAdminRole || k === "reports")])
+          .filter(([, tabs]) => tabs.length)
+          .map(([label, tabs]) => (
+            <div className="admin-nav-group" role="group" aria-label={label} key={label}>
+              <span className="admin-nav-label" aria-hidden="true">
+                {label}
+              </span>
+              <div className="admin-tabs">
+                {tabs.map(([k, v]) => (
+                  <button
+                    className={tab === k ? "active" : ""}
+                    aria-current={tab === k ? "page" : undefined}
+                    onClick={() => setTab(k)}
+                    key={k}
+                  >
+                    {v}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+      </nav>
       {tab === "overview" && (
-        <Loadable loading={overview.loading} error={overview.error}>
+        <Loadable {...stateOf(overview)}>
           <div className="stat-grid">
             {[
               ["members", t.members, Users],
@@ -7843,7 +7970,8 @@ function AdminPage() {
             ].map(([key, label, Icon]) => (
               <div className="stat-card" key={key}>
                 <Icon size={22} />
-                <strong>{overview.data?.[key] ?? 0}</strong>
+                {/* A missing number shows a dash, never a made-up 0. */}
+                <strong>{typeof overview.data?.[key] === "number" ? overview.data[key] : "—"}</strong>
                 <span>{label}</span>
               </div>
             ))}
@@ -7881,7 +8009,7 @@ function AdminPage() {
       {tab === "roles" && <AdminRolesPanel />}
       {tab === "audit" && <AdminAuditPanel />}
       {tab === "subscriptions" && (
-        <Loadable loading={subscriptions.loading} error={subscriptions.error}>
+        <Loadable {...stateOf(subscriptions)}>
           {subscriptionList.items.length ? (
             <>
             {subscriptionList.items.map((item) => (
@@ -7921,7 +8049,7 @@ function AdminPage() {
         </Loadable>
       )}
       {tab === "mentors" && (
-        <Loadable loading={mentorsPending.loading} error={mentorsPending.error}>
+        <Loadable {...stateOf(mentorsPending)}>
           {mentorsPending.data?.items?.length ? (
             mentorsPending.data.items.map((m) => (
               <div className="admin-row" key={m.id}>
@@ -7951,7 +8079,7 @@ function AdminPage() {
         </Loadable>
       )}
       {tab === "reports" && (
-        <Loadable loading={reports.loading} error={reports.error}>
+        <Loadable {...stateOf(reports)}>
           {reportList.items.length ? (
             <>
             {reportList.items.map((r) => (
@@ -7985,7 +8113,7 @@ function AdminPage() {
         </Loadable>
       )}
       {tab === "contact" && (
-        <Loadable loading={contacts.loading} error={contacts.error}>
+        <Loadable {...stateOf(contacts)}>
           {contactList.items.length ? (
             <>
             {contactList.items.map((c) => (
@@ -8018,7 +8146,7 @@ function AdminPage() {
         </Loadable>
       )}
       {tab === "organizations" && (
-        <Loadable loading={orgs.loading} error={orgs.error}>
+        <Loadable {...stateOf(orgs)}>
           {orgs.data?.items?.length ? (
             orgs.data.items.map((o) => (
               <div className="admin-row" key={o.id}>
@@ -8220,6 +8348,7 @@ function AdminPage() {
       {tab === "challenges" && (
         <div className="admin-challenge-list">
           <h2>{L("المشاركات للمراجعة", "Submissions to review")}</h2>
+          <Loadable {...stateOf(challengeList)}>
           {challengeList.data?.items?.map((c) => (
             <button
               key={c.id}
@@ -8230,6 +8359,7 @@ function AdminPage() {
               <ArrowUpLeft size={16} />
             </button>
           ))}
+          </Loadable>
           {selectedChallenge && (
             <ChallengeReview key={selectedChallenge} id={selectedChallenge} />
           )}
