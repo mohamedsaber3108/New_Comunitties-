@@ -16,8 +16,9 @@ process.env.WORKER_ENABLED = "false";
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "usam-admin-"));
 process.env.SQLITE_PATH = path.join(temp, "db.sqlite");
 
-const { initDb, sequelize, User, Session, ContactRequest, Report, Post, Subscription, Plan, Perk, PerkApplication } =
+const { initDb, sequelize, User, Session, ContactRequest, Report, Post, Subscription, Plan, Perk, PerkApplication, AuditLog } =
   await import("./db.js");
+const { PERMISSIONS, ROLE_RANK } = await import("./roles.js");
 const { default: app } = await import("./index.js");
 
 let server, base, adminCookie, memberCookie, superCookie;
@@ -511,4 +512,89 @@ test("A-03: staff idle and absolute limits apply; members are unaffected", async
   const mid = (await User.findOne({ where: { email: "memberlong@example.test" } })).id;
   await Session.update({ createdAt: hoursAgo(48), lastSeenAt: hoursAgo(5) }, { where: { UserId: mid }, silent: true });
   assert.equal((await req("/users/me/sessions", "GET", null, member)).status, 200);
+});
+
+test("COM-ADM-01: role catalogue matches the real guards", async () => {
+  // Fresh accounts: earlier tests end some staff sessions on purpose.
+  const cookieFor = async (role) => {
+    const email = `catalogue-${role}@example.test`;
+    const c = await signup(email);
+    if (role !== "member") await User.update({ role }, { where: { email } });
+    return c;
+  };
+  const byRole = {};
+  for (const role of ["member", "moderator", "admin", "super_admin"]) byRole[role] = await cookieFor(role);
+  const modCookie = byRole.moderator;
+  const memberCookie = byRole.member;
+  const adminCookie = byRole.admin;
+
+  assert.equal((await req("/admin/roles", "GET", null, memberCookie)).status, 403);
+  assert.equal((await req("/admin/roles", "GET", null, modCookie)).status, 403);
+  const cat = await req("/admin/roles", "GET", null, adminCookie);
+  assert.equal(cat.status, 200);
+  assert.deepEqual(cat.body.roles.map((r) => r.key), ["member", "moderator", "admin", "super_admin"]);
+  for (const r of cat.body.roles) {
+    assert.equal(r.accounts, await User.count({ where: { role: r.key } }), `account count for ${r.key}`);
+  }
+  assert.ok(cat.body.permissions.length >= 8);
+  assert.ok(cat.body.permissions.every((p) => !("probe" in p)), "probe routes stay server-side");
+
+  // Every permission with a probe route: below its minRole is refused, at or
+  // above it is allowed. A guard change without a catalogue change fails here.
+  const probed = PERMISSIONS.filter((p) => p.probe);
+  assert.ok(probed.length >= 4);
+  for (const p of probed) {
+    const [method, route] = p.probe;
+    for (const [role, cookie] of Object.entries(byRole)) {
+      const r = await req(route, method, null, cookie);
+      const allowed = ROLE_RANK[role] >= ROLE_RANK[p.minRole];
+      assert.equal(r.status, allowed ? 200 : 403, `${p.key}: ${role} on ${method} ${route}`);
+    }
+  }
+});
+
+test("COM-ADM-01: refused staff routes are logged once a minute, and the viewer filters them", async () => {
+  const cookie = await signup("denied-logger@example.test");
+  const me = await User.findOne({ where: { email: "denied-logger@example.test" } });
+  assert.equal((await req("/admin/plans", "GET", null, cookie)).status, 403);
+  assert.equal((await req("/admin/plans", "GET", null, cookie)).status, 403); // same minute: no second row
+  await new Promise((r) => setTimeout(r, 50)); // the log write does not hold up the 403
+  const rows = await AuditLog.findAll({ where: { UserId: me.id, action: "access_denied" } });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].subjectType, "route");
+  assert.equal(rows[0].subjectId, "GET /api/v1/admin/plans");
+  assert.equal(rows[0].details, "role=member need=admin");
+
+  const denied = await req(`/admin/audit?denied=true&actorId=${me.id}`, "GET", null, adminCookie);
+  assert.equal(denied.status, 200);
+  assert.equal(denied.body.total, 1);
+  assert.equal(denied.body.items[0].actor.email, "denied-logger@example.test");
+  assert.equal(denied.body.items[0].actor.role, "member");
+  const byAction = await req("/admin/audit?action=access_denied&pageSize=100", "GET", null, adminCookie);
+  assert.ok(byAction.body.items.every((x) => x.action === "access_denied"));
+  const future = await req("/admin/audit?from=2999-01-01", "GET", null, adminCookie);
+  assert.equal(future.body.total, 0);
+  const today = new Date().toISOString().slice(0, 10);
+  const inDay = await req(`/admin/audit?denied=true&actorId=${me.id}&from=${today}&to=${today}`, "GET", null, adminCookie);
+  assert.equal(inDay.body.total, 1, "a bare ?to= date covers the whole day");
+  assert.equal((await req("/admin/audit?actorId=nope", "GET", null, adminCookie)).status, 400);
+  assert.equal((await req("/admin/audit?from=not-a-date", "GET", null, adminCookie)).status, 400);
+  // Members cannot read the log.
+  assert.equal((await req("/admin/audit", "GET", null, cookie)).status, 403);
+});
+
+test("COM-ADM-01: audit log rows are insert-only in the database", async () => {
+  const row = await AuditLog.create({ action: "insert_only_probe", subjectType: "test", subjectId: "1" });
+  // Sequelize wraps the trigger error (on SQLite as a constraint error); the
+  // trigger's own message is on the driver error.
+  const byTrigger = (err) =>
+    /audit_log_insert_only/.test([err.message, err.parent?.message, err.original?.message].join(" "));
+  await assert.rejects(() => row.update({ action: "rewritten" }), byTrigger);
+  await assert.rejects(() => row.destroy(), byTrigger);
+  await assert.rejects(
+    () => sequelize.query(`DELETE FROM "AuditLogs" WHERE action = 'insert_only_probe'`),
+    byTrigger,
+  );
+  const still = await AuditLog.findByPk(row.id);
+  assert.equal(still.action, "insert_only_probe");
 });

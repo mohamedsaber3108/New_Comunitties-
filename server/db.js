@@ -983,6 +983,32 @@ export async function ensureIndexes({ log = () => {} } = {}) {
   return { created, trigram };
 }
 
+// Audit log rows are insert-only (COM-ADM-01, plan A-01): a database trigger
+// refuses every UPDATE and DELETE on AuditLogs, so not even the app's own
+// database user can rewrite history. Users are never hard-deleted today, so
+// the AuditLogs.UserId foreign key never needs an update. A future hard purge
+// (plan T-22) must keep audit rows (housekeeping already never deletes them).
+// Idempotent. Production gets it through migration 0008.
+export async function ensureAuditInsertOnly() {
+  if (isMysql) return { enforced: false, reason: "mysql" };
+  if (isPostgres) {
+    await sequelize.query(
+      "CREATE OR REPLACE FUNCTION audit_log_insert_only() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'audit_log_insert_only'; END; $$ LANGUAGE plpgsql",
+    );
+    await sequelize.query('DROP TRIGGER IF EXISTS audit_log_insert_only ON "AuditLogs"');
+    await sequelize.query(
+      'CREATE TRIGGER audit_log_insert_only BEFORE UPDATE OR DELETE ON "AuditLogs" FOR EACH ROW EXECUTE FUNCTION audit_log_insert_only()',
+    );
+    return { enforced: true };
+  }
+  for (const op of ["UPDATE", "DELETE"]) {
+    await sequelize.query(
+      `CREATE TRIGGER IF NOT EXISTS audit_log_no_${op.toLowerCase()} BEFORE ${op} ON "AuditLogs" BEGIN SELECT RAISE(ABORT, 'audit_log_insert_only'); END`,
+    );
+  }
+  return { enforced: true };
+}
+
 export const PLAN_SEED = [
   {
     code: "free",
@@ -1264,6 +1290,8 @@ export async function initDb({
     await sequelize.sync();
     // Production gets these through migration 0002; dev/test through here.
     await ensureIndexes();
+    // Production gets this through migration 0008.
+    await ensureAuditInsertOnly();
   }
   if (seed && process.env.SKIP_SEED !== "true") {
     await seedReferenceData();

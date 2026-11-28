@@ -61,6 +61,7 @@ import {
 } from "./db.js";
 import { config, assertProductionConfig } from "./config.js";
 import { logger } from "./logger.js";
+import { ROLE_RANK } from "./roles.js";
 import {
   SESSION_COOKIE,
   sha256 as hashToken,
@@ -276,7 +277,7 @@ const publicPlan = (p) => ({
   featuresEn: JSON.parse(p.featuresEn || "[]"),
   featured: p.featured,
 });
-// ROLE_RANK is declared further down; it is only read at request time.
+// ROLE_RANK comes from server/roles.js.
 function staffSessionExpired(session) {
   const now = Date.now();
   const created = session.createdAt ? session.createdAt.getTime() : now;
@@ -381,14 +382,39 @@ app.use("/api", (req, res, next) =>
 );
 // ---- Role-based access control -----------------------------------------
 // Role hierarchy: member < moderator < admin < super_admin.
-const ROLE_RANK = { member: 0, moderator: 1, admin: 2, super_admin: 3 };
+// ROLE_RANK lives in server/roles.js with the read-only catalogue.
+// A signed-in caller refused by a role guard is written to the audit log
+// (COM-ADM-01) as access_denied / access_denied_mfa, at most once a minute
+// per user and route, so a retry loop cannot flood the log. Logging never
+// delays or changes the 403.
+const deniedSeen = new Map();
+function logDenied(req, action, need) {
+  const route = `${req.method} ${req.baseUrl || ""}${req.path}`.slice(0, 80);
+  const key = `${req.user.id}|${action}|${route}`;
+  const now = Date.now();
+  if (now - (deniedSeen.get(key) || 0) < 60_000) return;
+  if (deniedSeen.size > 5000) deniedSeen.clear();
+  deniedSeen.set(key, now);
+  AuditLog.create({
+    UserId: req.user.id,
+    action,
+    subjectType: "route",
+    subjectId: route,
+    details: `role=${req.user.role} need=${need}`,
+  }).catch((err) => logger.warn("audit.denied_write_failed", { error: String(err.message || err) }));
+}
 const atLeast = (role) => (req, res, next) => {
   if (!req.user) return signInRequired(req, res);
-  if (ROLE_RANK[req.user.role] < ROLE_RANK[role]) return fail(res, 403, "forbidden");
+  if (ROLE_RANK[req.user.role] < ROLE_RANK[role]) {
+    logDenied(req, "access_denied", role);
+    return fail(res, 403, "forbidden");
+  }
   // Privileged staff must have enrolled in two-factor auth when the
   // deployment requires it (REQUIRE_ADMIN_MFA=true).
-  if (config.mfa.requireForAdmins && !req.user.mfaEnabledAt)
+  if (config.mfa.requireForAdmins && !req.user.mfaEnabledAt) {
+    logDenied(req, "access_denied_mfa", "mfa");
     return fail(res, 403, "mfa_setup_required");
+  }
   next();
 };
 const auth = (req, res, next) =>

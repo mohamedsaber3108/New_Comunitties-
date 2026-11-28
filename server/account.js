@@ -10,6 +10,7 @@
 // admins/super_admins (admins can manage members/moderators only).
 // -------------------------------------------------------------------------
 import { logger } from "./logger.js";
+import { ROLE_RANK, ROLES, PERMISSIONS, RULES } from "./roles.js";
 
 export function registerAccountRoutes(app, deps) {
   const {
@@ -303,21 +304,78 @@ export function registerAccountRoutes(app, deps) {
   );
 
   // ---- Admin: audit log viewer ------------------------------------------
+  // Read-only (rows are insert-only in the database, see ensureAuditInsertOnly).
+  // Filters: ?action= (exact), ?denied=true (access_denied and
+  // access_denied_mfa), ?actorId=<uuid>, ?subjectType=, ?from= / ?to= (dates).
+  // Each row carries its actor (name, email, role) so the viewer needs no
+  // second lookup.
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
   app.get("/api/v1/admin/audit", auth, admin, async (req, res, next) => {
     try {
       const page = Math.max(1, Number(req.query.page) || 1);
       const pageSize = Math.min(100, Math.max(1, Number(req.query.pageSize) || 50));
+      const where = {};
+      if (req.query.denied === "true") where.action = { [Op.in]: ["access_denied", "access_denied_mfa"] };
+      else if (req.query.action) where.action = clean(req.query.action, 80);
+      if (req.query.subjectType) where.subjectType = clean(req.query.subjectType, 80);
+      if (req.query.actorId) {
+        if (!UUID.test(String(req.query.actorId))) return fail(res, 400, "invalid_actor");
+        where.UserId = String(req.query.actorId);
+      }
+      const range = {};
+      for (const [k, op] of [["from", Op.gte], ["to", Op.lte]]) {
+        if (!req.query[k]) continue;
+        const d = new Date(String(req.query[k]));
+        if (Number.isNaN(d.getTime())) return fail(res, 400, "invalid_date");
+        // A bare date in ?to= means the whole of that day.
+        if (k === "to" && /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.to))) d.setUTCHours(23, 59, 59, 999);
+        range[op] = d;
+      }
+      if (Object.getOwnPropertySymbols(range).length) where.createdAt = range;
       const { rows, count } = await AuditLog.findAndCountAll({
-        order: [["createdAt", "DESC"]],
+        where,
+        include: [{ model: User, attributes: ["id", "name", "email", "role"] }],
+        order: [["createdAt", "DESC"], ["id", "DESC"]],
         limit: pageSize,
         offset: (page - 1) * pageSize,
       });
       res.json({
-        items: rows,
+        items: rows.map((r) => ({
+          id: r.id,
+          action: r.action,
+          subjectType: r.subjectType,
+          subjectId: r.subjectId,
+          details: r.details,
+          createdAt: r.createdAt,
+          UserId: r.UserId,
+          actor: r.User ? { id: r.User.id, name: r.User.name, email: r.User.email, role: r.User.role } : null,
+        })),
         page,
         pageSize,
         total: count,
         totalPages: Math.ceil(count / pageSize),
+      });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // ---- Admin: role and permission catalogue (read-only) -----------------
+  // What each role may do, as enforced by the route guards (server/roles.js),
+  // plus how many accounts hold each role. Grants nothing.
+  app.get("/api/v1/admin/roles", auth, admin, async (req, res, next) => {
+    try {
+      const counts = await User.findAll({
+        attributes: ["role", [sequelize.fn("COUNT", sequelize.col("id")), "n"]],
+        group: ["role"],
+        raw: true,
+      });
+      const byRole = Object.fromEntries(counts.map((c) => [c.role, Number(c.n)]));
+      res.json({
+        roles: ROLES.map((r) => ({ ...r, rank: ROLE_RANK[r.key], accounts: byRole[r.key] || 0 })),
+        // The probe routes (used by the tests) stay server-side.
+        permissions: PERMISSIONS.map(({ key, minRole, en, ar, noteEn, noteAr }) => ({ key, minRole, en, ar, noteEn, noteAr })),
+        rules: RULES,
       });
     } catch (e) {
       next(e);

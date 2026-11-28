@@ -31,4 +31,8 @@ Rules that apply to every role:
 
 Manual activation and refunds follow a two-person rule (`server/approvals.js`): the request only files a pending item, a different admin decides it, and an activation needs a super admin.
 
+The same table is served read-only at `GET /api/v1/admin/roles` (admin+) from `server/roles.js` and shown in Admin, Roles. A test checks each listed guard against the real routes, so the two cannot drift.
+
+Audit log (`GET /api/v1/admin/audit`, admin+, Admin, Audit log): read-only, filters by action, refused attempts only, actor and date. Every refused staff route by a signed-in user is logged as `access_denied` (or `access_denied_mfa`), at most once a minute per user and route. Rows are insert-only: a database trigger (migration `0008_audit_insert_only`, PostgreSQL and SQLite) refuses every UPDATE and DELETE.
+
 Not implemented yet: group-scoped moderators and group admins, and employee permission bundles (finance, support, content, analyst).
