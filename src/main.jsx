@@ -972,9 +972,23 @@ function Empty({ icon: Icon = Layers, title, body, action, href }) {
 function stateOf(x) {
   return { loading: x.loading, error: x.error, stale: x.stale, updatedAt: x.updatedAt, onRetry: x.reload };
 }
+// The same for a screen built from several loads: loading while any loads,
+// the first error wins, stale only if every failed load still holds data,
+// and Try again reloads all of them.
+function stateOfAll(...xs) {
+  const failed = xs.filter((x) => x.error);
+  return {
+    loading: xs.some((x) => x.loading),
+    error: failed[0]?.error || "",
+    stale: failed.length > 0 && failed.every((x) => x.stale),
+    updatedAt: Math.min(...xs.map((x) => x.updatedAt || Date.now())),
+    onRetry: () => xs.forEach((x) => x.reload()),
+  };
+}
 // eslint-disable-next-line react/prop-types -- internal component, props documented above
 function Loadable({ loading, error, onRetry, stale, updatedAt, children }) {
   const [t, L] = useText();
+  const { lang } = useApp();
   const retry = onRetry || (() => window.location.reload());
   if (loading)
     return (
@@ -983,22 +997,6 @@ function Loadable({ loading, error, onRetry, stale, updatedAt, children }) {
           <div className="skeleton" key={i} />
         ))}
       </div>
-    );
-  if (error && stale)
-    return (
-      <>
-        <div className="stale-banner" role="status">
-          <AlertCircle size={16} />
-          <span>
-            {L("تعذّر التحديث. هذه بيانات من", "Could not refresh. Showing data from")}{" "}
-            {updatedAt ? new Date(updatedAt).toLocaleTimeString() : ""}
-          </span>
-          <button className="button button-outline" onClick={retry}>
-            <RefreshCcw size={14} /> {t.retry}
-          </button>
-        </div>
-        {children}
-      </>
     );
   if (error === "forbidden" || error === "super_admin_required")
     return (
@@ -1017,6 +1015,23 @@ function Loadable({ loading, error, onRetry, stale, updatedAt, children }) {
         action={L("افتح الإعدادات", "Open Settings")}
         href="/settings"
       />
+    );
+  // A permission refusal wins over old data: never keep showing it.
+  if (error && stale)
+    return (
+      <>
+        <div className="stale-banner" role="status">
+          <AlertCircle size={16} />
+          <span>
+            {L("تعذّر التحديث. هذه بيانات من", "Could not refresh. Showing data from")}{" "}
+            {updatedAt ? new Date(updatedAt).toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-GB") : ""}
+          </span>
+          <button className="button button-outline" onClick={retry}>
+            <RefreshCcw size={14} /> {t.retry}
+          </button>
+        </div>
+        {children}
+      </>
     );
   if (error)
     return (
@@ -5780,6 +5795,7 @@ function AdminWorkflowPanel({ refresh, setRefresh }) {
   return (
     <div className="settings-form">
       <h2>{L("طلبات التشغيل الجديدة", "New workflow requests")}</h2>
+      <Loadable {...stateOfAll(groups, rooms, partnerships)}>
       {groups.data?.items
         ?.flatMap((g) => g.GroupMemberships || [])
         .filter((m) => m.status === "pending")
@@ -5903,6 +5919,7 @@ function AdminWorkflowPanel({ refresh, setRefresh }) {
             </button>
           </div>
         ))}
+      </Loadable>
     </div>
   );
 }
@@ -5915,7 +5932,8 @@ function AdminAnalyticsPanel() {
   const [days, setDays] = useState(30);
   const { data, loading, error, stale, updatedAt, reload } = useData(`/admin/analytics?days=${days}`);
   // Every chart has the same numbers as a table (COM-ADM-02), for screen
-  // readers and for anyone who wants the exact values.
+  // readers and for anyone who wants the exact values. Called as a function,
+  // not <Bars/>, so a re-render does not remount it and close the table.
   const Bars = ({ series, money, title }) => {
     const max = Math.max(1, ...series.map((d) => d.value));
     const show = (v) => (money ? formatEgp(v, lang) : v);
@@ -6020,15 +6038,15 @@ function AdminAnalyticsPanel() {
             <div className="analytics-charts">
               <div>
                 <h3>{L("أعضاء جدد يوميًا", "New members per day")}</h3>
-                <Bars series={data.growth.newMembersByDay} title={L("أعضاء جدد يوميًا", "New members per day")} />
+                {Bars({ series: data.growth.newMembersByDay, title: L("أعضاء جدد يوميًا", "New members per day") })}
               </div>
               <div>
                 <h3>{L("صافي الإيرادات يوميًا", "Net revenue per day")}</h3>
-                <Bars series={data.revenue.netByDay} money title={L("صافي الإيرادات يوميًا", "Net revenue per day")} />
+                {Bars({ series: data.revenue.netByDay, money: true, title: L("صافي الإيرادات يوميًا", "Net revenue per day") })}
               </div>
               <div>
                 <h3>{L("المنشورات يوميًا", "Posts per day")}</h3>
-                <Bars series={data.engagement.postsByDay} title={L("المنشورات يوميًا", "Posts per day")} />
+                {Bars({ series: data.engagement.postsByDay, title: L("المنشورات يوميًا", "Posts per day") })}
               </div>
             </div>
             <p className="muted">
@@ -6653,8 +6671,8 @@ function AdminContentPanel({ refresh, setRefresh }) {
         </button>
         <small className="muted">
           {L(
-            `${groups.data?.items?.length || 0} مجموعة موجودة`,
-            `${groups.data?.items?.length || 0} groups exist`,
+            `${groups.data?.items ? groups.data.items.length : "—"} مجموعة موجودة`,
+            `${groups.data?.items ? groups.data.items.length : "—"} groups exist`,
           )}
         </small>
       </form>
@@ -6704,8 +6722,8 @@ function AdminContentPanel({ refresh, setRefresh }) {
         </button>
         <small className="muted">
           {L(
-            `${rooms.data?.items?.length || 0} غرفة موجودة`,
-            `${rooms.data?.items?.length || 0} rooms exist`,
+            `${rooms.data?.items ? rooms.data.items.length : "—"} غرفة موجودة`,
+            `${rooms.data?.items ? rooms.data.items.length : "—"} rooms exist`,
           )}
         </small>
       </form>
@@ -8171,6 +8189,7 @@ function AdminPage() {
       {tab === "challenges" && (
         <div className="admin-challenge-list">
           <h2>{L("المشاركات للمراجعة", "Submissions to review")}</h2>
+          <Loadable {...stateOf(challengeList)}>
           {challengeList.data?.items?.map((c) => (
             <button
               key={c.id}
@@ -8181,6 +8200,7 @@ function AdminPage() {
               <ArrowUpLeft size={16} />
             </button>
           ))}
+          </Loadable>
           {selectedChallenge && (
             <ChallengeReview key={selectedChallenge} id={selectedChallenge} />
           )}

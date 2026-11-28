@@ -58,3 +58,53 @@ test("admin tabs are grouped and keep their names", async ({ browser }) => {
   await expect(page.locator(".chart-table table").first()).toBeVisible();
   await ctx.close();
 });
+
+test("a failed refresh keeps the old numbers under a dated warning; a later 403 replaces them", async ({ browser }) => {
+  const { ctx, page } = await admin(browser);
+  let mode = "ok";
+  await page.route("**/api/v1/admin/overview", (route) =>
+    mode === "ok"
+      ? route.continue()
+      : route.fulfill({
+          status: mode === "500" ? 500 : 403,
+          contentType: "application/json",
+          body: JSON.stringify({ error: mode === "500" ? "server_error" : "forbidden" }),
+        }),
+  );
+  await page.goto("/admin");
+  await expect(page.locator(".stat-card").first()).toBeVisible();
+  const nav = page.getByRole("navigation", { name: "Admin sections" });
+  // Toggling a flag (and back) refreshes every admin load, the overview too.
+  const flip = async () => {
+    await nav.getByRole("button", { name: "Feature flags", exact: true }).click();
+    const box = page.locator(".toggle-row input[type=checkbox]").first();
+    await box.click();
+    await expect(page.getByText("Feature flag updated").first()).toBeVisible();
+    await box.click();
+    await nav.getByRole("button", { name: "Overview", exact: true }).click();
+  };
+  mode = "500";
+  await flip();
+  await expect(page.getByText("Could not refresh. Showing data from")).toBeVisible();
+  await expect(page.locator(".stat-card").first()).toBeVisible();
+  mode = "403";
+  await flip();
+  await expect(page.getByText("You do not have access to this section")).toBeVisible();
+  await expect(page.locator(".stat-card")).toHaveCount(0);
+  await ctx.close();
+});
+
+test("a moderator sees only the Reports tab", async ({ browser }) => {
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(() => localStorage.setItem("usam-lang", "en"));
+  const page = await ctx.newPage();
+  const email = uniqueEmail("states-mod");
+  await signUp(page, { name: "State Mod", email });
+  await verifyEmail(email);
+  await makeAdmin(email, "moderator");
+  await page.goto("/admin");
+  const nav = page.getByRole("navigation", { name: "Admin sections" });
+  await expect(nav.getByRole("button")).toHaveCount(1);
+  await expect(nav.getByRole("button", { name: "Reports", exact: true })).toBeVisible();
+  await ctx.close();
+});
