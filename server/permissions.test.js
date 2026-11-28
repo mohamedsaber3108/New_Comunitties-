@@ -86,6 +86,7 @@ const ADMIN = [
   ["GET", "/admin/outbox", "server/account.js:242"],
   ["POST", "/admin/outbox/1/retry", "server/account.js:272"],
   ["GET", "/admin/audit", "server/account.js:297"],
+  ["GET", "/admin/roles", "server/account.js (COM-ADM-01)"],
   ["GET", "/admin/analytics", "server/analytics.js:21"],
   ["GET", "/admin/coupons", "server/coupons.js:252"],
   ["POST", "/admin/coupons", "server/coupons.js:262"],

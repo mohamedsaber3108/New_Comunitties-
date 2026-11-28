@@ -4747,6 +4747,42 @@ strong {
   color: color-mix(in srgb, var(--ink) 50%, transparent);
   font-size: 11px;
 }
+/* COM-ADM-01: audit filters and the read-only role table. */
+.audit-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px 14px;
+  margin-block-end: 14px;
+}
+.audit-filters label {
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+}
+.table-scroll {
+  overflow-x: auto;
+  max-inline-size: 100%;
+}
+.roles-table {
+  border-collapse: collapse;
+  inline-size: 100%;
+  font-size: 13px;
+}
+.roles-table th,
+.roles-table td {
+  border-block-end: 1px solid var(--line);
+  padding: 8px 10px;
+  text-align: start;
+  vertical-align: top;
+}
+.roles-table td.yes {
+  color: var(--accent);
+  font-weight: 700;
+}
+.roles-table td.no {
+  color: var(--muted);
+}
 .pagination-row {
   display: flex;
   align-items: center;
