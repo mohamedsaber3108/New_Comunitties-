@@ -355,10 +355,7 @@ async function keysetPage(Model, where, req, opts = {}) {
     const [iso, id] = String(req.query.cursor).split("|");
     const at = new Date(iso);
     if (Number.isNaN(at.getTime()) || !id || !UUID_RE.test(id)) return null;
-    const keyset = [{ [col]: { [past]: at } }, { [col]: at, id: { [past]: id } }];
-    // Keep a caller's own Op.or (if any) and add the keyset beside it.
-    if (w[Op.or]) w[Op.and] = [...(w[Op.and] || []), { [Op.or]: keyset }];
-    else w[Op.or] = keyset;
+    w[Op.or] = [{ [col]: { [past]: at } }, { [col]: at, id: { [past]: id } }];
   }
   const rows = await Model.findAll({
     where: w,
@@ -2260,7 +2257,7 @@ app.get("/api/v1/me/blocks", auth, async (req, res, next) => {
   try {
     // COM-ADM-03: newest first, 50 a page, no silent cap at 100.
     const page = await keysetPage(Block, { UserId: req.user.id }, req, {
-      include: [{ model: User, as: "blocked", attributes: ["id", "name", "username"] }],
+      include: [{ model: User, as: "blocked", required: true, attributes: ["id", "name", "username"] }],
     });
     if (!page) return fail(res, 400, "invalid_cursor");
     const rows = page.items;
@@ -2317,13 +2314,15 @@ app.delete("/api/v1/members/:id/follow", auth, async (req, res, next) => {
 app.get("/api/v1/me/network", auth, async (req, res, next) => {
   try {
     // COM-ADM-03: newest follow first, 50 a page, no silent cap at 100.
-    // Members who turned discovery off are left out of a page, so a page can
-    // hold fewer than 50; hasMore still tells whether more follows exist.
+    // Members who turned discovery off are left out IN SQL (inner join with
+    // where), so every page is full and an empty page never says hasMore.
     const page = await keysetPage(Follow, { FollowerId: req.user.id }, req, {
       include: [
         {
           model: User,
           as: "following",
+          required: true,
+          where: { discoverable: true },
           attributes: ["id", "name", "username", "persona", "bio", "location", "skills", "discoverable"],
         },
       ],

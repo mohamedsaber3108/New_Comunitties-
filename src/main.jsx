@@ -4171,7 +4171,7 @@ function BlockedMembersCard() {
             {list.items.map((b) => (
               <div className="session-row" key={b.id}>
                 <div>
-                  <strong>{b.name}</strong>
+                  <strong dir="auto">{b.name}</strong>
                   <small>@{b.username}</small>
                 </div>
                 <button className="button button-outline" onClick={() => unblock(b.id)}>
