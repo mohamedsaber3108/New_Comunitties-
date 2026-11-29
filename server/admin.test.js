@@ -619,3 +619,70 @@ test("COM-ADM-01: audit log rows are insert-only in the database", async () => {
   const still = await AuditLog.findByPk(row.id);
   assert.equal(still.action, "insert_only_probe");
 });
+
+test("COM-ADM-04: status view shows set-or-not for integrations, never a value, and the last backup", async () => {
+  const secret = "sk_live_DO_NOT_LEAK_123";
+  process.env.PAYMOB_API_KEY = secret;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "usam-backups-"));
+  fs.writeFileSync(path.join(dir, "daily-2026-11-01.dump"), "x");
+  fs.writeFileSync(path.join(dir, "pre-abc-2026.dump"), "xy");
+  fs.writeFileSync(path.join(dir, "empty.dump"), "");
+  const newer = new Date(Date.now() - 3600_000);
+  fs.utimesSync(path.join(dir, "pre-abc-2026.dump"), newer, newer);
+  fs.utimesSync(path.join(dir, "daily-2026-11-01.dump"), new Date(Date.now() - 86400_000), new Date(Date.now() - 86400_000));
+  process.env.BACKUP_DIR = dir;
+  try {
+    const freshMember = await signup("status-member@example.test");
+    assert.equal((await req("/admin/status", "GET", null, freshMember)).status, 403);
+    const r = await req("/admin/status", "GET", null, adminCookie);
+    assert.equal(r.status, 200);
+    assert.ok(!JSON.stringify(r.body).includes(secret), "no integration value in the response");
+    const paymob = r.body.integrations.find((i) => i.key === "paymob");
+    assert.equal(typeof paymob.set, "boolean");
+    assert.deepEqual(paymob.envNames.includes("PAYMOB_API_KEY"), true);
+    assert.equal(r.body.backup.found, true);
+    assert.equal(r.body.backup.name, "pre-abc-2026.dump", "newest non-empty dump");
+    assert.equal(r.body.backup.count, 2, "empty dumps are not counted");
+    assert.ok(Array.isArray(r.body.flags));
+    assert.equal(r.body.database.dialect, sequelize.getDialect());
+  } finally {
+    delete process.env.PAYMOB_API_KEY;
+    delete process.env.BACKUP_DIR;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  process.env.BACKUP_DIR = path.join(os.tmpdir(), "usam-no-such-dir");
+  const none = await req("/admin/status", "GET", null, adminCookie);
+  assert.equal(none.body.backup.found, false);
+  delete process.env.BACKUP_DIR;
+});
+
+test("COM-ADM-04: inbox lists open work with impact and link; an ack hides it until it changes", async () => {
+  const cookie = await signup("inbox-admin@example.test");
+  await User.update({ role: "admin" }, { where: { email: "inbox-admin@example.test" } });
+  const post = await Post.findOne();
+  await Report.create({ PostId: post.id, reason: "inbox test" });
+  const first = await req("/admin/inbox", "GET", null, cookie);
+  assert.equal(first.status, 200);
+  const rep = first.body.items.find((i) => i.key === "reports_open");
+  assert.ok(rep, "open reports show in the inbox");
+  assert.equal(rep.impact, "high");
+  assert.equal(rep.tab, "reports");
+  assert.ok(rep.count >= 1 && rep.since && rep.what.en && rep.what.ar);
+  const ack = await req("/admin/inbox/reports_open/ack", "POST", {}, cookie);
+  assert.equal(ack.status, 200);
+  const after = await req("/admin/inbox", "GET", null, cookie);
+  assert.ok(!after.body.items.some((i) => i.key === "reports_open"), "acked item is hidden");
+  const all = await req("/admin/inbox?all=true", "GET", null, cookie);
+  assert.equal(all.body.items.find((i) => i.key === "reports_open").acknowledged, true);
+  // Another admin still sees it: acks are per admin.
+  assert.ok((await req("/admin/inbox", "GET", null, adminCookie)).body.items.some((i) => i.key === "reports_open"));
+  // New work shows again.
+  await new Promise((r) => setTimeout(r, 5));
+  await Report.create({ PostId: post.id, reason: "inbox test 2" });
+  const again = await req("/admin/inbox", "GET", null, cookie);
+  assert.ok(again.body.items.some((i) => i.key === "reports_open"), "a change brings the item back");
+  assert.equal((await req("/admin/inbox/nope/ack", "POST", {}, cookie)).status, 404);
+  assert.equal((await req("/admin/inbox", "GET", null, await signup("inbox-member@example.test"))).status, 403);
+  const logged = await AuditLog.findOne({ where: { action: "inbox_ack", subjectId: "reports_open" } });
+  assert.ok(logged, "an ack is audited");
+});

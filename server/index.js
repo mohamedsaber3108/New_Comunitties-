@@ -55,6 +55,7 @@ import {
   Coupon,
   CouponRedemption,
   ApprovalRequest,
+  AdminInboxAck,
   publicUser,
   seedReferenceData,
   isPostgres,
@@ -93,6 +94,7 @@ import { runHousekeeping } from "./housekeeping.js";
 import paymob from "./paymob.js";
 import { registerMediaRoutes, destroyAssets } from "./media.js";
 import { registerAccountRoutes } from "./account.js";
+import { registerStatusRoutes } from "./status.js";
 import { migrateUp } from "./migrate.js";
 
 // The signed-in user's own view: public profile + private security flags.
@@ -4358,6 +4360,12 @@ const routeDeps = {
   Coupon,
   CouponRedemption,
   ApprovalRequest,
+  AdminInboxAck,
+  FeatureFlag,
+  Report,
+  Organization,
+  Mentor,
+  ContactRequest,
   hasRole,
   // middleware + helpers
   auth,
@@ -4388,6 +4396,7 @@ registerPaymentRoutes(app, routeDeps);
 registerApprovalRoutes(app, routeDeps);
 registerMediaRoutes(app, routeDeps);
 registerAccountRoutes(app, routeDeps);
+registerStatusRoutes(app, routeDeps);
 
 app.use("/api", (req, res) => fail(res, 404, "not_found"));
 const dist = path.resolve(

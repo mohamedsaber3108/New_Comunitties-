@@ -1,0 +1,52 @@
+// COM-ADM-04: system status (set or not, never a value) and the in-app
+// admin inbox (what, impact, open link, mark as seen).
+import { test, expect } from "@playwright/test";
+import { uniqueEmail, signUp, makeAdmin, verifyEmail } from "./helpers.js";
+
+async function admin(browser) {
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(() => localStorage.setItem("usam-lang", "en"));
+  const page = await ctx.newPage();
+  const email = uniqueEmail("status-admin");
+  await signUp(page, { name: "Status Admin", email });
+  await verifyEmail(email);
+  await makeAdmin(email, "admin");
+  return { ctx, page };
+}
+
+test("inbox shows an open contact request; Open goes to the tab; Mark as seen hides it", async ({ browser }) => {
+  const { ctx, page } = await admin(browser);
+  const res = await page.request.post("/api/v1/contact", {
+    data: { name: "Inbox Visitor", email: uniqueEmail("visitor"), topic: "general", message: "Please call me back about a partnership." },
+  });
+  expect(res.ok()).toBe(true);
+  await page.goto("/admin");
+  const inbox = page.locator("section.admin-inbox");
+  await expect(inbox.getByRole("heading", { name: /Needs your attention/ })).toBeVisible();
+  const row = inbox.locator(".inbox-row", { hasText: "Open contact requests" });
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: "Open" }).click();
+  await expect(page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Contact", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Overview", exact: true }).click();
+  await inbox.locator(".inbox-row", { hasText: "Open contact requests" }).getByRole("button", { name: "Mark as seen" }).click();
+  await expect(inbox.locator(".inbox-row", { hasText: "Open contact requests" })).toHaveCount(0);
+  // A deep link opens a tab directly.
+  await page.goto("/admin?tab=status");
+  await expect(page.getByRole("heading", { name: "System status", level: 2 })).toBeVisible();
+  await ctx.close();
+});
+
+test("system status shows integrations as set or not, with env names, never values", async ({ browser }) => {
+  const { ctx, page } = await admin(browser);
+  await page.goto("/admin");
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "System status", exact: true }).click();
+  const table = page.locator(".admin-status table");
+  await expect(table).toBeVisible();
+  const paymob = table.getByRole("row", { name: /Payments \(Paymob\)/ });
+  await expect(paymob.getByRole("cell").first()).toHaveText("Not set");
+  await expect(paymob).toContainText("PAYMOB_API_KEY");
+  // The e2e server sets MFA_ENCRYPTION_KEY; its value must never reach the page.
+  await expect(page.locator("body")).not.toContainText("00112233445566778899aabbccddeeff");
+  await expect(page.getByText(/No backup found on this server|Last backup:/)).toBeVisible();
+  await ctx.close();
+});
