@@ -16,7 +16,7 @@ process.env.WORKER_ENABLED = "false";
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "usam-admin-"));
 process.env.SQLITE_PATH = path.join(temp, "db.sqlite");
 
-const { initDb, sequelize, User, Session, ContactRequest, Report, Post, Subscription, Plan, Perk, PerkApplication, AuditLog } =
+const { initDb, sequelize, User, Session, ContactRequest, Report, Post, Subscription, Plan, Perk, PerkApplication, AuditLog, Event, Follow, Block } =
   await import("./db.js");
 const { PERMISSIONS, ROLE_RANK } = await import("./roles.js");
 const { default: app } = await import("./index.js");
@@ -618,4 +618,64 @@ test("COM-ADM-01: audit log rows are insert-only in the database", async () => {
   );
   const still = await AuditLog.findByPk(row.id);
   assert.equal(still.action, "insert_only_probe");
+});
+
+test("COM-ADM-03: admin events, blocked members and followed members page past the old caps", async () => {
+  // Generic walker: every page, no duplicate, cursor and hasMore agree.
+  const walkAll = async (route, cookie) => {
+    const ids = [];
+    let cursor = null, pages = 0;
+    do {
+      const sep = route.includes("?") ? "&" : "?";
+      const r = await req(`${route}${sep}limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, "GET", null, cookie);
+      assert.equal(r.status, 200, route);
+      ids.push(...r.body.items.map((x) => x.id));
+      cursor = r.body.nextCursor;
+      assert.equal(r.body.hasMore, !!cursor);
+      pages++;
+    } while (cursor && pages < 30);
+    assert.equal(new Set(ids).size, ids.length, `${route}: no duplicate across pages`);
+    return ids;
+  };
+
+  // 230 events (old cap 200), 30 sharing one start time; newest start first.
+  const same = new Date(Date.now() + 86400_000);
+  await Event.bulkCreate(
+    Array.from({ length: 230 }, (_, i) => ({
+      title: `Paged event ${i}`,
+      startsAt: i < 30 ? same : new Date(Date.now() - i * 3600_000),
+      capacity: 10,
+      status: "published",
+    })),
+  );
+  const events = await walkAll("/admin/events", adminCookie);
+  assert.equal(events.length, await Event.count());
+  assert.ok(events.length > 200);
+  const rows = await Event.findAll({ where: { id: events }, attributes: ["id", "startsAt"] });
+  const at = new Map(rows.map((e) => [e.id, e.startsAt.getTime()]));
+  for (let i = 1; i < events.length; i++) assert.ok(at.get(events[i - 1]) >= at.get(events[i]), "newest start first");
+  const one = await req("/admin/events?limit=1", "GET", null, adminCookie);
+  assert.equal(typeof one.body.items[0].netRevenueEgp, "number", "revenue still on each event");
+  assert.equal((await req("/admin/events?cursor=bad", "GET", null, adminCookie)).status, 400);
+
+  // 120 blocks and 120 follows for one member (old cap 100).
+  const cookie = await signup("pager-member@example.test");
+  const me = await User.findOne({ where: { email: "pager-member@example.test" } });
+  const others = await User.bulkCreate(
+    Array.from({ length: 120 }, (_, i) => ({
+      name: `Other ${i}`,
+      username: `pager_other_${i}`,
+      email: `pager-other-${i}@example.test`,
+      passwordHash: "x",
+      discoverable: i % 10 !== 0, // 12 hidden members are left out of /me/network
+    })),
+  );
+  await Block.bulkCreate(others.map((o, i) => ({ UserId: me.id, BlockedUserId: o.id, createdAt: new Date(Date.now() - i * 1000) })));
+  await Follow.bulkCreate(others.map((o, i) => ({ FollowerId: me.id, FollowingId: o.id, createdAt: new Date(Date.now() - i * 1000) })));
+  const blocked = await walkAll("/me/blocks", cookie);
+  assert.equal(blocked.length, 120);
+  const following = await walkAll("/me/network", cookie);
+  assert.equal(following.length, 108, "only discoverable members, all of them reachable");
+  assert.equal((await req("/me/blocks?cursor=bad", "GET", null, cookie)).status, 400);
+  assert.equal((await req("/me/network?cursor=bad", "GET", null, cookie)).status, 400);
 });
