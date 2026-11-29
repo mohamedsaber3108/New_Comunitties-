@@ -3595,6 +3595,7 @@ function SettingsPage() {
 function MyConnectionsCard() {
   const [t, L] = useText();
   const network = useData("/me/network"),
+    networkList = useMorePages("/me/network", network.data, 0),
     groups = useData("/me/groups"),
     rooms = useData("/me/room-applications");
   const roomStatus = {
@@ -3609,14 +3610,17 @@ function MyConnectionsCard() {
       <h2>{L("اتصالاتي", "My connections")}</h2>
       <h3>{L("من أتابعهم", "People I follow")}</h3>
       <Loadable loading={network.loading} error={network.error}>
-        {network.data?.items?.length ? (
+        {networkList.items.length ? (
+          <>
           <div className="skill-list">
-            {network.data.items.map((m) => (
+            {networkList.items.map((m) => (
               <Link key={m.id} to={`/members/${m.username}`} className="chip-link">
-                {m.name}
+                <bdi>{m.name}</bdi>
               </Link>
             ))}
           </div>
+          {loadMoreRow(networkList, L)}
+          </>
         ) : (
           <p className="muted">
             {L("لا تتابع أحدًا بعد.", "You aren't following anyone yet.")}{" "}
@@ -4145,7 +4149,9 @@ function BlockedMembersCard() {
   const [, L] = useText();
   const { setToast } = useApp();
   const [refresh, setRefresh] = useState(0);
-  const { data, loading, error } = useData("/me/blocks", refresh);
+  const blocks = useData("/me/blocks", refresh);
+  const { loading, error } = blocks;
+  const list = useMorePages("/me/blocks", blocks.data, refresh);
   async function unblock(id) {
     try {
       await api(`/members/${id}/block`, { method: "DELETE" });
@@ -4159,12 +4165,13 @@ function BlockedMembersCard() {
     <div className="settings-form security-box">
       <h2>{L("الأعضاء المحظورون", "Blocked members")}</h2>
       <Loadable loading={loading} error={error} onRetry={() => setRefresh((x) => x + 1)}>
-        {data?.items?.length ? (
+        {list.items.length ? (
+          <>
           <div className="sessions-list">
-            {data.items.map((b) => (
+            {list.items.map((b) => (
               <div className="session-row" key={b.id}>
                 <div>
-                  <strong>{b.name}</strong>
+                  <strong dir="auto">{b.name}</strong>
                   <small>@{b.username}</small>
                 </div>
                 <button className="button button-outline" onClick={() => unblock(b.id)}>
@@ -4173,6 +4180,8 @@ function BlockedMembersCard() {
               </div>
             ))}
           </div>
+          {loadMoreRow(list, L)}
+          </>
         ) : (
           <p className="muted">
             {L("لا يوجد أعضاء محظورون.", "You have not blocked anyone.")}
@@ -6296,6 +6305,7 @@ function AdminEventsList({ refresh, setRefresh }) {
   const [, L] = useText();
   const { setToast, lang } = useApp();
   const { data, loading, error, stale, updatedAt, reload } = useData("/admin/events", refresh);
+  const list = useMorePages("/admin/events", data, refresh);
   async function cancel(ev) {
     const msg =
       ev.priceType === "paid"
@@ -6325,8 +6335,9 @@ function AdminEventsList({ refresh, setRefresh }) {
     <div className="settings-form">
       <h2>{L("الفعاليات", "Events")}</h2>
       <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
-        {data?.items?.length ? (
-          data.items.map((ev) => (
+        {list.items.length ? (
+          <>
+          {list.items.map((ev) => (
             <div className="admin-row" key={ev.id}>
               <div>
                 <strong dir="auto">{ev.title}</strong>
@@ -6345,7 +6356,9 @@ function AdminEventsList({ refresh, setRefresh }) {
                 </button>
               )}
             </div>
-          ))
+          ))}
+          {loadMoreRow(list, L)}
+          </>
         ) : (
           <p className="muted">{L("لا توجد فعاليات بعد", "No events yet")}</p>
         )}
