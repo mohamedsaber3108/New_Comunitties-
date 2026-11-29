@@ -338,7 +338,7 @@ test("admin analytics reflect real activity and are admin-only", async () => {
   assert.equal(d7.growth.newMembersByDay.length, 7);
   // COM-ADM-05: every headline number has a definition, and the window
   // numbers equal a direct query over the same period.
-  for (const k of ["totalMembers", "newMembers", "activeMembers", "netEgp", "payingMembers", "couponDiscountEgp", "posts", "comments", "messages", "eventRegistrations", "eventCheckIns"]) {
+  for (const k of ["totalMembers", "verifiedMembers", "newMembers", "activeMembers", "netEgp", "payingMembers", "couponDiscountEgp", "posts", "comments", "messages", "eventRegistrations", "eventCheckIns"]) {
     const def = d.definitions[k];
     assert.ok(def && def.en && def.ar && def.source && ["window", "all time"].includes(def.period), `definition for ${k}`);
   }
@@ -349,4 +349,11 @@ test("admin analytics reflect real activity and are admin-only", async () => {
   assert.equal(d.growth.newMembers, await U.count({ where: { isDeleted: false, createdAt: { [Op.gte]: since } } }));
   assert.equal(d.engagement.posts, await P.count({ where: { status: "published", createdAt: { [Op.gte]: since } } }));
   assert.equal(d.engagement.comments, await C.count({ where: { createdAt: { [Op.gte]: since } } }));
+  // The window filter is real: a member created 40 days ago is in totalMembers
+  // but not in the 7- or 30-day newMembers.
+  await U.create({ name: "Old Member", username: "old_member_kpi", email: "old-kpi@example.test", passwordHash: "x", createdAt: new Date(Date.now() - 40 * 86400_000) }, { silent: false });
+  await sequelize.query(`UPDATE "Users" SET "createdAt" = :at WHERE email = 'old-kpi@example.test'`, { replacements: { at: new Date(Date.now() - 40 * 86400_000) } });
+  const after = (await req("/admin/analytics?days=30", "GET", null, adminCookie)).body;
+  assert.equal(after.growth.totalMembers, d.growth.totalMembers + 1);
+  assert.equal(after.growth.newMembers, d.growth.newMembers, "an account older than the window is not new");
 });

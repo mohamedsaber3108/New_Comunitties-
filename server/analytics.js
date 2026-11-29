@@ -20,9 +20,9 @@
 export const METRICS = {
   totalMembers: { en: "Accounts that are not deleted", ar: "الحسابات غير المحذوفة", period: "all time", source: "Users (isDeleted = false)" },
   verifiedMembers: { en: "Accounts with a verified email", ar: "حسابات ببريد موثّق", period: "all time", source: "Users (emailVerified = true)" },
-  newMembers: { en: "Accounts created in the window", ar: "حسابات أُنشئت خلال الفترة", period: "window", source: "Users.createdAt" },
+  newMembers: { en: "Accounts created in the window and not deleted", ar: "حسابات أُنشئت خلال الفترة ولم تُحذف", period: "window", source: "Users.createdAt" },
   activeMembers: { en: "Members who posted, commented, messaged or registered for an event in the window", ar: "أعضاء نشروا أو علّقوا أو راسلوا أو سجّلوا في فعالية خلال الفترة", period: "window", source: "Posts, Comments, Messages, Registrations" },
-  netEgp: { en: "Paid amounts minus refunds, for payments settled in the window", ar: "المبالغ المدفوعة ناقص المستردات للمدفوعات المسوّاة خلال الفترة", period: "window", source: "PaymentAttempts (paid or refunded, updatedAt)" },
+  netEgp: { en: "Plan and event-ticket payments, paid or refunded and last changed in the window: paid minus refunded", ar: "مدفوعات الخطط وتذاكر الفعاليات، المدفوعة أو المستردة وآخر تغيير لها خلال الفترة: المدفوع ناقص المسترد", period: "window", source: "PaymentAttempts (paid or refunded, updatedAt)" },
   payingMembers: { en: "Members with a net payment above 0 in the window", ar: "أعضاء لديهم دفعة صافية أكبر من صفر خلال الفترة", period: "window", source: "PaymentAttempts" },
   couponDiscountEgp: { en: "Discount given by redeemed promo codes in the window", ar: "الخصم الممنوح بأكواد مستخدمة خلال الفترة", period: "window", source: "CouponRedemptions (redeemed)" },
   posts: { en: "Published posts created in the window", ar: "منشورات منشورة أُنشئت خلال الفترة", period: "window", source: "Posts (published)" },

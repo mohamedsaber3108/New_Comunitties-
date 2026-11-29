@@ -6031,11 +6031,16 @@ function AdminAnalyticsPanel() {
           <>
             {/* COM-ADM-05: period, source and last update for every number. */}
             <p className="kpi-meta muted" role="note">
-              {L("الفترة", "Period")}: {L(`آخر ${data.periodDays} يومًا`, `last ${data.periodDays} days`)} (
-              {new Date(data.since).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB")} –{" "}
-              {new Date(data.generatedAt).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB")}) ·{" "}
+              {L("الفترة", "Period")}:{" "}
+              {L(`آخر ${data.periodDays} ${data.periodDays === 7 ? "أيام" : "يومًا"}`, `last ${data.periodDays} days`)}{" "}
+              <bdi>
+                ({new Date(data.since).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB")} –{" "}
+                {new Date(data.generatedAt).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB")})
+              </bdi>{" "}
+              ·{" "}
               {L("آخر تحديث", "Last update")} {new Date(data.generatedAt).toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-GB")} ·{" "}
-              {L("المصدر: قاعدة البيانات مباشرة، بدون تقدير", "Source: live database rows, nothing estimated")}
+              {L("المصدر: قاعدة البيانات مباشرة، بدون تقدير", "Source: live database rows, nothing estimated")} ·{" "}
+              {L("بطاقات «كل الوقت» مكتوب ذلك في شرحها", "all-time cards say so in their box")}
             </p>
             <div className="stat-grid">
               {[
