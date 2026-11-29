@@ -108,3 +108,18 @@ test("a moderator sees only the Reports tab", async ({ browser }) => {
   await expect(nav.getByRole("button", { name: "Reports", exact: true })).toBeVisible();
   await ctx.close();
 });
+
+test("COM-ADM-05: analytics shows period, last update and a definition for each number", async ({ browser }) => {
+  const { ctx, page } = await admin(browser);
+  await page.goto("/admin");
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Analytics", exact: true }).click();
+  await expect(page.locator(".kpi-meta")).toContainText("Period: last 30 days");
+  await expect(page.locator(".kpi-meta")).toContainText("Last update");
+  const card = page.locator(".stat-card", { hasText: "Total members" });
+  await card.getByText("What is this?").click();
+  await expect(card.locator(".kpi-def")).toContainText("Accounts that are not deleted");
+  await expect(card.locator(".kpi-def")).toContainText("all time");
+  await page.getByRole("button", { name: "7 days", exact: true }).click();
+  await expect(page.locator(".kpi-meta")).toContainText("last 7 days");
+  await ctx.close();
+});

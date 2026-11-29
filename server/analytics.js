@@ -14,6 +14,24 @@
 //   segments    members by community, by persona, by current plan, by role
 //   funnel      signed up -> verified -> joined a community -> posted -> paid
 // -------------------------------------------------------------------------
+// Metric dictionary (COM-ADM-05, matrix ADM-08): what each number counts,
+// over which period, from which table. Sent with every response so the page
+// can show the definition beside the number. "window" = the chosen period.
+export const METRICS = {
+  totalMembers: { en: "Accounts that are not deleted", ar: "الحسابات غير المحذوفة", period: "all time", source: "Users (isDeleted = false)" },
+  verifiedMembers: { en: "Accounts with a verified email", ar: "حسابات ببريد موثّق", period: "all time", source: "Users (emailVerified = true)" },
+  newMembers: { en: "Accounts created in the window", ar: "حسابات أُنشئت خلال الفترة", period: "window", source: "Users.createdAt" },
+  activeMembers: { en: "Members who posted, commented, messaged or registered for an event in the window", ar: "أعضاء نشروا أو علّقوا أو راسلوا أو سجّلوا في فعالية خلال الفترة", period: "window", source: "Posts, Comments, Messages, Registrations" },
+  netEgp: { en: "Paid amounts minus refunds, for payments settled in the window", ar: "المبالغ المدفوعة ناقص المستردات للمدفوعات المسوّاة خلال الفترة", period: "window", source: "PaymentAttempts (paid or refunded, updatedAt)" },
+  payingMembers: { en: "Members with a net payment above 0 in the window", ar: "أعضاء لديهم دفعة صافية أكبر من صفر خلال الفترة", period: "window", source: "PaymentAttempts" },
+  couponDiscountEgp: { en: "Discount given by redeemed promo codes in the window", ar: "الخصم الممنوح بأكواد مستخدمة خلال الفترة", period: "window", source: "CouponRedemptions (redeemed)" },
+  posts: { en: "Published posts created in the window", ar: "منشورات منشورة أُنشئت خلال الفترة", period: "window", source: "Posts (published)" },
+  comments: { en: "Comments created in the window", ar: "تعليقات خلال الفترة", period: "window", source: "Comments" },
+  messages: { en: "Direct messages sent in the window", ar: "رسائل مباشرة خلال الفترة", period: "window", source: "Messages" },
+  eventRegistrations: { en: "Event registrations made in the window (not waitlist)", ar: "تسجيلات فعاليات خلال الفترة (بدون الانتظار)", period: "window", source: "Registrations (registered)" },
+  eventCheckIns: { en: "Tickets checked in during the window", ar: "تذاكر سُجّل حضورها خلال الفترة", period: "window", source: "Registrations.checkedInAt" },
+};
+
 export function registerAnalyticsRoutes(app, deps) {
   const { sequelize, Op, auth, admin, fail } = deps;
   const M = () => sequelize.models;
@@ -106,6 +124,7 @@ export function registerAnalyticsRoutes(app, deps) {
         periodDays: days,
         since: since.toISOString(),
         generatedAt: new Date().toISOString(),
+        definitions: METRICS,
         growth: {
           totalMembers,
           verifiedMembers,

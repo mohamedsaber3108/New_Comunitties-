@@ -336,4 +336,17 @@ test("admin analytics reflect real activity and are admin-only", async () => {
   assert.equal(d.funnel.paid, 2, "two members completed a real payment");
   const d7 = (await req("/admin/analytics?days=7", "GET", null, adminCookie)).body;
   assert.equal(d7.growth.newMembersByDay.length, 7);
+  // COM-ADM-05: every headline number has a definition, and the window
+  // numbers equal a direct query over the same period.
+  for (const k of ["totalMembers", "newMembers", "activeMembers", "netEgp", "payingMembers", "couponDiscountEgp", "posts", "comments", "messages", "eventRegistrations", "eventCheckIns"]) {
+    const def = d.definitions[k];
+    assert.ok(def && def.en && def.ar && def.source && ["window", "all time"].includes(def.period), `definition for ${k}`);
+  }
+  assert.ok(Date.parse(d.generatedAt) >= Date.parse(d.since));
+  const since = new Date(d.since);
+  const { Op } = await import("sequelize");
+  const { Post: P, Comment: C, User: U } = sequelize.models;
+  assert.equal(d.growth.newMembers, await U.count({ where: { isDeleted: false, createdAt: { [Op.gte]: since } } }));
+  assert.equal(d.engagement.posts, await P.count({ where: { status: "published", createdAt: { [Op.gte]: since } } }));
+  assert.equal(d.engagement.comments, await C.count({ where: { createdAt: { [Op.gte]: since } } }));
 });
