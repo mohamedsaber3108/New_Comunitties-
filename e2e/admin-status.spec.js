@@ -25,11 +25,16 @@ test("inbox shows an open contact request; Open goes to the tab; Mark as seen hi
   await expect(inbox.getByRole("heading", { name: /Needs your attention/ })).toBeVisible();
   const row = inbox.locator(".inbox-row", { hasText: "Open contact requests" });
   await expect(row).toBeVisible();
-  await row.getByRole("button", { name: "Open" }).click();
+  await row.getByRole("button", { name: "Open: Open contact requests", exact: true }).click();
   await expect(page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Contact", exact: true })).toHaveAttribute("aria-current", "page");
   await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Overview", exact: true }).click();
-  await inbox.locator(".inbox-row", { hasText: "Open contact requests" }).getByRole("button", { name: "Mark as seen" }).click();
+  await inbox.locator(".inbox-row", { hasText: "Open contact requests" }).getByRole("button", { name: "Mark as seen: Open contact requests", exact: true }).click();
   await expect(inbox.locator(".inbox-row", { hasText: "Open contact requests" })).toHaveCount(0);
+  // Focus stays on the section heading after the row goes away.
+  await expect(inbox.getByRole("heading", { name: /Needs your attention/ })).toBeFocused();
+  // An unknown ?tab= value falls back to Overview.
+  await page.goto("/admin?tab=nope");
+  await expect(page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
   // A deep link opens a tab directly.
   await page.goto("/admin?tab=status");
   await expect(page.getByRole("heading", { name: "System status", level: 2 })).toBeVisible();
@@ -47,6 +52,6 @@ test("system status shows integrations as set or not, with env names, never valu
   await expect(paymob).toContainText("PAYMOB_API_KEY");
   // The e2e server sets MFA_ENCRYPTION_KEY; its value must never reach the page.
   await expect(page.locator("body")).not.toContainText("00112233445566778899aabbccddeeff");
-  await expect(page.getByText(/No backup found on this server|Last backup:/)).toBeVisible();
+  await expect(page.getByText(/No backup found on this server|Backup folder not found|Last backup:/)).toBeVisible();
   await ctx.close();
 });

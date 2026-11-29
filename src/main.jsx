@@ -7694,17 +7694,30 @@ function AdminInboxPanel({ onOpen }) {
   const [refresh, setRefresh] = useState(0);
   const inbox = useData("/admin/inbox", refresh);
   const impactName = { high: L("عالٍ", "High"), medium: L("متوسط", "Medium"), low: L("منخفض", "Low") };
-  async function ack(key) {
+  const [said, setSaid] = useState("");
+  const headingRef = React.useRef(null);
+  async function ack(item) {
     try {
-      await api(`/admin/inbox/${encodeURIComponent(key)}/ack`, { method: "POST", body: "{}" });
+      // Send the fingerprint shown here, so work that arrived since is not
+      // acked unseen.
+      await api(`/admin/inbox/${encodeURIComponent(item.key)}/ack`, {
+        method: "POST",
+        body: JSON.stringify({ fingerprint: item.fingerprint }),
+      });
       setRefresh((x) => x + 1);
+      setSaid(L("تم التعليم كمقروء", "Marked as seen"));
+      // The row goes away: keep keyboard focus on the section heading.
+      setTimeout(() => headingRef.current?.focus(), 0);
     } catch (e) {
       setToast(e.message);
     }
   }
   return (
     <section className="settings-form admin-inbox" aria-labelledby="admin-inbox-title">
-      <h2 id="admin-inbox-title">
+      <p className="sr-only" role="status" aria-live="polite">
+        {said}
+      </p>
+      <h2 id="admin-inbox-title" tabIndex={-1} ref={headingRef}>
         {L("يحتاج انتباهك", "Needs your attention")}
         {inbox.data ? <span className="unread-badge">{inbox.data.unacknowledged}</span> : null}
       </h2>
@@ -7715,7 +7728,8 @@ function AdminInboxPanel({ onOpen }) {
               <li key={i.key} className={`inbox-row impact-${i.impact}`}>
                 <div>
                   <strong>
-                    {lang === "ar" ? i.what.ar : i.what.en} <span className="muted">({i.count})</span>
+                    {lang === "ar" ? i.what.ar : i.what.en}{" "}
+                    <bdi className="muted">({i.count})</bdi>
                   </strong>
                   <small>
                     {L("الأثر", "Impact")}: {impactName[i.impact]}
@@ -7723,10 +7737,18 @@ function AdminInboxPanel({ onOpen }) {
                   </small>
                 </div>
                 <div className="inbox-actions">
-                  <button className="button button-outline" onClick={() => onOpen(i.tab)}>
+                  <button
+                    className="button button-outline"
+                    aria-label={`${L("افتح", "Open")}: ${lang === "ar" ? i.what.ar : i.what.en}`}
+                    onClick={() => onOpen(i.tab)}
+                  >
                     {L("افتح", "Open")}
                   </button>
-                  <button className="button button-outline" onClick={() => ack(i.key)}>
+                  <button
+                    className="button button-outline"
+                    aria-label={`${L("تمّت الرؤية", "Mark as seen")}: ${lang === "ar" ? i.what.ar : i.what.en}`}
+                    onClick={() => ack(i)}
+                  >
                     {L("تمّت الرؤية", "Mark as seen")}
                   </button>
                 </div>
@@ -7768,7 +7790,9 @@ function AdminStatusPanel() {
             <p>
               {d.backup.found
                 ? L(`آخر نسخة: ${when(d.backup.at)} (${d.backup.count} ملف)`, `Last backup: ${when(d.backup.at)} (${d.backup.count} files)`)
-                : L("لم تُعثر على نسخة احتياطية في هذا الخادم.", "No backup found on this server.")}
+                : d.backup.folderMissing
+                  ? L("لم يُعثر على مجلد النسخ الاحتياطية (اضبط MEDIA_ROOT أو BACKUP_DIR).", "Backup folder not found (set MEDIA_ROOT or BACKUP_DIR).")
+                  : L("لم تُعثر على نسخة احتياطية في هذا الخادم.", "No backup found on this server.")}
             </p>
             <h3>{L("الخدمات المتصلة", "Integrations")}</h3>
             <div className="table-scroll">
@@ -7884,14 +7908,24 @@ function AdminRolesPanel() {
     </div>
   );
 }
+// Every admin tab key (the grouped nav below shows the same list).
+const ADMIN_TAB_KEYS = [
+  "overview", "analytics", "reports", "contact", "mentors", "organizations", "challenges", "content", "workflows",
+  "events", "checkin", "offers", "perks", "subscriptions", "payments", "approvals", "plans", "coupons",
+  "users", "flags", "cms", "jobs", "status", "roles", "audit",
+];
 function AdminPage() {
   const [t, L] = useText();
   const { user, setToast } = useApp();
   const [refresh, setRefresh] = useState(0),
-    // ?tab= opens a tab directly (inbox links use it, COM-ADM-04).
-    [tab, setTab] = useState(
-      () => new URLSearchParams(window.location.search).get("tab") || (user.role === "moderator" ? "reports" : "overview"),
-    ),
+    // ?tab= opens a tab directly (inbox links use it, COM-ADM-04). Only a tab
+    // this role may open is used; anything else falls back to the default.
+    [tab, setTab] = useState(() => {
+      const asked = new URLSearchParams(window.location.search).get("tab");
+      const staffOnly = user.role === "moderator";
+      const allowed = staffOnly ? ["reports"] : ADMIN_TAB_KEYS;
+      return allowed.includes(asked) ? asked : staffOnly ? "reports" : "overview";
+    }),
     [dialog, openDialog] = useReasonDialog(L),
     [selectedChallenge, setSelectedChallenge] = useState(null),
     [form, setForm] = useState({

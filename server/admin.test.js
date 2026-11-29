@@ -653,6 +653,8 @@ test("COM-ADM-04: status view shows set-or-not for integrations, never a value, 
   process.env.BACKUP_DIR = path.join(os.tmpdir(), "usam-no-such-dir");
   const none = await req("/admin/status", "GET", null, adminCookie);
   assert.equal(none.body.backup.found, false);
+  assert.equal(none.body.backup.folderMissing, true);
+  assert.ok(!("dir" in none.body.backup), "no server path in the response");
   delete process.env.BACKUP_DIR;
 });
 
@@ -685,4 +687,32 @@ test("COM-ADM-04: inbox lists open work with impact and link; an ack hides it un
   assert.equal((await req("/admin/inbox", "GET", null, await signup("inbox-member@example.test"))).status, 403);
   const logged = await AuditLog.findOne({ where: { action: "inbox_ack", subjectId: "reports_open" } });
   assert.ok(logged, "an ack is audited");
+
+  // The ack stores the fingerprint the admin SAW: if new work came in since,
+  // the item shows again.
+  const seen = again.body.items.find((i) => i.key === "reports_open").fingerprint;
+  await new Promise((r) => setTimeout(r, 5));
+  await Report.create({ PostId: post.id, reason: "arrived before the click" });
+  const late = await req("/admin/inbox/reports_open/ack", "POST", { fingerprint: seen }, cookie);
+  assert.equal(late.body.current, false);
+  assert.ok((await req("/admin/inbox", "GET", null, cookie)).body.items.some((i) => i.key === "reports_open"), "unseen work is not acked");
+
+  // A row that moves INTO the set with the count unchanged still changes the
+  // fingerprint (updatedAt), so it shows again.
+  const reps = await Report.findAll({ where: { status: "open" }, order: [["createdAt", "ASC"]] });
+  const cur = (await req("/admin/inbox", "GET", null, cookie)).body.items.find((i) => i.key === "reports_open");
+  await req("/admin/inbox/reports_open/ack", "POST", { fingerprint: cur.fingerprint }, cookie);
+  assert.ok(!(await req("/admin/inbox", "GET", null, cookie)).body.items.some((i) => i.key === "reports_open"));
+  const dismissed = await Report.create({ PostId: post.id, reason: "old one", status: "dismissed" });
+  await new Promise((r) => setTimeout(r, 5));
+  await reps[0].update({ status: "dismissed" });
+  await new Promise((r) => setTimeout(r, 5));
+  await dismissed.update({ status: "open" });
+  const moved = (await req("/admin/inbox", "GET", null, cookie)).body.items.find((i) => i.key === "reports_open");
+  assert.ok(moved, "one out and one in, same count: the item shows again");
+  assert.equal(moved.count, cur.count);
+
+  // Double click: two acks at once do not fail on the unique index.
+  const two = await Promise.all([1, 2].map(() => req("/admin/inbox/reports_open/ack", "POST", { fingerprint: moved.fingerprint }, cookie)));
+  assert.deepEqual(two.map((r) => r.status), [200, 200]);
 });

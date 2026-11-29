@@ -22,25 +22,32 @@ export function lastBackup(dir = backupDir()) {
       .filter((f) => f.endsWith(".dump"))
       .map((f) => ({ name: f, ...fs.statSync(path.join(dir, f)) }))
       .filter((f) => f.size > 0);
-    if (!files.length) return { found: false, dir, count: 0 };
+    if (!files.length) return { found: false, count: 0 };
     files.sort((a, b) => b.mtimeMs - a.mtimeMs);
-    return { found: true, dir, count: files.length, name: files[0].name, at: new Date(files[0].mtimeMs).toISOString(), bytes: files[0].size };
+    return { found: true, count: files.length, name: files[0].name, at: new Date(files[0].mtimeMs).toISOString(), bytes: files[0].size };
   } catch {
-    return { found: false, dir, count: 0, unreadable: true };
+    // No folder (or no access): say so, so the page does not claim "no backup".
+    return { found: false, count: 0, folderMissing: true };
   }
 }
 
-// Integrations: only "is it set", never the value. Names match .env.example.
+// Integrations: only "is it set", never the value. Where the app has its own
+// gate (config.paymob, config.email, config.worker) the same gate is used, so
+// this page cannot disagree with what the server does.
 const set = (v) => typeof v === "string" && v.trim() !== "";
-export function integrations(env = process.env) {
+export function integrations(env = process.env, cfg = config) {
   return [
-    { key: "email", envNames: ["EMAIL_PROVIDER", "EMAIL_FROM"], set: set(env.EMAIL_PROVIDER) && env.EMAIL_PROVIDER !== "console" && set(env.EMAIL_FROM) },
-    { key: "paymob", envNames: ["PAYMOB_ENABLED", "PAYMOB_API_KEY", "PAYMOB_SECRET_KEY", "PAYMOB_HMAC_SECRET"], set: env.PAYMOB_ENABLED === "true" && set(env.PAYMOB_API_KEY) && set(env.PAYMOB_SECRET_KEY) && set(env.PAYMOB_HMAC_SECRET) },
+    { key: "email", envNames: ["EMAIL_PROVIDER", "EMAIL_FROM"], set: !!cfg.email.configured },
+    {
+      key: "paymob",
+      envNames: ["PAYMOB_ENABLED", "PAYMOB_SECRET_KEY", "PAYMOB_PUBLIC_KEY", "PAYMOB_HMAC_SECRET", "PAYMOB_API_KEY", "PAYMOB_INTEGRATION_ID_CARD"],
+      set: !!(cfg.paymob.enabled && cfg.paymob.configured && cfg.paymob.hmacSecret),
+    },
     { key: "google_sign_in", envNames: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"], set: set(env.GOOGLE_CLIENT_ID) && set(env.GOOGLE_CLIENT_SECRET) },
     { key: "s3_storage", envNames: ["STORAGE_DRIVER", "S3_BUCKET"], set: env.STORAGE_DRIVER === "s3" && set(env.S3_BUCKET) },
     { key: "staff_mfa", envNames: ["REQUIRE_ADMIN_MFA", "MFA_ENCRYPTION_KEY"], set: env.REQUIRE_ADMIN_MFA === "true" && set(env.MFA_ENCRYPTION_KEY) },
     { key: "error_tracking", envNames: ["SENTRY_DSN"], set: set(env.SENTRY_DSN) },
-    { key: "background_worker", envNames: ["WORKER_ENABLED"], set: env.WORKER_ENABLED !== "false" },
+    { key: "background_worker", envNames: ["WORKER_ENABLED"], set: !!cfg.worker.enabled },
   ];
 }
 
@@ -76,13 +83,15 @@ export function registerStatusRoutes(app, deps) {
   });
 
   // Each item: what, when (oldest open), impact, deep link (admin tab), count.
-  // The fingerprint changes when the count or the newest time changes.
+  // The fingerprint is count + newest updatedAt of the rows in the set, so a
+  // row that moves INTO the set (a job that turns failed, an approval that
+  // needs review) changes it even when the count stays the same.
   async function inboxItems(user) {
     const oldestNewest = async (Model, where) => {
       const [count, oldest, newest] = await Promise.all([
         Model.count({ where }),
         Model.min("createdAt", { where }),
-        Model.max("createdAt", { where }),
+        Model.max("updatedAt", { where }),
       ]);
       return { count, oldest, newest };
     };
@@ -102,11 +111,13 @@ export function registerStatusRoutes(app, deps) {
       { key: "jobs_failed", impact: "medium", tab: "jobs", en: "Background jobs that failed", ar: "مهام خلفية فشلت", q: [OutboxMessage, { status: { [Op.in]: ["failed", "dead"] } }] },
       { key: "contact_open", impact: "medium", tab: "contact", en: "Open contact requests", ar: "طلبات تواصل مفتوحة", q: [ContactRequest, { status: "open" }] },
       { key: "organizations_pending", impact: "low", tab: "organizations", en: "Organizations waiting for review", ar: "مؤسسات تنتظر المراجعة", q: [Organization, { status: "pending" }] },
+      // Same rule as the admin Mentors tab (GET /admin/mentors: published false).
       { key: "mentors_pending", impact: "low", tab: "mentors", en: "Mentor profiles waiting for approval", ar: "ملفات مرشدين تنتظر الاعتماد", q: [Mentor, { published: false }] },
     ];
     const items = [];
-    for (const d of defs) {
-      const { count, oldest, newest } = await oldestNewest(...d.q);
+    const results = await Promise.all(defs.map((d) => oldestNewest(...d.q)));
+    for (const [i, d] of defs.entries()) {
+      const { count, oldest, newest } = results[i];
       if (!count) continue;
       items.push({
         key: d.key,
@@ -160,13 +171,25 @@ export function registerStatusRoutes(app, deps) {
       const key = clean(req.params.key, 80);
       const item = (await inboxItems(req.user)).find((i) => i.key === key);
       if (!item) return fail(res, 404, "not_found");
-      const [row, created] = await AdminInboxAck.findOrCreate({
-        where: { UserId: req.user.id, key },
-        defaults: { fingerprint: item.fingerprint },
-      });
-      if (!created) await row.update({ fingerprint: item.fingerprint });
-      await audit(req, "inbox_ack", "inbox", key, item.fingerprint);
-      res.json({ ok: true, key, fingerprint: item.fingerprint });
+      // Store the fingerprint the admin SAW (sent by the page). If new work
+      // came in since, it differs from the current one and the item shows
+      // again, so nothing is acked unseen.
+      const seen = typeof req.body?.fingerprint === "string" ? clean(req.body.fingerprint, 120) : "";
+      const fingerprint = seen || item.fingerprint;
+      const upsert = async () => {
+        const row = await AdminInboxAck.findOne({ where: { UserId: req.user.id, key } });
+        if (row) await row.update({ fingerprint });
+        else await AdminInboxAck.create({ UserId: req.user.id, key, fingerprint });
+      };
+      try {
+        await upsert();
+      } catch (err) {
+        // A double click can race on the unique index: the second write updates.
+        if (err?.name !== "SequelizeUniqueConstraintError") throw err;
+        await upsert();
+      }
+      await audit(req, "inbox_ack", "inbox", key, fingerprint);
+      res.json({ ok: true, key, fingerprint, current: fingerprint === item.fingerprint });
     } catch (e) {
       next(e);
     }
