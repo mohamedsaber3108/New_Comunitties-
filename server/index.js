@@ -345,9 +345,11 @@ app.use("/api", withUser);
 // shown. ?limit=1..100 (default 50). Returns { items, hasMore, nextCursor },
 // or null for a malformed cursor. opts.oldestFirst pages a first-come queue
 // (pending payments, perk applications) oldest first; opts.include is passed
-// to findAll.
+// to findAll. opts.column (default createdAt) pages on another NOT NULL date
+// column, such as an event's startsAt (COM-ADM-03).
 async function keysetPage(Model, where, req, opts = {}) {
   const PAGE = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
+  const col = opts.column || "createdAt";
   const dir = opts.oldestFirst ? "ASC" : "DESC";
   const past = opts.oldestFirst ? Op.gt : Op.lt;
   const w = { ...where };
@@ -355,18 +357,18 @@ async function keysetPage(Model, where, req, opts = {}) {
     const [iso, id] = String(req.query.cursor).split("|");
     const at = new Date(iso);
     if (Number.isNaN(at.getTime()) || !id || !UUID_RE.test(id)) return null;
-    w[Op.or] = [{ createdAt: { [past]: at } }, { createdAt: at, id: { [past]: id } }];
+    w[Op.or] = [{ [col]: { [past]: at } }, { [col]: at, id: { [past]: id } }];
   }
   const rows = await Model.findAll({
     where: w,
     include: opts.include,
-    order: [["createdAt", dir], ["id", dir]],
+    order: [[col, dir], ["id", dir]],
     limit: PAGE + 1,
   });
   const hasMore = rows.length > PAGE;
   const items = rows.slice(0, PAGE);
   const last = items.at(-1);
-  return { items, hasMore, nextCursor: hasMore ? `${last.createdAt.toISOString()}|${last.id}` : null };
+  return { items, hasMore, nextCursor: hasMore ? `${new Date(last[col]).toISOString()}|${last.id}` : null };
 }
 // 401 for a missing session. "session_ended" when the caller still sent a
 // session cookie, so the UI can say "your session ended, sign in again".
@@ -2255,15 +2257,15 @@ app.delete("/api/v1/members/:id/block", auth, async (req, res, next) => {
 // List the members the current user has blocked (powers the unblock UI).
 app.get("/api/v1/me/blocks", auth, async (req, res, next) => {
   try {
-    const rows = await Block.findAll({
-      where: { UserId: req.user.id },
-      include: [
-        { model: User, as: "blocked", attributes: ["id", "name", "username"] },
-      ],
-      order: [["createdAt", "DESC"]],
-      limit: 100,
+    // COM-ADM-03: newest first, 50 a page, no silent cap at 100.
+    const page = await keysetPage(Block, { UserId: req.user.id }, req, {
+      include: [{ model: User, as: "blocked", required: true, attributes: ["id", "name", "username"] }],
     });
+    if (!page) return fail(res, 400, "invalid_cursor");
+    const rows = page.items;
     res.json({
+      hasMore: page.hasMore,
+      nextCursor: page.nextCursor,
       items: rows
         .filter((b) => b.blocked)
         .map((b) => ({
@@ -2313,27 +2315,25 @@ app.delete("/api/v1/members/:id/follow", auth, async (req, res, next) => {
 });
 app.get("/api/v1/me/network", auth, async (req, res, next) => {
   try {
-    const rows = await Follow.findAll({
-      where: { FollowerId: req.user.id },
+    // COM-ADM-03: newest follow first, 50 a page, no silent cap at 100.
+    // Members who turned discovery off are left out IN SQL (inner join with
+    // where), so every page is full and an empty page never says hasMore.
+    const page = await keysetPage(Follow, { FollowerId: req.user.id }, req, {
       include: [
         {
           model: User,
           as: "following",
-          attributes: [
-            "id",
-            "name",
-            "username",
-            "persona",
-            "bio",
-            "location",
-            "skills",
-            "discoverable",
-          ],
+          required: true,
+          where: { discoverable: true },
+          attributes: ["id", "name", "username", "persona", "bio", "location", "skills", "discoverable"],
         },
       ],
-      limit: 100,
     });
+    if (!page) return fail(res, 400, "invalid_cursor");
+    const rows = page.items;
     res.json({
+      hasMore: page.hasMore,
+      nextCursor: page.nextCursor,
       items: rows
         .filter((f) => f.following?.discoverable)
         .map((f) => publicUser(f.following)),
@@ -3875,11 +3875,14 @@ app.put(
 // Admin event list: every status, with seat counts and paid-ticket revenue.
 app.get("/api/v1/admin/events", auth, admin, async (req, res, next) => {
   try {
-    const events = await Event.findAll({
+    // COM-ADM-03: keyset paging on startsAt (newest first), 50 a page, no
+    // silent cap at 200. Revenue is computed for the events on this page.
+    const page = await keysetPage(Event, {}, req, {
+      column: "startsAt",
       include: [{ model: Community, attributes: ["slug", "nameEn", "nameAr"] }],
-      order: [["startsAt", "DESC"]],
-      limit: 200,
     });
+    if (!page) return fail(res, 400, "invalid_cursor");
+    const events = page.items;
     const views = await eventViews(events, null);
     const ids = events.map((e) => e.id);
     const paid = ids.length
@@ -3895,6 +3898,8 @@ app.get("/api/v1/admin/events", auth, admin, async (req, res, next) => {
       revenue.set(k, (revenue.get(k) || 0) + p.amountEgp - (p.refundedAmountEgp || 0));
     }
     res.json({
+      hasMore: page.hasMore,
+      nextCursor: page.nextCursor,
       items: views.map((v) => ({ ...v, netRevenueEgp: revenue.get(v.id) || 0 })),
     });
   } catch (e) {

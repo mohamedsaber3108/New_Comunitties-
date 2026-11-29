@@ -16,7 +16,7 @@ process.env.WORKER_ENABLED = "false";
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "usam-admin-"));
 process.env.SQLITE_PATH = path.join(temp, "db.sqlite");
 
-const { initDb, sequelize, User, Session, ContactRequest, Report, Post, Subscription, Plan, Perk, PerkApplication, AuditLog } =
+const { initDb, sequelize, User, Session, ContactRequest, Report, Post, Subscription, Plan, Perk, PerkApplication, AuditLog, Event, Follow, Block } =
   await import("./db.js");
 const { PERMISSIONS, ROLE_RANK } = await import("./roles.js");
 const { default: app } = await import("./index.js");
@@ -715,4 +715,77 @@ test("COM-ADM-04: inbox lists open work with impact and link; an ack hides it un
   // Double click: two acks at once do not fail on the unique index.
   const two = await Promise.all([1, 2].map(() => req("/admin/inbox/reports_open/ack", "POST", { fingerprint: moved.fingerprint }, cookie)));
   assert.deepEqual(two.map((r) => r.status), [200, 200]);
+});
+
+test("COM-ADM-03: admin events, blocked members and followed members page past the old caps", async () => {
+  // Generic walker: every page, no duplicate, cursor and hasMore agree.
+  const walkAll = async (route, cookie) => {
+    const ids = [];
+    let cursor = null, pages = 0;
+    do {
+      const sep = route.includes("?") ? "&" : "?";
+      const r = await req(`${route}${sep}limit=25${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, "GET", null, cookie);
+      assert.equal(r.status, 200, route);
+      ids.push(...r.body.items.map((x) => x.id));
+      cursor = r.body.nextCursor;
+      assert.equal(r.body.hasMore, !!cursor);
+      pages++;
+    } while (cursor && pages < 30);
+    assert.equal(new Set(ids).size, ids.length, `${route}: no duplicate across pages`);
+    return ids;
+  };
+
+  // 230 events (old cap 200), 30 sharing one start time; newest start first.
+  const same = new Date(Date.now() + 86400_000);
+  await Event.bulkCreate(
+    Array.from({ length: 230 }, (_, i) => ({
+      title: `Paged event ${i}`,
+      startsAt: i < 30 ? same : new Date(Date.now() - i * 3600_000),
+      capacity: 10,
+      status: "published",
+    })),
+  );
+  const events = await walkAll("/admin/events", adminCookie);
+  assert.equal(events.length, await Event.count());
+  assert.ok(events.length > 200);
+  const rows = await Event.findAll({ where: { id: events }, attributes: ["id", "startsAt"] });
+  const at = new Map(rows.map((e) => [e.id, e.startsAt.getTime()]));
+  for (let i = 1; i < events.length; i++) assert.ok(at.get(events[i - 1]) >= at.get(events[i]), "newest start first");
+  const one = await req("/admin/events?limit=1", "GET", null, adminCookie);
+  assert.equal(typeof one.body.items[0].netRevenueEgp, "number", "revenue still on each event");
+  assert.equal((await req("/admin/events?cursor=bad", "GET", null, adminCookie)).status, 400);
+
+  // 120 blocks and 120 follows for one member (old cap 100).
+  const cookie = await signup("pager-member@example.test");
+  const me = await User.findOne({ where: { email: "pager-member@example.test" } });
+  const others = await User.bulkCreate(
+    Array.from({ length: 120 }, (_, i) => ({
+      name: `Other ${i}`,
+      username: `pager_other_${i}`,
+      email: `pager-other-${i}@example.test`,
+      passwordHash: "x",
+      // The 30 newest follows are hidden members: a whole first page (25)
+      // of them must not give an empty page; 90 are visible.
+      discoverable: i >= 30,
+    })),
+  );
+  // Newest first; 10 blocks share one timestamp so ties cross a page edge.
+  const tie = new Date(Date.now() - 50_000);
+  const base = Date.now();
+  const stamps = others.map((_, i) => (i >= 20 && i < 30 ? tie : new Date(base - i * 1000)));
+  const stamp = (i) => stamps[i];
+  await Block.bulkCreate(others.map((o, i) => ({ UserId: me.id, BlockedUserId: o.id, createdAt: stamp(i) })));
+  await Follow.bulkCreate(others.map((o, i) => ({ FollowerId: me.id, FollowingId: o.id, createdAt: stamp(i) })));
+  const blocked = await walkAll("/me/blocks", cookie);
+  assert.equal(blocked.length, 120);
+  const byId = new Map(others.map((o, i) => [o.id, i]));
+  for (let k = 1; k < blocked.length; k++) assert.ok(stamp(byId.get(blocked[k - 1])) >= stamp(byId.get(blocked[k])), "blocks newest first");
+  const first = await req("/me/network?limit=25", "GET", null, cookie);
+  assert.equal(first.body.items.length, 25, "hidden members are filtered in SQL, so the first page is full");
+  const following = await walkAll("/me/network", cookie);
+  assert.equal(following.length, 90, "only discoverable members, all of them reachable");
+  // Default page size is 50.
+  assert.equal((await req("/me/blocks", "GET", null, cookie)).body.items.length, 50);
+  assert.equal((await req("/me/blocks?cursor=bad", "GET", null, cookie)).status, 400);
+  assert.equal((await req("/me/network?cursor=bad", "GET", null, cookie)).status, 400);
 });
