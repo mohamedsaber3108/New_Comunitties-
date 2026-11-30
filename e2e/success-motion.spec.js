@@ -112,6 +112,11 @@ test("dark theme: accent buttons use a deep label (contrast 3:1 or more, also wh
   const btn = page.locator(".hero-actions .button-accent").first();
   await expect(btn).toHaveCSS("color", "rgb(8, 47, 44)");
   await expect(btn).toHaveCSS("background-color", "rgb(104, 195, 180)");
+  // Hover keeps the deep label on the darker teal.
+  await btn.hover();
+  await expect(btn).toHaveCSS("background-color", "rgb(61, 163, 149)");
+  await expect(btn).toHaveCSS("color", "rgb(8, 47, 44)");
+  await page.mouse.move(0, 0);
   // Dimmed: same label, 0.75 opacity.
   await btn.evaluate((b) => b.setAttribute("aria-disabled", "true"));
   await expect(btn).toHaveCSS("opacity", "0.75");

@@ -156,13 +156,16 @@ strong {
 }
 /* Dark theme: the accent is a light teal (#68c3b4), so white text was 2.1:1.
    A deep label gives 6.9:1 (hover #3da395: 4.7:1), and 4.6:1 when dimmed. */
-:root[data-theme="dark"] .button-accent,
-:root[data-theme="dark"] .button-accent:hover {
+:root[data-theme="dark"] .button-accent {
   color: var(--brand-deep);
 }
 .button-accent:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent-dark);
   color: #fff;
+}
+/* Must come after the hover rule above (same specificity, later wins). */
+:root[data-theme="dark"] .button-accent:hover:not(:disabled):not([aria-disabled="true"]) {
+  color: var(--brand-deep);
 }
 .button-dark {
   background: #082f2c;
