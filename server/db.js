@@ -403,6 +403,35 @@ export const AuditLog = sequelize.define("AuditLog", {
   subjectId: DataTypes.STRING(80),
   details: DataTypes.TEXT,
 });
+// Moderation (COM-ADM-06, plan A-04): a mute stops posting, commenting and
+// messaging; a community ban also stops joining and posting in that
+// community. A platform-wide ban stays the existing account suspension.
+// endsAt null = until lifted. Every action names who did it; lifting keeps
+// the row as history and never deletes it.
+export const ModerationAction = sequelize.define("ModerationAction", {
+  ...common,
+  kind: { type: DataTypes.ENUM("mute", "ban"), allowNull: false },
+  scope: { type: DataTypes.ENUM("platform", "community"), allowNull: false },
+  reason: { type: DataTypes.TEXT, allowNull: false },
+  endsAt: DataTypes.DATE,
+  createdById: { type: DataTypes.UUID, allowNull: false },
+  liftedAt: DataTypes.DATE,
+  liftedById: DataTypes.UUID,
+  liftNote: { type: DataTypes.TEXT, defaultValue: "" },
+}, { indexes: [{ fields: ["UserId", "kind"] }] });
+// A member's appeal against one moderation action (one appeal per action).
+export const ModerationAppeal = sequelize.define(
+  "ModerationAppeal",
+  {
+    ...common,
+    message: { type: DataTypes.TEXT, allowNull: false },
+    status: { type: DataTypes.ENUM("pending", "upheld", "lifted"), defaultValue: "pending" },
+    decidedById: DataTypes.UUID,
+    decidedAt: DataTypes.DATE,
+    decisionNote: { type: DataTypes.TEXT, defaultValue: "" },
+  },
+  { indexes: [{ unique: true, fields: ["ModerationActionId"] }] },
+);
 // In-app admin inbox acknowledgements (COM-ADM-04). An inbox item is derived
 // from live state; an admin's ack hides it until its fingerprint (count and
 // newest time) changes, so new work always shows again.
@@ -863,6 +892,11 @@ Notification.belongsTo(User);
 Report.belongsTo(User);
 AuditLog.belongsTo(User);
 AdminInboxAck.belongsTo(User);
+ModerationAction.belongsTo(User);
+ModerationAction.belongsTo(Community);
+ModerationAction.hasOne(ModerationAppeal);
+ModerationAppeal.belongsTo(ModerationAction);
+ModerationAppeal.belongsTo(User);
 User.hasMany(Subscription);
 Subscription.belongsTo(User);
 Plan.hasMany(Subscription);

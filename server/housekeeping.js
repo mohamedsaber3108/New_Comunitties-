@@ -89,6 +89,8 @@ export async function runHousekeeping({
       await models.VerificationToken.destroy({ where: { UserId: id } });
       await models.Session.destroy({ where: { UserId: id } });
       if (models.AdminInboxAck) await models.AdminInboxAck.destroy({ where: { UserId: id } });
+      // Moderation rows stay as staff history; the appeal text the member wrote is removed.
+      if (models.ModerationAppeal) await models.ModerationAppeal.update({ message: "[removed]" }, { where: { UserId: id } });
       await destroyAssets(await models.MediaAsset.findAll({ where: { UserId: id, PostId: null } }));
       await User.update(
         {
