@@ -23,7 +23,7 @@ test("public pages: Back and Forward walk the visited pages", async ({ page }) =
   await expect(page).toHaveURL(/\/pricing$/);
 });
 
-test("signed in: Back from a community page returns to the list; Back after sign-in does not loop", async ({ page }) => {
+test("signed in: Back from a community page returns to the list; Back after sign-in skips the sign-in form", async ({ page }) => {
   const email = uniqueEmail("back");
   await signUp(page, { name: "Back Tester", email });
   await verifyEmail(email);
@@ -58,5 +58,7 @@ test("admin tabs: each tab is in the address, Back returns to the previous tab",
   await expect(page).toHaveURL(/tab=analytics/);
   await expect(page.getByRole("button", { name: "Analytics", exact: true })).toHaveAttribute("aria-current", "page");
   await page.goBack();
+  // /admin with no ?tab= opens the default tab, Overview.
+  await expect(page).not.toHaveURL(/tab=/);
   await expect(page.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
 });
