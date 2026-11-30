@@ -651,6 +651,8 @@ function HeroVisual() {
 }
 // FE-08 (COM-FE-05): the landing intro plays once per tab session for
 // about 5 s, can be skipped, and never plays under reduced motion.
+// Must match --usam-motion-duration-hero (shared kit, 5000ms). If the kit
+// value grows past INTRO_MS + 200, the intro is cut short (nothing hides).
 const INTRO_MS = 5000;
 const INTRO_KEY = "usam-intro-seen";
 function useLandingIntro() {
@@ -678,11 +680,28 @@ function Home() {
   const { user } = useApp();
   const [t, L] = useText();
   const [intro, skipIntro] = useLandingIntro();
+  const heroRef = React.useRef(null);
+  // The Skip button leaves the page when the intro ends; if it had focus,
+  // hand focus to the first hero action instead of dropping it on <body>.
+  useEffect(() => {
+    if (intro) return;
+    const active = document.activeElement;
+    if (!active || active === document.body) {
+      if (heroRef.current?.dataset.skipFocus === "1") heroRef.current.querySelector(".hero-actions a")?.focus();
+    }
+  }, [intro]);
   return (
     <>
-      <section className={`hero wrap${intro ? " intro" : ""}`}>
+      <section ref={heroRef} className={`hero wrap${intro ? " intro" : ""}`}>
         {intro && (
-          <button type="button" className="intro-skip" onClick={skipIntro}>
+          <button
+            type="button"
+            className="intro-skip"
+            onFocus={() => (heroRef.current.dataset.skipFocus = "1")}
+            // A blur from removal has no relatedTarget; only a real move clears it.
+            onBlur={(e) => e.relatedTarget && (heroRef.current.dataset.skipFocus = "")}
+            onClick={skipIntro}
+          >
             {L("تخطي المقدمة", "Skip intro")}
           </button>
         )}

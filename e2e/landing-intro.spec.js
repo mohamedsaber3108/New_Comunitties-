@@ -1,7 +1,7 @@
 // FE-08 (COM-FE-05): the landing intro. About 5 s, plays once per tab
 // session, can be skipped, the headline is never hidden, and it never plays
 // under reduced motion. Screenshots go to $E2E_DIR.
-/* global getComputedStyle */ // only inside evaluate() callbacks
+/* global getComputedStyle, document */ // only inside evaluate() callbacks
 import { test, expect } from "@playwright/test";
 
 const shot = (page, name) => (process.env.E2E_DIR ? page.screenshot({ path: `${process.env.E2E_DIR}/intro-${name}.png` }) : null);
@@ -23,10 +23,12 @@ test("intro plays on the first visit, keeps the headline visible, ends by itself
   expect(await page.locator(".hero h1").evaluate((h) => getComputedStyle(h).opacity)).toBe("1");
   // The last chip waits until 3.6 s into the 5 s intro.
   expect(secs(await page.locator(".chip-d").evaluate((c) => getComputedStyle(c).animationDelay))).toBeCloseTo(3.6, 2);
-  await page.waitForTimeout(900);
-  await shot(page, "en-1s");
-  await page.waitForTimeout(1600);
-  await shot(page, "en-2.5s");
+  if (process.env.E2E_DIR) {
+    await page.waitForTimeout(900);
+    await shot(page, "en-1s");
+    await page.waitForTimeout(1600);
+    await shot(page, "en-2.5s");
+  }
   await expect(hero).not.toHaveClass(/\bintro\b/, { timeout: 6000 });
   await expect(page.getByRole("button", { name: "Skip intro" })).toHaveCount(0);
   await shot(page, "en-end");
@@ -53,6 +55,18 @@ test("Skip ends the intro at once, with every chip in place (Arabic, button at t
     expect(await page.locator(c).evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
     expect(await page.locator(c).evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
   }
+  await ctx.close();
+});
+
+test("keyboard: Tab reaches Skip, Enter ends the intro, focus moves to the first hero action", async ({ browser }) => {
+  const { ctx, page, hero } = await open(browser, "en");
+  const skip = page.getByRole("button", { name: "Skip intro" });
+  await expect(skip).toBeVisible();
+  for (let i = 0; i < 40 && !(await skip.evaluate((b) => b === document.activeElement)); i++) await page.keyboard.press("Tab");
+  await expect(skip).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(hero).not.toHaveClass(/\bintro\b/);
+  await expect(page.locator(".hero-actions a").first()).toBeFocused();
   await ctx.close();
 });
 
