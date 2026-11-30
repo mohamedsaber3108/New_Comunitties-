@@ -2079,6 +2079,17 @@ strong {
   padding: 4px 8px;
   text-align: start;
 }
+.kpi-meta {
+  font-size: 12px;
+  margin-block: 0 12px;
+}
+.kpi-def {
+  margin-block-start: 6px;
+  font-size: 12px;
+}
+.kpi-def p {
+  margin: 4px 0;
+}
 .admin-inbox h2 .unread-badge {
   margin-inline-start: 8px;
 }

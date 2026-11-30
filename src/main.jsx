@@ -6038,21 +6038,47 @@ function AdminAnalyticsPanel() {
       <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {data && (
           <>
+            {/* COM-ADM-05: period, source and last update for every number. */}
+            <p className="kpi-meta muted" role="note">
+              {L("الفترة", "Period")}:{" "}
+              {L(`آخر ${data.periodDays} ${data.periodDays === 7 ? "أيام" : "يومًا"}`, `last ${data.periodDays} days`)}{" "}
+              <bdi>
+                ({new Date(data.since).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB")} –{" "}
+                {new Date(data.generatedAt).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-GB")})
+              </bdi>{" "}
+              ·{" "}
+              {L("آخر تحديث", "Last update")} {new Date(data.generatedAt).toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-GB")} ·{" "}
+              {L("المصدر: قاعدة البيانات مباشرة، بدون تقدير", "Source: live database rows, nothing estimated")} ·{" "}
+              {L("بطاقات «كل الوقت» مكتوب ذلك في شرحها", "all-time cards say so in their box")}
+            </p>
             <div className="stat-grid">
               {[
-                [data.growth.totalMembers, L("إجمالي الأعضاء", "Total members"), Users],
-                [data.growth.newMembers, L("أعضاء جدد", "New members"), Plus],
-                [data.engagement.activeMembers, L("أعضاء نشطون", "Active members"), UserRound],
-                [formatEgp(data.revenue.netEgp, lang), L("صافي الإيرادات", "Net revenue"), CreditCard],
-                [data.revenue.payingMembers, L("أعضاء دافعون", "Paying members"), BadgeCheck],
-                [formatEgp(data.revenue.couponDiscountEgp, lang), L("خصومات الأكواد", "Promo discounts"), Gift],
-              ].map(([v, label, Icon]) => (
-                <div className="stat-card" key={label}>
-                  <Icon size={20} />
-                  <strong>{v}</strong>
-                  <span>{label}</span>
-                </div>
-              ))}
+                ["totalMembers", data.growth.totalMembers, L("إجمالي الأعضاء", "Total members"), Users],
+                ["newMembers", data.growth.newMembers, L("أعضاء جدد", "New members"), Plus],
+                ["activeMembers", data.engagement.activeMembers, L("أعضاء نشطون", "Active members"), UserRound],
+                ["netEgp", formatEgp(data.revenue.netEgp, lang), L("صافي الإيرادات", "Net revenue"), CreditCard],
+                ["payingMembers", data.revenue.payingMembers, L("أعضاء دافعون", "Paying members"), BadgeCheck],
+                ["couponDiscountEgp", formatEgp(data.revenue.couponDiscountEgp, lang), L("خصومات الأكواد", "Promo discounts"), Gift],
+              ].map(([key, v, label, Icon]) => {
+                const def = data.definitions?.[key];
+                return (
+                  <div className="stat-card" key={key}>
+                    <Icon size={20} />
+                    <strong>{v}</strong>
+                    <span>{label}</span>
+                    {def && (
+                      <details className="kpi-def">
+                        <summary>{L("ما هذا الرقم؟", "What is this?")}</summary>
+                        <p>{lang === "ar" ? def.ar : def.en}</p>
+                        <small>
+                          {L("الفترة", "Period")}: {def.period === "window" ? L("الفترة المختارة", "the chosen period") : L("كل الوقت", "all time")} ·{" "}
+                          {L("المصدر", "Source")}: <bdi dir="ltr">{def.source}</bdi>
+                        </small>
+                      </details>
+                    )}
+                  </div>
+                );
+              })}
             </div>
             <div className="analytics-charts">
               <div>
