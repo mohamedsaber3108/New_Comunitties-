@@ -12,14 +12,28 @@ import { fileURLToPath } from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const BLOCKING = new Set(["high", "critical"]);
 
+// Fails closed: no npm, a signal, empty output, unparsable output, an npm
+// error object (offline, registry down) or a report without the expected
+// keys all exit 2. A scan that did not run must never look clean.
+function stop(why, r) {
+  console.error(`dep-scan: could not run the audit (${why})\n` + String(r?.stderr || "").slice(0, 2000));
+  process.exit(2);
+}
 function audit(extra) {
-  const r = spawnSync("npm", ["audit", "--json", ...extra], { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+  const npm = process.env.DEP_SCAN_NPM || "npm";
+  const r = spawnSync(npm, ["audit", "--json", ...extra], { cwd: root, encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
+  if (r.error) stop(r.error.code || String(r.error), r);
+  if (r.signal) stop("signal " + r.signal, r);
+  if (!r.stdout || !r.stdout.trim()) stop("empty output", r);
+  let report;
   try {
-    return JSON.parse(r.stdout || "{}");
+    report = JSON.parse(r.stdout);
   } catch {
-    console.error("dep-scan: npm audit gave no JSON (offline?)\n" + (r.stderr || "").slice(0, 2000));
-    process.exit(2);
+    stop("output is not JSON", r);
   }
+  if (report.error) stop("npm error " + (report.error.code || report.error.summary || "unknown"), r);
+  if (typeof report.vulnerabilities !== "object" || typeof report.metadata !== "object") stop("report without vulnerabilities or metadata", r);
+  return report;
 }
 function rows(report) {
   return Object.values(report.vulnerabilities || {}).map((v) => ({
@@ -37,7 +51,16 @@ const debts = prod.filter((v) => !BLOCKING.has(v.severity));
 const documented = fs.existsSync(path.join(root, "docs/security/DEPENDENCIES.md"))
   ? fs.readFileSync(path.join(root, "docs/security/DEPENDENCIES.md"), "utf8")
   : "";
-const undocumented = debts.filter((v) => !documented.includes("`" + v.name + "`"));
+// A debt counts as explained only by its own row in the debts table
+// (first column), not by a mention anywhere in the text.
+const tableNames = new Set(
+  documented
+    .split("\n")
+    .map((l) => /^\| `([^`]+)`/.exec(l))
+    .filter(Boolean)
+    .map((m) => m[1]),
+);
+const undocumented = debts.filter((v) => !tableNames.has(v.name));
 
 const line = (v) => `  - ${v.name} (${v.severity}${v.direct ? ", direct" : ""})${v.advisories.length ? ": " + v.advisories.join("; ") : ""}`;
 console.log(`dep-scan: production ${prod.length} advisory package(s), ${blocking.length} blocking (high or critical)`);
