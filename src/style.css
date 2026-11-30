@@ -136,11 +136,23 @@ strong {
 .button:hover {
   transform: translateY(-2px);
 }
+/* Disabled or busy (a request in flight): visibly dimmed, no lift, and the
+   cursor says wait or not allowed. aria-disabled covers buttons that stay
+   focusable. Text keeps its colour, so the label stays readable. */
+.button:disabled,
+.button[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+.button[aria-busy="true"] {
+  cursor: progress;
+}
 .button-accent {
   background: var(--accent);
   color: #fff;
 }
-.button-accent:hover {
+.button-accent:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent-dark);
   color: #fff;
 }
@@ -148,7 +160,7 @@ strong {
   background: #082f2c;
   color: #fff;
 }
-.button-dark:hover {
+.button-dark:hover:not(:disabled):not([aria-disabled="true"]) {
   background: #345c4e;
 }
 .button-outline {
@@ -156,7 +168,7 @@ strong {
   color: var(--ink);
   background: transparent;
 }
-.button-outline:hover {
+.button-outline:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--soft);
 }
 .button-light {
@@ -5028,7 +5040,7 @@ strong {
   color: #c0392b;
   background: transparent;
 }
-.button-danger:hover {
+.button-danger:hover:not(:disabled):not([aria-disabled="true"]) {
   background: color-mix(in srgb, #c0392b 10%, var(--surface));
   color: #c0392b;
 }

@@ -1323,7 +1323,7 @@ function CommunityDetail() {
               <span>{L(item.ar, item.en)}</span>
               <h1>{item.name}</h1>
               <p>{L(item.descAr, item.descEn)}</p>
-              <button className="button button-dark" onClick={membership} disabled={joining} aria-busy={joining}>
+              <button className="button button-dark" onClick={membership} disabled={joining} aria-disabled={joining} aria-busy={joining}>
                 {data?.joined ? t.leave : t.join}
                 <ArrowUpLeft size={17} />
               </button>
@@ -3044,6 +3044,7 @@ function Directory({ kind }) {
                         className="button button-accent small-button"
                         onClick={() => register(item)}
                         disabled={busyIds.has(item.id)}
+                        aria-disabled={busyIds.has(item.id)}
                         aria-busy={busyIds.has(item.id)}
                       >
                         {L("سجّل مجانًا", "Register free")}
