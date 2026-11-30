@@ -1229,6 +1229,90 @@ strong {
   gap: 10px;
   align-items: center;
   font-size: 14px;
+  animation: usam-toast-in var(--usam-motion-duration-dialog) var(--usam-motion-easing-standard) backwards;
+}
+/* FE-09 (COM-FE-06): every toast rises in; a success toast (joined,
+   registered, posted) draws a ring and a tick and bursts six dots once.
+   Kit tokens; reduced motion shows the finished tick with no dots. */
+@keyframes usam-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--usam-motion-distance-slide));
+  }
+}
+@keyframes usam-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+@keyframes usam-burst {
+  0% {
+    opacity: 1;
+    transform: rotate(var(--a)) translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(var(--a)) translateY(-18px) scale(0.4);
+  }
+}
+.success-mark {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.success-mark svg {
+  fill: none;
+  stroke: #7fe0b4;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.success-ring,
+.success-tick {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+.success-ring {
+  animation: usam-draw calc(var(--usam-motion-duration-dialog) * 2) var(--usam-motion-easing-standard) backwards;
+}
+.success-tick {
+  animation: usam-draw var(--usam-motion-duration-page-fade) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-dialog) * 1.5) backwards;
+}
+.success-burst {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.success-burst i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: #d9ad47;
+  opacity: 0;
+  animation: usam-burst calc(var(--usam-motion-duration-chart-draw)) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-dialog) * 2) forwards;
+}
+.success-burst i:nth-child(1) { --a: 0deg; }
+.success-burst i:nth-child(2) { --a: 60deg; background: #7fe0b4; }
+.success-burst i:nth-child(3) { --a: 120deg; }
+.success-burst i:nth-child(4) { --a: 180deg; background: #7fe0b4; }
+.success-burst i:nth-child(5) { --a: 240deg; }
+.success-burst i:nth-child(6) { --a: 300deg; background: #7fe0b4; }
+@media (prefers-reduced-motion: reduce) {
+  .toast,
+  .success-ring,
+  .success-tick {
+    animation: none !important;
+  }
+  .success-burst {
+    display: none;
+  }
 }
 .mobile-nav {
   background: var(--surface);
