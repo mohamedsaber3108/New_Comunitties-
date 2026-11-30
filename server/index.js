@@ -56,6 +56,8 @@ import {
   CouponRedemption,
   ApprovalRequest,
   AdminInboxAck,
+  ModerationAction,
+  ModerationAppeal,
   publicUser,
   seedReferenceData,
   isPostgres,
@@ -95,6 +97,7 @@ import paymob from "./paymob.js";
 import { registerMediaRoutes, destroyAssets } from "./media.js";
 import { registerAccountRoutes } from "./account.js";
 import { registerStatusRoutes } from "./status.js";
+import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
 import { migrateUp } from "./migrate.js";
 
 // The signed-in user's own view: public profile + private security flags.
@@ -1483,6 +1486,8 @@ app.post("/api/v1/communities/:slug/join", auth, requireVerified, async (req, re
   try {
     const c = await Community.findOne({ where: { slug: req.params.slug } });
     if (!c) return fail(res, 404, "not_found");
+    const banned = await restriction(ModerationAction, Op, req.user.id, { kinds: ["ban"], communityId: c.id });
+    if (banned) return res.status(403).json(restrictedBody(banned));
     await Membership.findOrCreate({
       where: { UserId: req.user.id, CommunityId: c.id },
     });
@@ -1583,6 +1588,8 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
       }))
     )
       return fail(res, 403, "join_community_first");
+    const held = await restriction(ModerationAction, Op, req.user.id, { kinds: ["mute", "ban"], communityId: c.id });
+    if (held) return res.status(403).json(restrictedBody(held));
     // Optional images: ids of MY uploads (POST /media/images) that are not
     // attached to any post yet. Max 4, order preserved.
     const rawIds = Array.isArray(req.body.imageIds) ? req.body.imageIds : [];
@@ -1618,6 +1625,8 @@ app.patch("/api/v1/posts/:id", auth, async (req, res, next) => {
     if (p.UserId !== req.user.id) return fail(res, 403, "forbidden");
     const body = clean(req.body.body, 3000);
     if (body.length < 2) return fail(res, 400, "invalid_post");
+    const held = await restriction(ModerationAction, Op, req.user.id, { kinds: ["mute", "ban"], communityId: p.CommunityId });
+    if (held) return res.status(403).json(restrictedBody(held));
     await p.update({ body });
     res.json({ ok: true });
   } catch (e) {
@@ -1648,6 +1657,8 @@ app.post("/api/v1/posts/:id/comments", auth, requireVerified, async (req, res, n
     if (!p) return fail(res, 404, "not_found");
     const body = clean(req.body.body, 800);
     if (!body) return fail(res, 400, "invalid_comment");
+    const held = await restriction(ModerationAction, Op, req.user.id, { kinds: ["mute", "ban"], communityId: p.CommunityId });
+    if (held) return res.status(403).json(restrictedBody(held));
     const c = await Comment.create({ body, PostId: p.id, UserId: req.user.id });
     if (p.UserId !== req.user.id)
       await notify(
@@ -1685,6 +1696,9 @@ app.put("/api/v1/posts/:id/reaction", auth, requireVerified, async (req, res, ne
       where: { id: req.params.id, status: "published" },
     });
     if (!p) return fail(res, 404, "not_found");
+    // A ban stops reactions in that community; a mute does not (likes are not speech).
+    const banned = await restriction(ModerationAction, Op, req.user.id, { kinds: ["ban"], communityId: p.CommunityId });
+    if (banned) return res.status(403).json(restrictedBody(banned));
     await Reaction.findOrCreate({
       where: { PostId: p.id, UserId: req.user.id },
     });
@@ -2433,6 +2447,8 @@ app.post("/api/v1/messages/start", auth, requireVerified, async (req, res, next)
       return fail(res, 403, "messaging_unavailable");
     if (await blocked(req.user.id, target.id))
       return fail(res, 403, "messaging_unavailable");
+    const muted = await restriction(ModerationAction, Op, req.user.id, { kinds: ["mute"] });
+    if (muted) return res.status(403).json(restrictedBody(muted));
     const mine = await Membership.findAll({
       where: { UserId: req.user.id },
       attributes: ["CommunityId"],
@@ -2515,6 +2531,8 @@ app.post("/api/v1/messages/:id", auth, requireVerified, async (req, res, next) =
       return fail(res, 403, "messaging_unavailable");
     const body = clean(req.body.body, 2000);
     if (!body) return fail(res, 400, "invalid_message");
+    const muted = await restriction(ModerationAction, Op, req.user.id, { kinds: ["mute"] });
+    if (muted) return res.status(403).json(restrictedBody(muted));
     const m = await Message.create({
       ConversationId: c.id,
       SenderId: req.user.id,
@@ -3077,6 +3095,8 @@ app.post("/api/v1/groups/:id/join", auth, requireVerified, async (req, res, next
       }))
     )
       return fail(res, 403, "join_community_first");
+    const banned = await restriction(ModerationAction, Op, req.user.id, { kinds: ["ban"], communityId: group.CommunityId });
+    if (banned) return res.status(403).json(restrictedBody(banned));
     const status = group.visibility === "private" ? "pending" : "active";
     const [item] = await GroupMembership.findOrCreate({
       where: { GroupId: group.id, UserId: req.user.id },
@@ -4366,6 +4386,10 @@ const routeDeps = {
   CouponRedemption,
   ApprovalRequest,
   AdminInboxAck,
+  ModerationAction,
+  ModerationAppeal,
+  Community,
+  keysetPage,
   FeatureFlag,
   Report,
   Organization,
@@ -4402,6 +4426,7 @@ registerApprovalRoutes(app, routeDeps);
 registerMediaRoutes(app, routeDeps);
 registerAccountRoutes(app, routeDeps);
 registerStatusRoutes(app, routeDeps);
+registerModerationRoutes(app, routeDeps);
 
 app.use("/api", (req, res) => fail(res, 404, "not_found"));
 const dist = path.resolve(

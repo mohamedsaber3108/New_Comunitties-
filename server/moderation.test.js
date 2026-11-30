@@ -1,0 +1,243 @@
+// COM-ADM-06 (matrix ADM-06): mutes, community bans, rank rules, lifting,
+// appeals and the member notice. Enforcement is checked on the real routes:
+// join, post, comment, start a chat, send a message.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import os from "node:os";
+import path from "node:path";
+import fs from "node:fs";
+process.env.NODE_ENV = "test";
+process.env.DB_DIALECT = process.env.TEST_DB_DIALECT || "sqlite";
+const { prepareTestDatabase, signupLogin } = await import("./test-support.js");
+const dropTestDb = await prepareTestDatabase();
+process.env.REQUIRE_EMAIL_VERIFICATION = "false";
+process.env.WORKER_ENABLED = "false";
+process.env.RATE_LIMIT_DISABLED = "true";
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "usam-mod-"));
+process.env.SQLITE_PATH = path.join(temp, "db.sqlite");
+
+const { initDb, sequelize, User, AuditLog, Notification, ModerationAction, Community, Post, Group } = await import("./db.js");
+const { default: app } = await import("./index.js");
+
+let server, base;
+const c = {};
+const id = {};
+async function req(route, method = "GET", body, cookie) {
+  const r = await fetch(base + "/api/v1" + route, {
+    method,
+    headers: { "Content-Type": "application/json", ...(cookie ? { Cookie: cookie } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+}
+async function signup(key, role) {
+  const email = `${key}@mod.test`;
+  const r = await signupLogin(req, { name: "User " + key, email, password: "abcdef1234", persona: "launchpad" });
+  const cookie = await fetch(base + "/api/v1/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, password: "abcdef1234" }),
+  }).then((x) => x.headers.get("set-cookie")?.split(";")[0]);
+  assert.ok(r.status < 300, "signup " + key);
+  await User.update({ role: role || "member", username: key, discoverable: true, messagesEnabled: true }, { where: { email } });
+  c[key] = cookie;
+  id[key] = (await User.findOne({ where: { email } })).id;
+}
+const REASON = "Repeated spam links in the community feed";
+const act = (who, body) => req("/admin/moderation", "POST", { reason: REASON, ...body }, c[who]);
+
+before(async () => {
+  await initDb();
+  server = app.listen(0, "127.0.0.1");
+  await new Promise((r) => server.once("listening", r));
+  base = `http://127.0.0.1:${server.address().port}`;
+  for (const k of ["ali", "bea", "cal"]) await signup(k);
+  await signup("mod", "moderator");
+  await signup("mod2", "moderator");
+  await signup("adm", "admin");
+  await signup("sup", "super_admin");
+  for (const k of ["ali", "bea", "cal"]) await req("/communities/launchpad/join", "POST", null, c[k]);
+});
+after(async () => {
+  server.close();
+  await sequelize.close();
+  await dropTestDb();
+  fs.rmSync(temp, { recursive: true, force: true });
+});
+
+test("COM-ADM-06: rank rules: lower roles only, never yourself, never a super_admin", async () => {
+  assert.equal((await act("mod", { userId: id.mod, kind: "mute", scope: "platform" })).body.error, "cannot_moderate_self");
+  for (const target of ["mod2", "adm", "sup"]) {
+    const r = await act("mod", { userId: id[target], kind: "mute", scope: "platform" });
+    assert.equal(r.status, 403, target);
+    assert.equal(r.body.error, "moderation_rank_required");
+  }
+  assert.equal((await act("adm", { userId: id.sup, kind: "mute", scope: "platform" })).status, 403);
+  assert.equal((await act("sup", { userId: id.sup, kind: "mute", scope: "platform" })).status, 400);
+  assert.equal((await act("mod", { userId: id.ali, kind: "ban", scope: "platform" })).body.error, "use_account_suspension");
+  assert.equal((await act("mod", { userId: id.ali, kind: "mute", scope: "community", community: "nope" })).body.error, "invalid_community");
+  assert.equal((await act("mod", { userId: id.ali, kind: "mute", scope: "platform", reason: "spam" })).body.error, "reason_required");
+  assert.equal((await act("mod", { userId: id.ali, kind: "mute", scope: "platform", days: 0 })).body.error, "invalid_days");
+  assert.equal((await act("mod", { userId: id.ali, kind: "warn", scope: "platform" })).body.error, "invalid_action");
+  assert.equal((await act("mod", { userId: "00000000-0000-4000-8000-000000000000", kind: "mute", scope: "platform" })).status, 404);
+  // An admin may act on a moderator; a moderator cannot lift it.
+  const onMod = await act("adm", { userId: id.mod2, kind: "mute", scope: "platform", days: 1 });
+  assert.equal(onMod.status, 201);
+  const noLift = await req(`/admin/moderation/${onMod.body.item.id}/lift`, "POST", { note: "Not mine to lift" }, c.mod);
+  assert.equal(noLift.body.error, "moderation_rank_required");
+  assert.equal((await req(`/admin/moderation/${onMod.body.item.id}/lift`, "POST", { note: "Done with this" }, c.adm)).status, 200);
+  assert.equal((await req("/admin/moderation", "POST", { userId: "not-a-uuid", kind: "mute", scope: "platform", reason: REASON }, c.mod)).status, 404);
+  // Malformed route ids are a 404 (app.param guard), never a PostgreSQL 500.
+  assert.equal((await req("/admin/moderation/not-a-uuid/lift", "POST", { note: "Ban served" }, c.mod)).status, 404);
+  assert.equal((await req("/admin/appeals/not-a-uuid/decide", "POST", { decision: "lift", note: "Looks fine" }, c.mod)).status, 404);
+  assert.equal((await req("/me/moderation/not-a-uuid/appeal", "POST", { message: "Please review this one again." }, c.ali)).status, 404);
+
+  // An admin action on a member: a moderator can neither lift it nor decide its appeal.
+  const byAdmin = await act("adm", { userId: id.cal, kind: "mute", scope: "platform", days: 1 });
+  assert.equal((await req(`/admin/moderation/${byAdmin.body.item.id}/lift`, "POST", { note: "Not mine to lift" }, c.mod)).body.error, "moderation_rank_required");
+  const ap = await req(`/me/moderation/${byAdmin.body.item.id}/appeal`, "POST", { message: "Please review this one again." }, c.cal);
+  assert.equal((await req(`/admin/appeals/${ap.body.id}/decide`, "POST", { decision: "lift", note: "Looks fine" }, c.mod)).body.error, "moderation_rank_required");
+  const bySuper = await req(`/admin/appeals/${ap.body.id}/decide`, "POST", { decision: "lift", note: "Looks fine" }, c.sup);
+  assert.equal(bySuper.body.status, "lifted");
+  assert.ok((await ModerationAction.findByPk(byAdmin.body.item.id)).liftedAt);
+});
+
+test("COM-ADM-06: a mute blocks posting, commenting and messaging, with the reason and the end", async () => {
+  const post = await req("/posts", "POST", { community: "launchpad", body: "Hello from bea" }, c.bea);
+  assert.equal(post.status, 201);
+  const start = await req("/messages/start", "POST", { username: "bea" }, c.ali);
+  assert.equal(start.status, 200);
+  const m = await act("mod", { userId: id.ali, kind: "mute", scope: "platform", days: 3 });
+  assert.equal(m.status, 201);
+  assert.equal(m.body.item.active, true);
+  const until = new Date(m.body.item.endsAt).getTime();
+  assert.ok(Math.abs(until - (Date.now() + 3 * 86400_000)) < 60_000);
+
+  const blocked = [
+    await req("/posts", "POST", { community: "launchpad", body: "Buy now" }, c.ali),
+    await req(`/posts/${post.body.id}/comments`, "POST", { body: "Buy now" }, c.ali),
+    await req("/messages/start", "POST", { username: "bea" }, c.ali),
+    await req(`/messages/${start.body.id}`, "POST", { body: "Buy now" }, c.ali),
+  ];
+  for (const r of blocked) {
+    assert.equal(r.status, 403);
+    assert.equal(r.body.error, "muted");
+    assert.equal(r.body.reason, REASON);
+    assert.equal(r.body.actionId, m.body.item.id);
+    assert.ok(r.body.until && r.body.appeal);
+  }
+  // Joining is not blocked by a mute; others are not affected.
+  assert.equal((await req("/communities/freelancespace/join", "POST", null, c.ali)).status, 200);
+  assert.equal((await req(`/posts/${post.body.id}/comments`, "POST", { body: "Welcome" }, c.cal)).status, 201);
+
+  const n = await Notification.findOne({ where: { UserId: id.ali, kind: "moderation" } });
+  assert.match(n.text, /You were muted until/);
+  assert.match(n.text, /Repeated spam/);
+  const log = await AuditLog.findOne({ where: { action: "moderation_mute", subjectId: id.ali } });
+  assert.ok(log);
+  const mine = await req("/me/moderation", "GET", null, c.ali);
+  assert.equal(mine.body.items[0].reason, REASON);
+  assert.equal(mine.body.items[0].createdById, undefined);
+  const list = await req("/admin/moderation?active=true", "GET", null, c.mod);
+  assert.ok(list.body.items.some((x) => x.id === m.body.item.id && x.member.username === "ali"));
+});
+
+test("COM-ADM-06: appeal once; decided by another moderator; lifting restores posting", async () => {
+  const a = (await req("/me/moderation", "GET", null, c.ali)).body.items.find((x) => x.active && x.kind === "mute");
+  assert.equal((await req(`/me/moderation/${a.id}/appeal`, "POST", { message: "too short" }, c.ali)).body.error, "message_too_short");
+  assert.equal((await req(`/me/moderation/${a.id}/appeal`, "POST", { message: "I posted the link once by mistake." }, c.bea)).status, 404);
+  const ap = await req(`/me/moderation/${a.id}/appeal`, "POST", { message: "I posted the link once by mistake." }, c.ali);
+  assert.equal(ap.status, 201);
+  assert.equal((await req(`/me/moderation/${a.id}/appeal`, "POST", { message: "I posted the link once by mistake." }, c.ali)).body.error, "appeal_exists");
+
+  const queue = await req("/admin/appeals", "GET", null, c.mod2);
+  assert.ok(queue.body.items.some((x) => x.id === ap.body.id && x.action.reason === REASON));
+  const self = await req(`/admin/appeals/${ap.body.id}/decide`, "POST", { decision: "lift", note: "Fair enough" }, c.mod);
+  assert.equal(self.body.error, "appeal_needs_another_moderator");
+  assert.equal((await req(`/admin/appeals/${ap.body.id}/decide`, "POST", { decision: "maybe", note: "Fair enough" }, c.mod2)).body.error, "invalid_decision");
+  const ok = await req(`/admin/appeals/${ap.body.id}/decide`, "POST", { decision: "lift", note: "Fair enough" }, c.mod2);
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.status, "lifted");
+  assert.equal((await req(`/admin/appeals/${ap.body.id}/decide`, "POST", { decision: "uphold", note: "Changed my mind" }, c.adm)).body.error, "appeal_decided");
+
+  assert.equal((await req("/posts", "POST", { community: "launchpad", body: "Sorry all" }, c.ali)).status, 201);
+  const row = await ModerationAction.findByPk(a.id);
+  assert.ok(row.liftedAt, "the row stays as history");
+  assert.equal(row.liftedById, id.mod2);
+  const n = await Notification.findAll({ where: { UserId: id.ali, kind: "moderation" }, order: [["createdAt", "ASC"]] });
+  assert.match(n[n.length - 1].text, /lifted\. Appeal accepted/);
+  assert.ok(await AuditLog.findOne({ where: { action: "appeal_decide", subjectId: ap.body.id } }));
+  assert.ok(await AuditLog.findOne({ where: { action: "moderation_lift", subjectId: id.ali } }));
+  assert.equal((await req(`/me/moderation/${a.id}/appeal`, "POST", { message: "Appeal again after the lift." }, c.ali)).body.error, "not_active");
+  // The member never sees who acted, lifted or decided.
+  const mine = JSON.stringify((await req("/me/moderation", "GET", null, c.ali)).body);
+  for (const staff of [id.mod, id.mod2]) assert.ok(!mine.includes(staff));
+  for (const x of n) assert.ok(!x.text.includes("User mod"));
+});
+
+test("COM-ADM-06: a community ban blocks join, post, edit, comment, react and group join there only; lift is once", async () => {
+  const b = await act("mod", { userId: id.cal, kind: "ban", scope: "community", community: "freelancespace" });
+  assert.equal(b.status, 201);
+  assert.equal(b.body.item.endsAt, null);
+  const join = await req("/communities/freelancespace/join", "POST", null, c.cal);
+  assert.equal(join.status, 403);
+  assert.equal(join.body.error, "banned_from_community");
+  assert.equal(join.body.reason, REASON);
+  assert.equal((await req("/posts", "POST", { community: "launchpad", body: "Still here" }, c.cal)).status, 201);
+
+  // Already a member before the ban: posting and commenting there is blocked too.
+  const free = await Community.findOne({ where: { slug: "freelancespace" } });
+  const b2 = await act("mod", { userId: id.ali, kind: "ban", scope: "community", community: "freelancespace", days: 30 });
+  assert.equal((await req("/posts", "POST", { community: "freelancespace", body: "Hello" }, c.ali)).body.error, "banned_from_community");
+  // Two bans at once: the 403 names the one that ends last (no end), on every dialect.
+  const forever = await ModerationAction.create({ UserId: id.ali, kind: "ban", scope: "community", CommunityId: (await Community.findOne({ where: { slug: "freelancespace" } })).id, reason: "Permanent ban for testing", createdById: id.mod });
+  const both = await req("/posts", "POST", { community: "freelancespace", body: "Hello" }, c.ali);
+  assert.equal(both.body.actionId, forever.id);
+  assert.equal(both.body.until, null);
+  await forever.update({ liftedAt: new Date(), liftedById: id.mod, liftNote: "test row" });
+  const freePost = await Post.create({ UserId: id.ali, CommunityId: free.id, body: "Old post from before" });
+  assert.equal((await req(`/posts/${freePost.id}`, "PATCH", { body: "Rewritten into spam" }, c.ali)).body.error, "banned_from_community");
+  const other = await Post.create({ UserId: id.bea, CommunityId: free.id, body: "A post by bea" });
+  assert.equal((await req(`/posts/${other.id}/comments`, "POST", { body: "Spam" }, c.ali)).body.error, "banned_from_community");
+  assert.equal((await req(`/posts/${other.id}/reaction`, "PUT", {}, c.ali)).body.error, "banned_from_community");
+  const group = await Group.create({ slug: "free-group", nameAr: "مجموعة", nameEn: "Free group", CommunityId: free.id, status: "published" });
+  assert.equal((await req(`/groups/${group.id}/join`, "POST", null, c.ali)).body.error, "banned_from_community");
+  const p = await req("/posts", "POST", { community: "launchpad", body: "In launchpad" }, c.ali);
+  assert.equal(p.status, 201);
+  assert.equal((await req(`/posts/${p.body.id}/reaction`, "PUT", {}, c.ali)).status, 200, "other communities are not affected");
+  assert.equal((await req("/messages/start", "POST", { username: "bea" }, c.ali)).status, 200, "a ban does not stop messages");
+
+  assert.equal((await req(`/admin/moderation/${b.body.item.id}/lift`, "POST", { note: "ok" }, c.mod)).body.error, "note_required");
+  assert.equal((await req(`/admin/moderation/${b.body.item.id}/lift`, "POST", { note: "Ban served" }, c.mod)).status, 200);
+  assert.equal((await req(`/admin/moderation/${b.body.item.id}/lift`, "POST", { note: "Ban served" }, c.mod)).body.error, "already_lifted");
+  assert.equal((await req("/communities/freelancespace/join", "POST", null, c.cal)).status, 200);
+  assert.equal((await req(`/admin/moderation/${b2.body.item.id}/lift`, "POST", { note: "Ban served" }, c.mod)).status, 200);
+});
+
+test("COM-ADM-06: an upheld appeal keeps the mute; an expired mute no longer blocks", async () => {
+  const m = await act("mod", { userId: id.bea, kind: "mute", scope: "community", community: "launchpad", days: 2 });
+  assert.equal((await req("/posts", "POST", { community: "launchpad", body: "Hi" }, c.bea)).body.error, "muted");
+  assert.equal((await req("/messages/start", "POST", { username: "ali" }, c.bea)).status, 200, "a community mute does not stop messages");
+  const ap = await req(`/me/moderation/${m.body.item.id}/appeal`, "POST", { message: "Please look again at the thread." }, c.bea);
+  const up = await req(`/admin/appeals/${ap.body.id}/decide`, "POST", { decision: "uphold", note: "The links were spam" }, c.adm);
+  assert.equal(up.body.status, "upheld");
+  assert.equal((await req("/posts", "POST", { community: "launchpad", body: "Hi" }, c.bea)).body.error, "muted");
+  const n = await Notification.findAll({ where: { UserId: id.bea, kind: "moderation" }, order: [["createdAt", "ASC"]] });
+  assert.match(n[n.length - 1].text, /stays/);
+
+  await ModerationAction.update({ endsAt: new Date(Date.now() - 1000) }, { where: { id: m.body.item.id } });
+  assert.equal((await req("/posts", "POST", { community: "launchpad", body: "Back again" }, c.bea)).status, 201);
+  const active = await req("/admin/moderation?active=true", "GET", null, c.mod);
+  assert.ok(!active.body.items.some((x) => x.id === m.body.item.id));
+  const all = await req("/admin/moderation", "GET", null, c.mod);
+  assert.ok(all.body.items.some((x) => x.id === m.body.item.id && x.active === false));
+});
+
+test("COM-ADM-06: a long reason is cut in the notice, kept in full on the action", async () => {
+  const long = "Spam ".repeat(90).trim();
+  const m = await act("mod", { userId: id.cal, kind: "mute", scope: "platform", days: 1, reason: long });
+  assert.equal(m.status, 201);
+  const n = await Notification.findAll({ where: { UserId: id.cal, kind: "moderation" }, order: [["createdAt", "ASC"]] });
+  assert.ok(n[n.length - 1].text.length <= 240);
+  assert.equal((await ModerationAction.findByPk(m.body.item.id)).reason, long);
+});

@@ -139,6 +139,11 @@ const ADMIN = [
 const MODERATOR = [
   ["GET", "/admin/reports", "server/index.js:4121"],
   ["PATCH", "/admin/reports/1", "server/index.js:4133"],
+  ["POST", "/admin/moderation", "server/moderation.js (COM-ADM-06)"],
+  ["GET", "/admin/moderation", "server/moderation.js (COM-ADM-06)"],
+  ["POST", "/admin/moderation/1/lift", "server/moderation.js (COM-ADM-06)"],
+  ["GET", "/admin/appeals", "server/moderation.js (COM-ADM-06)"],
+  ["POST", "/admin/appeals/1/decide", "server/moderation.js (COM-ADM-06)"],
 ];
 // Money + export routes that need only a signed-in member: no sign-in 401.
 const SIGNED_IN = [

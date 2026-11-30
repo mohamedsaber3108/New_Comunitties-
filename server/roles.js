@@ -35,6 +35,16 @@ export const PERMISSIONS = [
     checkedBy: "deleting others’ posts: server/admin.test.js (moderator test)",
   },
   {
+    key: "moderate_members",
+    minRole: "moderator",
+    en: "Mute or ban a member from a community, lift it, decide appeals",
+    ar: "كتم عضو أو حظره من مجتمع، ورفع ذلك، والبت في الاعتراضات",
+    noteEn: "Only on lower roles; an appeal goes to someone other than the one who acted",
+    noteAr: "على الأدوار الأدنى فقط؛ ويبت في الاعتراض شخص غير من اتخذ الإجراء",
+    probes: [["GET", "/admin/moderation"], ["GET", "/admin/appeals"]],
+    checkedBy: "rank and appeal rules: server/moderation.test.js",
+  },
+  {
     key: "manage_content",
     minRole: "admin",
     en: "Create events, offers, challenges, groups, rooms; review organizations, mentors, submissions, contact",
