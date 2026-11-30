@@ -248,7 +248,15 @@ function AppProvider({ children }) {
   );
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
-  const [toast, setToast] = useState("");
+  // toast: a string (plain notice) or { text, kind: "success" } from
+  // celebrate() (FE-09). toastSeq replays the entry animation each time.
+  const [toast, setToastState] = useState("");
+  const [toastSeq, setToastSeq] = useState(0);
+  const setToast = React.useCallback((v) => {
+    setToastState(v);
+    if (v) setToastSeq((n) => n + 1);
+  }, []);
+  const celebrate = React.useCallback((text) => setToast({ text, kind: "success" }), [setToast]);
   // Admin-managed platform configuration (feature flags + published CMS text).
   // Failure is non-fatal: with no config everything defaults to enabled/empty.
   const [platform, setPlatform] = useState({ flags: {}, content: {} });
@@ -291,11 +299,11 @@ function AppProvider({ children }) {
     };
     window.addEventListener("usam:session-ended", onEnded);
     return () => window.removeEventListener("usam:session-ended", onEnded);
-  }, [lang]);
+  }, [lang, setToast]);
   useEffect(() => {
     if (toast) {
       // Longer for the session-ended notice so it can be read.
-      const id = setTimeout(() => setToast(""), 6000);
+      const id = setTimeout(() => setToastState(""), 6000);
       return () => clearTimeout(id);
     }
   }, [toast]);
@@ -337,19 +345,47 @@ function AppProvider({ children }) {
         ready,
         toast,
         setToast,
+        celebrate,
         platform,
         // A flag that was never created counts as ON (matches the server).
         flag: (key) => platform.flags[key] !== false,
       }}
     >
       {children}
-      {toast && (
-        <div className="toast" role="status">
+      {toast && (typeof toast === "string" ? (
+        <div className="toast" role="status" key={toastSeq}>
           <CheckCircle2 size={18} />
           {toast}
         </div>
-      )}
+      ) : (
+        <div className="toast toast-success" role="status" key={toastSeq}>
+          <SuccessMark />
+          {toast.text}
+        </div>
+      ))}
     </AppContext.Provider>
+  );
+}
+// FE-09 (COM-FE-06): the success mark in a success toast. A ring and a tick
+// draw themselves and six small dots burst out once (about 0.7 s, kit
+// tokens). Pure CSS/SVG; decorative only (the toast text is the message).
+// Reduced motion: the finished tick shows at once and the dots are hidden.
+function SuccessMark() {
+  return (
+    <span className="success-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22">
+        <circle className="success-ring" cx="12" cy="12" r="10" pathLength="1" />
+        <path className="success-tick" d="M7 12.5l3.2 3.2L17 9" pathLength="1" />
+      </svg>
+      <span className="success-burst">
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+      </span>
+    </span>
   );
 }
 // The official USAM logo (UI-01, order 017): the owner's PNG, copied unedited
@@ -1179,7 +1215,7 @@ function CommunityDetail() {
   const { slug } = useParams(),
     navigate = useNavigate();
   const item = personaData.find((p) => p.slug === slug);
-  const { user, setToast, lang } = useApp();
+  const { user, setToast, celebrate, lang } = useApp();
   const [t, L] = useText();
   const [refresh, setRefresh] = useState(0);
   const { data, loading, error } = useData(`/communities/${slug}`, refresh);
@@ -1194,11 +1230,8 @@ function CommunityDetail() {
         method: data?.joined ? "DELETE" : "POST",
       });
       setRefresh((x) => x + 1);
-      setToast(
-        data?.joined
-          ? L("غادرت المجتمع", "You left the community")
-          : L("أهلًا بك في المجتمع", "Welcome to the community"),
-      );
+      if (data?.joined) setToast(L("غادرت المجتمع", "You left the community"));
+      else celebrate(L("أهلًا بك في المجتمع", "Welcome to the community"));
     } catch (e) {
       setToast(e.message);
     }
@@ -2240,7 +2273,7 @@ function PostList({ posts, onChange }) {
   );
 }
 function Feed({ savedOnly = false }) {
-  const { user, setToast } = useApp();
+  const { user, setToast, celebrate } = useApp();
   const [t, L] = useText();
   const params = new URLSearchParams(useLocation().search);
   const [community, setCommunity] = useState(params.get("community") || ""),
@@ -2335,7 +2368,7 @@ function Feed({ savedOnly = false }) {
       setBody("");
       setImages([]);
       setRefresh((x) => x + 1);
-      setToast(L("تم نشر منشورك", "Your post is published"));
+      celebrate(L("تم نشر منشورك", "Your post is published"));
     } catch (e) {
       setToast(
         e.message === "join_community_first"
@@ -2711,7 +2744,7 @@ function PostDetail() {
 }
 function Directory({ kind }) {
   const [t, L] = useText();
-  const { user, setToast, lang } = useApp();
+  const { user, setToast, celebrate, lang } = useApp();
   const [refresh, setRefresh] = useState(0);
   // Members directory: server-side search, persona filter and paging.
   const [memberQ, setMemberQ] = useState(""),
@@ -2790,11 +2823,8 @@ function Directory({ kind }) {
     }
     try {
       const result = await api(`/events/${e.id}/register`, { method: "POST" });
-      setToast(
-        result.status === "registered"
-          ? L("تم تسجيلك في الفعالية", "You’re registered")
-          : L("أُضيف اسمك لقائمة الانتظار", "You’re on the waitlist"),
-      );
+      if (result.status === "registered") celebrate(L("تم تسجيلك في الفعالية", "You’re registered"));
+      else setToast(L("أُضيف اسمك لقائمة الانتظار", "You’re on the waitlist"));
       setRefresh((x) => x + 1);
     } catch (err) {
       setToast(err.message);
@@ -2994,7 +3024,7 @@ function Directory({ kind }) {
 }
 function EventDetail() {
   const { id } = useParams();
-  const { user, setToast, lang } = useApp();
+  const { user, setToast, celebrate, lang } = useApp();
   const [t, L] = useText();
   const [refresh, setRefresh] = useState(0);
   const { data, loading, error } = useData(`/events/${id}`, refresh);
@@ -3058,13 +3088,9 @@ function EventDetail() {
         window.location.assign(r.checkoutUrl);
         return;
       }
-      setToast(
-        r.status === "cancelled"
-          ? L("تم إلغاء التسجيل", "Registration cancelled")
-          : r.status === "waitlisted"
-            ? L("أُضيف اسمك إلى قائمة الانتظار", "Added to the waitlist")
-            : L("تم تسجيلك", "Registration confirmed"),
-      );
+      if (r.status === "cancelled") setToast(L("تم إلغاء التسجيل", "Registration cancelled"));
+      else if (r.status === "waitlisted") setToast(L("أُضيف اسمك إلى قائمة الانتظار", "Added to the waitlist"));
+      else celebrate(L("تم تسجيلك", "Registration confirmed"));
       setRefresh((x) => x + 1);
     } catch (e) {
       if (e.message.startsWith("coupon_")) {
