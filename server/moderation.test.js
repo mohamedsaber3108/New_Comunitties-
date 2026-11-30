@@ -342,3 +342,14 @@ test("COM-ADM-06 follow-up: a failed appeal decision rolls back the decision, th
   // A retry then works.
   assert.equal((await req(`/admin/appeals/${ap.body.id}/decide`, "POST", { decision: "lift", note: "Fair enough" }, c.mod2)).body.status, "lifted");
 });
+
+test("COM-ADM-07: the admin screen can name the member by username (with or without @)", async () => {
+  const m = await req("/admin/moderation", "POST", { username: "@cal", kind: "mute", scope: "platform", days: 1, reason: REASON }, c.mod);
+  assert.equal(m.status, 201);
+  assert.equal(m.body.item.kind, "mute");
+  assert.equal((await ModerationAction.findByPk(m.body.item.id)).UserId, id.cal);
+  assert.equal((await req("/admin/moderation", "POST", { username: "nobody-here", kind: "mute", scope: "platform", reason: REASON }, c.mod)).status, 404);
+  assert.equal((await req("/admin/moderation", "POST", { username: "", kind: "mute", scope: "platform", reason: REASON }, c.mod)).status, 404);
+  assert.equal((await req("/admin/moderation", "POST", { username: "mod2", kind: "mute", scope: "platform", reason: REASON }, c.mod)).body.error, "moderation_rank_required");
+  assert.equal((await req(`/admin/moderation/${m.body.item.id}/lift`, "POST", { note: "Clean up after test" }, c.mod)).status, 200);
+});

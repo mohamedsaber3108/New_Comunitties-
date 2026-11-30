@@ -102,7 +102,11 @@ async function api(url, options = {}) {
   // The server ended this session (staff idle or time limit, role change,
   // suspension, expiry): tell the app so it can sign the tab out and say so.
   if (r.status === 401 && json.error === "session_ended") window.dispatchEvent(new Event("usam:session-ended"));
-  if (!r.ok) throw new Error(json.error || "request_failed");
+  // A mute or community ban (COM-ADM-06): tell the app, which shows the
+  // reason, the end date and where to appeal (COM-ADM-07).
+  if (r.status === 403 && (json.error === "muted" || json.error === "banned_from_community"))
+    window.dispatchEvent(new CustomEvent("usam:restricted", { detail: json }));
+  if (!r.ok) throw Object.assign(new Error(json.error || "request_failed"), { body: json });
   return json;
 }
 const AppContext = createContext(null);
@@ -255,8 +259,19 @@ function AppProvider({ children }) {
   const [toast, setToastState] = useState("");
   const [toastSeq, setToastSeq] = useState(0);
   const setToast = React.useCallback((v) => {
+    // Callers pass e.message on failure; for a mute or ban the restriction
+    // notice (below) already explains it, so the bare code is not shown.
+    if (v === "muted" || v === "banned_from_community") return;
     setToastState(v);
     if (v) setToastSeq((n) => n + 1);
+  }, []);
+  useEffect(() => {
+    const onRestricted = (e) => {
+      setToastState({ kind: "restricted", ...e.detail });
+      setToastSeq((n) => n + 1);
+    };
+    window.addEventListener("usam:restricted", onRestricted);
+    return () => window.removeEventListener("usam:restricted", onRestricted);
   }, []);
   const celebrate = React.useCallback((text) => setToast({ text, kind: "success" }), [setToast]);
   // Admin-managed platform configuration (feature flags + published CMS text).
@@ -305,6 +320,9 @@ function AppProvider({ children }) {
   useEffect(() => {
     if (toast) {
       // Longer for the session-ended notice so it can be read.
+      // A mute or ban notice stays until closed: it carries a reason and a
+      // link a keyboard or screen-reader user must be able to reach.
+      if (toast.kind === "restricted") return undefined;
       const id = setTimeout(() => setToastState(""), 6000);
       return () => clearTimeout(id);
     }
@@ -359,6 +377,13 @@ function AppProvider({ children }) {
           <CheckCircle2 size={18} />
           {toast}
         </div>
+      ) : toast.kind === "restricted" ? (
+        <RestrictionNotice key={toastSeq} notice={toast} lang={lang} onClose={() => setToastState("")} />
+      ) : toast.kind === "error" ? (
+        <div className="toast toast-error" role="alert" key={toastSeq}>
+          <AlertCircle size={18} aria-hidden="true" />
+          {toast.text}
+        </div>
       ) : (
         <div className="toast toast-success" role="status" key={toastSeq}>
           <SuccessMark />
@@ -368,6 +393,40 @@ function AppProvider({ children }) {
     </AppContext.Provider>
   );
 }
+// COM-ADM-07: shown when the server refuses a write because the member is
+// muted or banned from a community. It says what, until when and why, and
+// links to Settings to appeal. role=alert: the action the member tried failed.
+/* eslint-disable react/prop-types -- internal component, props documented above */
+function RestrictionNotice({ notice, lang, onClose }) {
+  const ar = lang === "ar";
+  const what =
+    notice.error === "banned_from_community"
+      ? ar ? "أنت محظور من هذا المجتمع" : "You are banned from this community"
+      : ar ? "حسابك مكتوم مؤقتًا" : "Your account is muted";
+  const until = notice.until
+    ? `${ar ? "حتى" : "until"} ${new Date(notice.until).toLocaleString(ar ? "ar-EG" : "en-GB", { dateStyle: "medium", timeStyle: "short" })}`
+    : ar ? "بدون تاريخ انتهاء" : "with no end date";
+  return (
+    <div className="toast toast-restricted" role="alert">
+      <AlertCircle size={18} aria-hidden="true" />
+      <div>
+        <strong>
+          {what} <bdi>{until}</bdi>.
+        </strong>
+        {notice.reason && (
+          <p>
+            {ar ? "السبب" : "Reason"}: <bdi dir="auto">{notice.reason}</bdi>
+          </p>
+        )}
+        <a href="/settings?tab=moderation">{ar ? "اعرض التفاصيل أو اعترض" : "See details or appeal"}</a>
+      </div>
+      <button type="button" className="toast-close" aria-label={ar ? "إغلاق" : "Close"} onClick={onClose}>
+        <X size={16} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+/* eslint-enable react/prop-types */
 // FE-09 (COM-FE-06): the success mark in a success toast. A ring and a tick
 // draw themselves and six small dots burst out once (about 0.7 s, kit
 // tokens). Pure CSS/SVG; decorative only (the toast text is the message).
@@ -3701,6 +3760,7 @@ function SettingsPage() {
       {!PREVIEW_MODE && <ChangePasswordCard />}
       {!PREVIEW_MODE && <MfaCard />}
       {!PREVIEW_MODE && <SessionsCard />}
+      {!PREVIEW_MODE && <MyModerationCard />}
       {!PREVIEW_MODE && <BlockedMembersCard />}
       {!PREVIEW_MODE && <DataPrivacyCard />}
     </>
@@ -4261,6 +4321,137 @@ function SessionsCard() {
   );
 }
 // --- Settings: blocked members (unblock) ---------------------------------
+// COM-ADM-07: the member side of moderation (GET /me/moderation, POST
+// /me/moderation/:id/appeal). Shows each mute or ban with its reason, place
+// and end, and one appeal per active action. It never shows who acted.
+// Shown only when the member has an action, or when a notice linked here.
+function moderationWhere(a, L, lang) {
+  if (a.scope === "platform") return L("كل المنصة", "the whole platform");
+  return a.community ? (lang === "ar" ? a.community.nameAr : a.community.nameEn) : L("مجتمع", "a community");
+}
+function MyModerationCard() {
+  const [, L] = useText();
+  const { lang, setToast } = useApp();
+  const [refresh, setRefresh] = useState(0);
+  const mine = useData("/me/moderation", refresh);
+  const [writing, setWriting] = useState(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const linked = new URLSearchParams(window.location.search).get("tab") === "moderation";
+  const headRef = React.useRef(null);
+  const items = mine.data?.items || [];
+  useEffect(() => {
+    if (linked && !mine.loading) headRef.current?.focus();
+  }, [linked, mine.loading]);
+  if (!linked && !mine.loading && !items.length) return null;
+  const when = (iso) => new Date(iso).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+  async function appeal(e, a) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      await api(`/me/moderation/${a.id}/appeal`, { method: "POST", body: JSON.stringify({ message }) });
+      setWriting(null);
+      setMessage("");
+      setRefresh((x) => x + 1);
+      setToast(L("أُرسل اعتراضك. سيراجعه مشرف آخر.", "Your appeal is sent. Another moderator will review it."));
+    } catch (err) {
+      setToast({
+        kind: "error",
+        text:
+          {
+            appeal_exists: L("أرسلت اعتراضًا على هذا الإجراء من قبل.", "You already appealed this action."),
+            not_active: L("انتهى هذا الإجراء.", "This action has ended."),
+            message_too_short: L("اكتب 20 حرفًا على الأقل.", "Write at least 20 characters."),
+          }[err.message] || L("تعذّر الإرسال. حاول مرة أخرى.", "Could not send. Try again."),
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const appealState = (ap) =>
+    ({
+      pending: L("الاعتراض قيد المراجعة", "Appeal under review"),
+      upheld: L("رُفض الاعتراض", "Appeal declined"),
+      lifted: L("قُبل الاعتراض", "Appeal accepted"),
+    })[ap.status];
+  return (
+    <section className="settings-form security-box" id="moderation" aria-labelledby="my-moderation-title">
+      <h2 id="my-moderation-title" tabIndex={-1} ref={headRef}>
+        {L("الكتم والحظر", "Mutes and bans")}
+      </h2>
+      <Loadable {...stateOf(mine)}>
+        {items.length ? (
+          <ul className="moderation-list">
+            {items.map((a) => (
+              <li key={a.id} className={`moderation-row${a.active ? " is-active" : ""}`}>
+                <div>
+                  <strong>
+                    {a.kind === "ban" ? L("حظر من", "Banned from") : L("كتم في", "Muted in")} {moderationWhere(a, L, lang)}
+                  </strong>
+                  <small>
+                    {a.active
+                      ? a.endsAt
+                        ? `${L("ينتهي", "Ends")} ${when(a.endsAt)}`
+                        : L("بدون تاريخ انتهاء", "No end date")
+                      : a.liftedAt
+                        ? `${L("رُفع", "Lifted")} ${when(a.liftedAt)}`
+                        : L("انتهى", "Ended")}
+                  </small>
+                  <p>
+                    {L("السبب", "Reason")}: <bdi dir="auto">{a.reason}</bdi>
+                  </p>
+                  {a.appeal && (
+                    <p className="muted">
+                      {appealState(a.appeal)}
+                      {a.appeal.decisionNote ? (
+                        <>
+                          {" · "}
+                          <bdi dir="auto">{a.appeal.decisionNote}</bdi>
+                        </>
+                      ) : null}
+                    </p>
+                  )}
+                </div>
+                {a.active && !a.appeal && writing !== a.id && (
+                  <button className="button button-outline" onClick={() => setWriting(a.id)}>
+                    {L("اعترض", "Appeal")}
+                  </button>
+                )}
+                {writing === a.id && (
+                  <form className="moderation-appeal" onSubmit={(e) => appeal(e, a)}>
+                    <label>
+                      {L("لماذا يجب رفع هذا الإجراء؟", "Why should this be lifted?")}
+                      <textarea
+                        dir="auto"
+                        value={message}
+                        onChange={(e) => setMessage(e.target.value)}
+                        minLength={20}
+                        maxLength={2000}
+                        required
+                      />
+                    </label>
+                    <small className="muted">{L("20 حرفًا على الأقل. اعتراض واحد لكل إجراء.", "At least 20 characters. One appeal per action.")}</small>
+                    <div className="form-actions">
+                      <button className="button button-accent" type="submit" disabled={busy || message.trim().length < 20} aria-disabled={busy || message.trim().length < 20}>
+                        {L("أرسل الاعتراض", "Send appeal")}
+                      </button>
+                      <button className="button button-outline" type="button" onClick={() => setWriting(null)}>
+                        {L("إلغاء", "Cancel")}
+                      </button>
+                    </div>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">{L("لا يوجد كتم أو حظر على حسابك.", "Your account has no mute or ban.")}</p>
+        )}
+      </Loadable>
+    </section>
+  );
+}
 function BlockedMembersCard() {
   const [, L] = useText();
   const { setToast } = useApp();
@@ -7839,6 +8030,232 @@ function AdminAuditPanel() {
     </div>
   );
 }
+// COM-ADM-07: Admin > Moderation (moderators and up), on the COM-ADM-06
+// routes. Mute or ban a member by username, see active actions and lift one
+// with a note, and decide appeals. Rank rules, the second-moderator rule for
+// appeals and every audit row are enforced by the server; refusals are shown
+// in plain words.
+const MODERATION_ERRORS = (L) => ({
+  not_found: L("لا يوجد عضو بهذا الاسم.", "No member with that username."),
+  cannot_moderate_self: L("لا يمكنك اتخاذ إجراء على نفسك.", "You cannot act on yourself."),
+  moderation_rank_required: L("هذا العضو في رتبتك أو أعلى، أو الإجراء من رتبة أعلى.", "This member is your rank or higher, or the action came from a higher rank."),
+  use_account_suspension: L("للحظر من كل المنصة استخدم إيقاف الحساب في المستخدمين.", "For a platform-wide ban use account suspension in Users."),
+  reason_required: L("اكتب سببًا من 10 أحرف على الأقل.", "Write a reason of at least 10 characters."),
+  invalid_community: L("اختر مجتمعًا.", "Choose a community."),
+  invalid_days: L("المدة من 1 إلى 365 يومًا.", "Duration is 1 to 365 days."),
+  appeal_needs_another_moderator: L("من اتخذ الإجراء لا يبت في الاعتراض عليه.", "The person who acted cannot decide its appeal."),
+  appeal_decided: L("تم البت في هذا الاعتراض.", "This appeal is already decided."),
+  already_lifted: L("رُفع هذا الإجراء من قبل.", "This action is already lifted."),
+  note_required: L("اكتب ملاحظة.", "Write a note."),
+});
+function AdminModerationPanel() {
+  const [, L] = useText();
+  const { lang, setToast, user: me } = useApp();
+  const [refresh, setRefresh] = useState(0);
+  const [dialog, openDialog] = useReasonDialog(L);
+  const active = useData("/admin/moderation?active=true", refresh);
+  const activeList = useMorePages("/admin/moderation?active=true", active.data, refresh);
+  const appeals = useData("/admin/appeals", refresh);
+  const appealList = useMorePages("/admin/appeals", appeals.data, refresh);
+  // Communities come from the server (the slugs the server checks).
+  const communities = useData("/communities");
+  const [form, setForm] = useState({ username: "", kind: "mute", scope: "community", community: "", days: "", reason: "" });
+  const community = form.community || communities.data?.items?.[0]?.slug || "";
+  const [busy, setBusy] = useState(false);
+  // Refusals look like errors, not like a saved change.
+  const fail = (code) =>
+    setToast({
+      kind: "error",
+      text: MODERATION_ERRORS(L)[code] || L("تعذّر الحفظ. حاول مرة أخرى.", "Could not save. Try again."),
+    });
+  const when = (iso) => new Date(iso).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+  async function submit(e) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      const body = { username: form.username, kind: form.kind, scope: form.scope, reason: form.reason };
+      if (form.scope === "community") body.community = community;
+      if (form.days) body.days = Number(form.days);
+      await api("/admin/moderation", { method: "POST", body: JSON.stringify(body) });
+      setForm({ ...form, username: "", reason: "", days: "" });
+      setRefresh((x) => x + 1);
+      setToast(L("تم الحفظ وأُبلغ العضو بالسبب.", "Saved. The member was told the reason."));
+    } catch (err) {
+      fail(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function send(url, body, done) {
+    try {
+      await api(url, { method: "POST", body: JSON.stringify(body) });
+      setRefresh((x) => x + 1);
+      setToast(done);
+      return true;
+    } catch (err) {
+      fail(err.message);
+      return false;
+    }
+  }
+  const lift = (a) =>
+    openDialog({
+      title: L("رفع الإجراء", "Lift this action"),
+      reasonLabel: L("ملاحظة للعضو", "Note for the member"),
+      submitLabel: L("ارفع", "Lift"),
+      onSubmit: (note) => send(`/admin/moderation/${a.id}/lift`, { note }, L("تم الرفع وأُبلغ العضو.", "Lifted. The member was told.")),
+    });
+  const decide = (p, decision) =>
+    openDialog({
+      title: decision === "lift" ? L("قبول الاعتراض ورفع الإجراء", "Accept the appeal and lift") : L("رفض الاعتراض", "Keep the action"),
+      reasonLabel: L("ملاحظة للعضو", "Note for the member"),
+      submitLabel: decision === "lift" ? L("اقبل وارفع", "Accept and lift") : L("ارفض", "Keep it"),
+      onSubmit: (note) => send(`/admin/appeals/${p.id}/decide`, { decision, note }, L("تم حفظ القرار وأُبلغ العضو.", "Decision saved. The member was told.")),
+    });
+  const ok = form.username.trim() && form.reason.trim().length >= 10;
+  return (
+    <div className="admin-moderation">
+      {dialog}
+      <form className="settings-form" onSubmit={submit} aria-labelledby="mod-new-title">
+        <h2 id="mod-new-title">{L("كتم أو حظر عضو", "Mute or ban a member")}</h2>
+        <div className="form-columns">
+          <label>
+            {L("اسم المستخدم", "Username")}
+            <input dir="ltr" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} placeholder="@username" required />
+          </label>
+          <label>
+            {L("الإجراء", "Action")}
+            <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value, scope: e.target.value === "ban" ? "community" : form.scope })}>
+              <option value="mute">{L("كتم (لا ينشر ولا يعلّق ولا يراسل)", "Mute (no posts, comments or messages)")}</option>
+              <option value="ban">{L("حظر من مجتمع", "Ban from a community")}</option>
+            </select>
+          </label>
+          <label>
+            {L("النطاق", "Where")}
+            <select value={form.scope} onChange={(e) => setForm({ ...form, scope: e.target.value })} disabled={form.kind === "ban"}>
+              <option value="community">{L("مجتمع واحد", "One community")}</option>
+              <option value="platform">{L("كل المنصة", "Whole platform")}</option>
+            </select>
+          </label>
+          {form.scope === "community" && (
+            <label>
+              {L("المجتمع", "Community")}
+              <select name="community" value={community} onChange={(e) => setForm({ ...form, community: e.target.value })}>
+                {(communities.data?.items || []).map((c) => (
+                  <option key={c.slug} value={c.slug}>
+                    {lang === "ar" ? c.nameAr : c.nameEn}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label>
+            {L("المدة بالأيام (اتركها فارغة للافتراضي)", "Days (blank for the default)")}
+            <input type="number" min="1" max="365" dir="ltr" value={form.days} onChange={(e) => setForm({ ...form, days: e.target.value })} />
+            <small className="muted">{form.kind === "mute" ? L("الافتراضي 7 أيام", "Default 7 days") : L("الافتراضي بدون انتهاء", "Default: no end date")}</small>
+          </label>
+        </div>
+        <label>
+          {L("السبب (يراه العضو)", "Reason (the member sees it)")}
+          <textarea dir="auto" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} minLength={10} maxLength={500} required />
+        </label>
+        <button className="button button-accent" type="submit" disabled={busy || !ok} aria-disabled={busy || !ok} aria-busy={busy}>
+          {L("احفظ وأبلغ العضو", "Save and tell the member")}
+        </button>
+      </form>
+
+      <section className="settings-form" aria-labelledby="mod-appeals-title">
+        <h2 id="mod-appeals-title">
+          {L("الاعتراضات", "Appeals")}
+          {appeals.data ? (
+            <span className="unread-badge">
+              {appealList.items.length}
+              {appealList.hasMore ? "+" : ""}
+            </span>
+          ) : null}
+        </h2>
+        <Loadable {...stateOf(appeals)}>
+          {appealList.items.length ? (
+            <>
+              <ul className="moderation-list">
+                {appealList.items.map((p) => (
+                  <li key={p.id} className="moderation-row">
+                    <div>
+                      <strong dir="auto">
+                        {p.member?.name} <bdi className="muted">@{p.member?.username}</bdi>
+                      </strong>
+                      {p.action && (
+                        <small>
+                          {p.action.kind === "ban" ? L("حظر من", "Banned from") : L("كتم في", "Muted in")} {moderationWhere(p.action, L, lang)} · {L("السبب", "Reason")}:{" "}
+                          <bdi dir="auto">{p.action.reason}</bdi>
+                        </small>
+                      )}
+                      <p>
+                        <bdi dir="auto">{p.message}</bdi>
+                      </p>
+                      <small className="muted">{when(p.createdAt)}</small>
+                    </div>
+                    {p.action?.createdById === me?.id ? (
+                      // The server refuses the actor anyway; say so instead.
+                      <small className="muted">{L("أنت اتخذت هذا الإجراء، فيبت فيه مشرف آخر.", "You took this action, so another moderator decides.")}</small>
+                    ) : (
+                      <div className="inbox-actions">
+                        <button className="button button-accent" onClick={() => decide(p, "lift")}>
+                          {L("اقبل وارفع", "Accept and lift")}
+                        </button>
+                        <button className="button button-outline" onClick={() => decide(p, "uphold")}>
+                          {L("ارفض", "Keep it")}
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {loadMoreRow(appealList, L)}
+            </>
+          ) : (
+            <p className="muted">{L("لا توجد اعتراضات تنتظر.", "No appeals are waiting.")}</p>
+          )}
+        </Loadable>
+      </section>
+
+      <section className="settings-form" aria-labelledby="mod-active-title">
+        <h2 id="mod-active-title">{L("الإجراءات السارية", "Active actions")}</h2>
+        <Loadable {...stateOf(active)}>
+          {activeList.items.length ? (
+            <>
+              <ul className="moderation-list">
+                {activeList.items.map((a) => (
+                  <li key={a.id} className="moderation-row is-active">
+                    <div>
+                      <strong dir="auto">
+                        {a.member?.name} <bdi className="muted">@{a.member?.username}</bdi>
+                      </strong>
+                      <small>
+                        {a.kind === "ban" ? L("حظر من", "Banned from") : L("كتم في", "Muted in")} {moderationWhere(a, L, lang)} ·{" "}
+                        {a.endsAt ? `${L("ينتهي", "Ends")} ${when(a.endsAt)}` : L("بدون تاريخ انتهاء", "No end date")}
+                      </small>
+                      <p>
+                        {L("السبب", "Reason")}: <bdi dir="auto">{a.reason}</bdi>
+                      </p>
+                      {a.appeal?.status === "pending" && <small className="muted">{L("عليه اعتراض قيد المراجعة", "Has an appeal under review")}</small>}
+                    </div>
+                    <button className="button button-outline" onClick={() => lift(a)}>
+                      {L("ارفع", "Lift")}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {loadMoreRow(activeList, L)}
+            </>
+          ) : (
+            <p className="muted">{L("لا يوجد كتم أو حظر ساري.", "No active mutes or bans.")}</p>
+          )}
+        </Loadable>
+      </section>
+    </div>
+  );
+}
 // --- Admin: in-app inbox (wires /admin/inbox, COM-ADM-04) ----------------
 // Open work derived from live data: what, since when, impact, a link to the
 // tab, and "Mark as seen" (hidden until the item changes). In-app only.
@@ -8065,7 +8482,7 @@ function AdminRolesPanel() {
 }
 // Every admin tab key (the grouped nav below shows the same list).
 const ADMIN_TAB_KEYS = [
-  "overview", "analytics", "reports", "contact", "mentors", "organizations", "challenges", "content", "workflows",
+  "overview", "analytics", "reports", "moderation", "contact", "mentors", "organizations", "challenges", "content", "workflows",
   "events", "checkin", "offers", "perks", "subscriptions", "payments", "approvals", "plans", "coupons",
   "users", "flags", "cms", "jobs", "status", "roles", "audit",
 ];
@@ -8078,7 +8495,7 @@ function AdminPage() {
     [tab, setTab] = useState(() => {
       const asked = new URLSearchParams(window.location.search).get("tab");
       const staffOnly = user.role === "moderator";
-      const allowed = staffOnly ? ["reports"] : ADMIN_TAB_KEYS;
+      const allowed = staffOnly ? ["reports", "moderation"] : ADMIN_TAB_KEYS;
       return allowed.includes(asked) ? asked : staffOnly ? "reports" : "overview";
     }),
     [dialog, openDialog] = useReasonDialog(L),
@@ -8194,6 +8611,7 @@ function AdminPage() {
             L("المجتمع", "Community"),
             [
               ["reports", L("البلاغات", "Reports")],
+              ["moderation", L("الكتم والحظر", "Moderation")],
               ["contact", L("التواصل", "Contact")],
               ["mentors", t.mentors],
               ["organizations", t.organizations],
@@ -8234,7 +8652,7 @@ function AdminPage() {
             ],
           ],
         ]
-          .map(([label, tabs]) => [label, tabs.filter(([k]) => isAdminRole || k === "reports")])
+          .map(([label, tabs]) => [label, tabs.filter(([k]) => isAdminRole || k === "reports" || k === "moderation")])
           .filter(([, tabs]) => tabs.length)
           .map(([label, tabs]) => (
             <div className="admin-nav-group" role="group" aria-label={label} key={label}>
@@ -8258,6 +8676,7 @@ function AdminPage() {
       </nav>
       {tab === "overview" && isAdminRole && <AdminInboxPanel onOpen={setTab} />}
       {tab === "status" && <AdminStatusPanel />}
+      {tab === "moderation" && <AdminModerationPanel />}
       {tab === "overview" && (
         <Loadable {...stateOf(overview)}>
           <div className="stat-grid">
