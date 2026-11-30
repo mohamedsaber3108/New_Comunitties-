@@ -46,7 +46,9 @@
   --page-wash:
     radial-gradient(60rem 30rem at 100% 0%, color-mix(in srgb, var(--brand-gold) 8%, transparent), transparent 70%),
     radial-gradient(50rem 30rem at 0% 100%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%);
-  --header-glass: color-mix(in srgb, var(--header) 84%, transparent);
+  /* 93%: light-theme nav text stays at 4.5:1 or more even over a dark band
+     (perks hero, footer, call-to-action card) scrolling under the header. */
+  --header-glass: color-mix(in srgb, var(--header) 93%, transparent);
   --card-glow:
     0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent),
     0 14px 36px color-mix(in srgb, var(--accent) 16%, transparent);
@@ -79,10 +81,21 @@ html {
 body {
   margin: 0;
   background: var(--bg);
-  background-image: var(--page-wash);
-  background-attachment: fixed;
   color: var(--ink);
   min-width: 320px;
+}
+/* The brand wash (FE-06) on its own fixed layer: no repaint on scroll on
+   Android, and iOS keeps it fixed too (it ignores background-attachment). */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--page-wash);
+}
+html[lang="ar"] body::before {
+  transform: scaleX(-1);
 }
 button,
 input,
@@ -279,7 +292,6 @@ strong {
 .feature:hover,
 .explore-card:hover,
 .explore-card:focus-within,
-.resource-card:hover,
 .resource-card:focus-within,
 .perk-card:hover,
 .perk-card:focus-within {

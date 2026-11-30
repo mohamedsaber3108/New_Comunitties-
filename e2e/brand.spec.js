@@ -1,74 +1,96 @@
 // SHC-01 design tokens and FE-06 brand surfaces.
-/* global document, getComputedStyle */ // only inside evaluate() callbacks
+/* global document, getComputedStyle */ // only inside browser callbacks
 import { test, expect } from "@playwright/test";
 
-test.beforeEach(async ({ context }) =>
-  context.addInitScript(() => {
-    localStorage.setItem("usam-lang", "en");
-    sessionStorage.setItem("usam-intro-seen", "1");
-  }),
-);
-
-const tokens = (page) =>
+const look = (page) =>
   page.evaluate(() => {
-    const s = getComputedStyle(document.documentElement);
-    return Object.fromEntries(
-      ["--space-2", "--space-8", "--radius-xs", "--radius-2xl", "--focus-ring-width", "--shadow-lg"].map((n) => [
-        n,
-        s.getPropertyValue(n).trim(),
-      ]),
-    );
+    const root = getComputedStyle(document.documentElement);
+    const wash = getComputedStyle(document.body, "::before");
+    const header = getComputedStyle(document.querySelector(".site-header"));
+    const tok = (n) => root.getPropertyValue(n).trim();
+    return {
+      space2: tok("--space-2"),
+      space8: tok("--space-8"),
+      radiusXs: tok("--radius-xs"),
+      radius2xl: tok("--radius-2xl"),
+      ring: tok("--focus-ring-width"),
+      shadowLg: tok("--shadow-lg"),
+      washImage: wash.backgroundImage,
+      washPosition: wash.position,
+      washTransform: wash.transform,
+      bodyImage: getComputedStyle(document.body).backgroundImage,
+      filter: header.backdropFilter,
+      headerBg: header.backgroundColor,
+    };
   });
+// Alpha of a computed colour: rgba(r, g, b, a) or color(srgb r g b / a).
+const alpha = (c) => Number((c.match(/\/\s*([\d.]+)\)$/) || c.match(/,\s*([\d.]+)\)$/) || [0, "1"])[1]);
 
-for (const theme of ["light", "dark"]) {
-  test(`${theme}: tokens, page wash, glass header, card glow`, async ({ page }) => {
-    await page.addInitScript((t) => localStorage.setItem("usam-theme", t), theme);
-    await page.goto("/");
-    if (theme === "dark") await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-    const t = await tokens(page);
-    expect(t["--space-2"]).toBe("8px");
-    expect(t["--space-8"]).toBe("64px");
-    expect(t["--radius-xs"]).toBe("4px");
-    expect(t["--radius-2xl"]).toBe("32px");
-    expect(t["--focus-ring-width"]).toBe("3px");
-    expect(t["--shadow-lg"]).not.toBe("");
-
-    const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundImage);
-    expect(bodyBg).toContain("radial-gradient");
-
-    const header = page.locator(".site-header").first();
-    const glass = await header.evaluate((el) => {
-      const s = getComputedStyle(el);
-      return { filter: s.backdropFilter, bg: s.backgroundColor };
-    });
-    expect(glass.filter).toContain("blur");
-    // See-through: the colour has an alpha below 1.
-    expect(glass.bg).toMatch(/rgba?\(.*,\s*0?\.\d+\)|color\(.* \/ 0?\.\d+\)/);
-
-    const card = page.locator(".feature, .explore-card, .resource-card, .perk-card").first();
-    await expect(card).toBeAttached();
-    {
-      await card.scrollIntoViewIfNeeded();
-      await card.hover();
-      await expect
-        .poll(() => card.evaluate((el) => getComputedStyle(el).boxShadow))
-        .toContain("0px 0px 0px 1px");
-    }
-  });
+async function open(page, { theme = "light", lang = "en" } = {}) {
+  await page.addInitScript(
+    ([t, l]) => {
+      localStorage.setItem("usam-theme", t);
+      localStorage.setItem("usam-lang", l);
+      sessionStorage.setItem("usam-intro-seen", "1");
+    },
+    [theme, lang],
+  );
+  await page.goto("/");
+  if (theme === "dark") await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+}
+async function glow(page) {
+  const card = page.locator(".feature, .explore-card, .resource-card, .perk-card").first();
+  await expect(card).toBeAttached();
+  await card.scrollIntoViewIfNeeded();
+  await card.hover();
+  await expect.poll(() => card.evaluate((el) => getComputedStyle(el).boxShadow)).toContain("0px 0px 0px 1px");
+  return card.evaluate((el) => getComputedStyle(el).boxShadow);
 }
 
-test("reduced transparency keeps the header solid", async ({ page }) => {
-  await page.goto("/");
-  // Chromium has no prefers-reduced-transparency emulation; check the rule
-  // is in the stylesheet instead.
-  const hasRule = await page.evaluate(() =>
-    [...document.styleSheets].some((sheet) => {
+test("tokens, fixed page wash, glass header and card glow, light and dark", async ({ browser }) => {
+  const seen = {};
+  for (const theme of ["light", "dark"]) {
+    const page = await browser.newPage();
+    await open(page, { theme });
+    const v = await look(page);
+    expect([v.space2, v.space8, v.radiusXs, v.radius2xl, v.ring]).toEqual(["8px", "64px", "4px", "32px", "3px"]);
+    // The wash sits on a fixed layer behind the page, not on body itself.
+    expect(v.washImage).toContain("radial-gradient");
+    expect(v.washPosition).toBe("fixed");
+    expect(v.bodyImage).toBe("none");
+    expect(v.filter).toContain("blur");
+    expect(alpha(v.headerBg)).toBeCloseTo(0.93, 2);
+    seen[theme] = { shadowLg: v.shadowLg, glow: await glow(page) };
+    await page.close();
+  }
+  // Each theme has its own large shadow and its own glow colour.
+  expect(seen.light.shadowLg).not.toBe(seen.dark.shadowLg);
+  expect(seen.light.glow).not.toBe(seen.dark.glow);
+});
+
+test("Arabic mirrors the wash so the gold corner sits on the start side", async ({ page }) => {
+  await open(page, { lang: "ar" });
+  await expect(page.locator("html")).toHaveAttribute("lang", "ar");
+  expect((await look(page)).washTransform).toBe("matrix(-1, 0, 0, 1, 0, 0)");
+});
+
+test("reduced transparency turns the glass off", async ({ page }) => {
+  await open(page);
+  // Chromium cannot emulate prefers-reduced-transparency, so read the rule.
+  const rule = await page.evaluate(() => {
+    for (const sheet of document.styleSheets) {
+      let rules = [];
       try {
-        return [...sheet.cssRules].some((r) => r.cssText.includes("prefers-reduced-transparency") && r.cssText.includes("site-header"));
+        rules = [...sheet.cssRules];
       } catch {
-        return false;
+        continue;
       }
-    }),
-  );
-  expect(hasRule).toBe(true);
+      const r = rules.find((x) => x.conditionText?.includes("prefers-reduced-transparency"));
+      if (r) return r.cssText;
+    }
+    return "";
+  });
+  expect(rule).toContain(".site-header");
+  expect(rule).toContain("backdrop-filter: none");
+  expect(rule).toContain("background: var(--header)");
 });
