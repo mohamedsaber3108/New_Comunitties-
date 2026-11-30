@@ -211,7 +211,8 @@ const CSP = [
   "default-src 'self'",
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
-  "font-src 'self' data:",
+  // Fonts come only from the bundle (/assets, FE-07); none is inlined.
+  "font-src 'self'",
   "img-src 'self' data: https:",
   "connect-src 'self'",
   "frame-src https://accept.paymob.com",
