@@ -272,7 +272,7 @@ test("COM-ADM-06 follow-up: a failed audit write leaves no action and no notice;
     AuditLog.create = orig;
   }
   assert.equal((await ModerationAction.findByPk(m.body.item.id)).liftedAt, null, "the lift rolled back");
-  assert.equal(await AuditLog.count({ where: { action: "moderation_lift", details: `mute:${m.body.item.id}` } }), 0);
+  assert.equal(await AuditLog.count({ where: { action: "moderation_lift", details: { [Op.like]: `mute:${m.body.item.id}%` } } }), 0);
   assert.equal(await Notification.count({ where: { UserId: id.bea, kind: "moderation", text: { [Op.like]: "%was lifted%" } } }), 0);
   assert.equal((await req("/posts", "POST", { community: "launchpad", body: "Still muted" }, c.bea)).body.error, "muted");
   assert.equal((await req(`/admin/moderation/${m.body.item.id}/lift`, "POST", { note: "Lifting now" }, c.mod)).status, 200);
@@ -352,4 +352,44 @@ test("COM-ADM-07: the admin screen can name the member by username (with or with
   assert.equal((await req("/admin/moderation", "POST", { username: "", kind: "mute", scope: "platform", reason: REASON }, c.mod)).status, 404);
   assert.equal((await req("/admin/moderation", "POST", { username: "mod2", kind: "mute", scope: "platform", reason: REASON }, c.mod)).body.error, "moderation_rank_required");
   assert.equal((await req(`/admin/moderation/${m.body.item.id}/lift`, "POST", { note: "Clean up after test" }, c.mod)).status, 200);
+});
+
+test("COM-ADM-07b: audit rows carry the reason, the lift note and the decision note; no end reads no end", async () => {
+  const b = await act("adm", { userId: id.cal, kind: "ban", scope: "community", community: "launchpad" });
+  assert.equal(b.status, 201);
+  const row = await AuditLog.findOne({ where: { action: "moderation_ban", subjectId: id.cal }, order: [["createdAt", "DESC"]] });
+  assert.match(row.details, /^community:launchpad until:no end reason:Repeated spam links/);
+  assert.equal((await req(`/admin/moderation/${b.body.item.id}/lift`, "POST", { note: "Ban lifted after a talk" }, c.adm)).status, 200);
+  const lift = await AuditLog.findOne({ where: { action: "moderation_lift", details: { [Op.like]: `ban:${b.body.item.id}%` } } });
+  assert.equal(lift.details, `ban:${b.body.item.id} note:Ban lifted after a talk`);
+  // The appeal test above decided "lift" with the note "Fair enough".
+  assert.ok(await AuditLog.findOne({ where: { action: "appeal_decide", details: "lift note:Fair enough" } }));
+});
+
+test("COM-ADM-07b: moderation writes and member appeals have their own rate limits", async () => {
+  const { resetLimiters } = await import("./ratelimit.js");
+  resetLimiters();
+  process.env.RATE_LIMIT_DISABLED = "false";
+  try {
+    // Appeals: 5 an hour per member, counted even for a wrong action id.
+    const fake = "00000000-0000-4000-8000-000000000000";
+    for (let i = 0; i < 5; i++)
+      assert.equal((await req(`/me/moderation/${fake}/appeal`, "POST", { message: "x".repeat(25) }, c.bea)).status, 404);
+    const sixth = await req(`/me/moderation/${fake}/appeal`, "POST", { message: "x".repeat(25) }, c.bea);
+    assert.equal(sixth.status, 429);
+    assert.equal(sixth.body.error, "too_many_requests");
+    // Reading your own actions is not limited by it.
+    assert.equal((await req("/me/moderation", "GET", null, c.bea)).status, 200);
+    // Staff writes: 30 per 10 minutes per staff member, across mute, lift and decide.
+    for (let i = 0; i < 30; i++)
+      assert.equal((await req("/admin/moderation", "POST", { userId: id.ali, kind: "nope", scope: "platform", reason: REASON }, c.mod2)).status, 400);
+    assert.equal((await req("/admin/moderation", "POST", { userId: id.ali, kind: "mute", scope: "platform", reason: REASON }, c.mod2)).status, 429);
+    assert.equal((await req(`/admin/appeals/${fake}/decide`, "POST", { decision: "lift", note: "Fair enough" }, c.mod2)).status, 429);
+    // Lists stay open, and another moderator has a separate count.
+    assert.equal((await req("/admin/moderation", "GET", null, c.mod2)).status, 200);
+    assert.equal((await req("/admin/moderation", "POST", { userId: id.ali, kind: "nope", scope: "platform", reason: REASON }, c.mod)).status, 400);
+  } finally {
+    process.env.RATE_LIMIT_DISABLED = "true";
+    resetLimiters();
+  }
 });

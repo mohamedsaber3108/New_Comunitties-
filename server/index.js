@@ -82,6 +82,8 @@ import {
   emailLimiter,
   writeLimiter,
   paymentLimiter,
+  moderationLimiter,
+  appealLimiter,
 } from "./ratelimit.js";
 import { registerIdentityRoutes } from "./identity.js";
 import { registerMfaRoutes, checkSecondFactor } from "./mfa.js";
@@ -555,6 +557,12 @@ app.use("/api/v1/auth/login", authLimiter);
 app.use("/api/v1/auth/signup", authLimiter);
 app.use("/api/v1/auth/resend-verification", emailLimiter);
 app.use("/api/v1/payments/checkout", paymentLimiter);
+// Moderation writes and member appeals (COM-ADM-07b). POST only, so the
+// lists and the member view stay on the general limits.
+const postOnly = (limiter) => (req, res, next) => (req.method === "POST" ? limiter(req, res, next) : next());
+app.use("/api/v1/admin/moderation", postOnly(moderationLimiter));
+app.use("/api/v1/admin/appeals", postOnly(moderationLimiter));
+app.use("/api/v1/me/moderation", postOnly(appealLimiter));
 const contactAttempts = new Map();
 app.post("/api/v1/contact", (req, res, next) => {
   const now = Date.now(),

@@ -142,7 +142,8 @@ export function registerModerationRoutes(app, deps) {
           { UserId: target.id, kind, scope, CommunityId: community?.id || null, reason, endsAt, createdById: req.user.id },
           { transaction },
         );
-        await audit(req, `moderation_${kind}`, "user", target.id, `${scope}${community ? ":" + community.slug : ""} until:${endsAt ? endsAt.toISOString() : "lifted"}`, transaction);
+        // The audit row carries the reason too, so the log reads on its own.
+        await audit(req, `moderation_${kind}`, "user", target.id, `${scope}${community ? ":" + community.slug : ""} until:${endsAt ? endsAt.toISOString() : "no end"} reason:${reason}`, transaction);
         return [row, await noticeRow(target.id, text, transaction)];
       });
       await pushNotice(n);
@@ -198,7 +199,7 @@ export function registerModerationRoutes(app, deps) {
   }
   // The lift audit row and notice, inside the caller transaction.
   async function liftRecords(req, a, note, transaction) {
-    await audit(req, "moderation_lift", "user", a.UserId, `${a.kind}:${a.id}`, transaction);
+    await audit(req, "moderation_lift", "user", a.UserId, `${a.kind}:${a.id} note:${note}`, transaction);
     return noticeRow(a.UserId, `Your ${a.kind} was lifted. ${note}`, transaction);
   }
 
@@ -276,7 +277,7 @@ export function registerModerationRoutes(app, deps) {
           { where: { id: ap.id, status: "pending" }, transaction },
         );
         if (!n) return false;
-        await audit(req, "appeal_decide", "appeal", ap.id, decision, transaction);
+        await audit(req, "appeal_decide", "appeal", ap.id, `${decision} note:${note}`, transaction);
         if (decision === "lift" && (await liftRow(req, ap.ModerationAction, liftNote, transaction)))
           return liftRecords(req, ap.ModerationAction, liftNote, transaction);
         if (decision === "lift") return noticeRow(ap.UserId, `Your appeal was accepted. ${note}`, transaction);
