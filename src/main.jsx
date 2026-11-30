@@ -75,6 +75,8 @@ import {
   BadgeCheck,
   ReceiptText,
 } from "lucide-react";
+// Self-hosted fonts (FE-07): no request to Google Fonts.
+import "./styles/fonts.css";
 // Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
 import "./styles/motion-tokens.css";
 import "./style.css";

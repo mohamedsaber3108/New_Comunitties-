@@ -202,15 +202,15 @@ if (config.storage.driver === "local") {
   );
 }
 // ---- Security headers -----------------------------------------------------
-// CSP is tuned to what the app actually loads: its own bundle, Google Fonts
-// (index.html), data:/https: images (avatars may live on S3/CDN), and the
+// CSP is tuned to what the app actually loads: its own bundle and its own
+// self-hosted fonts (/fonts, FE-07: no Google Fonts), data:/https: images (avatars may live on S3/CDN), and the
 // Paymob hosted-checkout iframe. No inline scripts are allowed. Inline styles
 // are required by React `style=` attributes.
 const CSP = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com data:",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self' data:",
   "img-src 'self' data: https:",
   "connect-src 'self'",
   "frame-src https://accept.paymob.com",
