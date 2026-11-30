@@ -2373,6 +2373,78 @@ strong {
 .admin-inbox h2 .unread-badge {
   margin-inline-start: 8px;
 }
+/* COM-ADM-07: moderation lists (admin and member) and the restriction notice. */
+.moderation-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.moderation-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-inline-start: 4px solid var(--line);
+  background: var(--surface);
+}
+.moderation-row.is-active {
+  border-inline-start-color: var(--brand-gold);
+}
+.moderation-row > div:first-child {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.moderation-row p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.moderation-appeal {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 8px;
+}
+.moderation-appeal .form-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.admin-moderation {
+  display: grid;
+  gap: 18px;
+}
+.toast-error {
+  /* the dark-theme danger red, readable on the deep toast (7.7:1) */
+  border-inline-start: 4px solid #ff8a7a;
+}
+.toast-restricted {
+  align-items: flex-start;
+  max-width: min(440px, calc(100vw - 50px));
+  border-inline-start: 4px solid var(--brand-gold);
+}
+.toast-restricted p {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+.toast-restricted a {
+  color: var(--brand-gold);
+  font-weight: 800;
+  text-decoration: underline;
+}
+.toast-close {
+  margin-inline-start: auto;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  padding: 4px;
+}
 .inbox-list {
   list-style: none;
   padding: 0;
