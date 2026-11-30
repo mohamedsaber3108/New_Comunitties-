@@ -649,12 +649,43 @@ function HeroVisual() {
     </div>
   );
 }
+// FE-08 (COM-FE-05): the landing intro plays once per tab session for
+// about 5 s, can be skipped, and never plays under reduced motion.
+const INTRO_MS = 5000;
+const INTRO_KEY = "usam-intro-seen";
+function useLandingIntro() {
+  const [on, setOn] = useState(() => {
+    try {
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
+      return !sessionStorage.getItem(INTRO_KEY);
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    if (!on) return undefined;
+    try {
+      sessionStorage.setItem(INTRO_KEY, "1");
+    } catch {
+      /* private mode: plays again next time, harmless */
+    }
+    const id = setTimeout(() => setOn(false), INTRO_MS + 200);
+    return () => clearTimeout(id);
+  }, [on]);
+  return [on, () => setOn(false)];
+}
 function Home() {
   const { user } = useApp();
   const [t, L] = useText();
+  const [intro, skipIntro] = useLandingIntro();
   return (
     <>
-      <section className="hero wrap">
+      <section className={`hero wrap${intro ? " intro" : ""}`}>
+        {intro && (
+          <button type="button" className="intro-skip" onClick={skipIntro}>
+            {L("تخطي المقدمة", "Skip intro")}
+          </button>
+        )}
         <div className="hero-copy">
           <span className="eyebrow">
             <span className="eyebrow-line" />

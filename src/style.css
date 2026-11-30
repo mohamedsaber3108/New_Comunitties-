@@ -524,6 +524,112 @@ strong {
   margin-left: 7px;
   color: #d9ad47;
 }
+/* FE-08 (COM-FE-05): the 5-second landing intro. Runs once per browser tab
+   session while .hero has .intro; Skip removes the class and everything sits
+   at its final place at once. Timings are fractions of the shared-kit hero
+   token (5000ms), so reduced motion (0.01ms) shows the final page at once.
+   The headline only rises (transform): it is never hidden, so it paints
+   at once as before. */
+@keyframes usam-hero-rise {
+  from {
+    transform: translateY(8px);
+  }
+}
+@keyframes usam-hero-fade {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes usam-hero-orbit {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+}
+@keyframes usam-hero-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+}
+@keyframes usam-hero-chip {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.hero.intro {
+  --hero-t: var(--usam-motion-duration-hero, 5000ms);
+  position: relative;
+}
+.hero.intro .hero-copy > * {
+  animation: usam-hero-rise calc(var(--hero-t) * 0.12) var(--usam-motion-easing-standard, ease-out) backwards;
+}
+.hero.intro .hero-copy > :nth-child(2) {
+  animation-delay: calc(var(--hero-t) * 0.02);
+}
+.hero.intro .hero-copy > :nth-child(3) {
+  animation-delay: calc(var(--hero-t) * 0.04);
+}
+.hero.intro .hero-copy > :nth-child(4) {
+  animation-delay: calc(var(--hero-t) * 0.06);
+}
+.hero.intro .hero-copy > :nth-child(5) {
+  animation-delay: calc(var(--hero-t) * 0.08);
+}
+.hero.intro .orbit-one {
+  animation: usam-hero-orbit calc(var(--hero-t) * 0.24) var(--usam-motion-easing-standard, ease-out) calc(var(--hero-t) * 0.04) backwards;
+}
+.hero.intro .orbit-two {
+  animation: usam-hero-orbit calc(var(--hero-t) * 0.24) var(--usam-motion-easing-standard, ease-out) calc(var(--hero-t) * 0.12) backwards;
+}
+.hero.intro .visual-center {
+  animation: usam-hero-pop calc(var(--hero-t) * 0.12) var(--usam-motion-easing-standard, ease-out) calc(var(--hero-t) * 0.2) backwards;
+}
+.hero.intro .visual-chip {
+  animation: usam-hero-chip calc(var(--hero-t) * 0.12) var(--usam-motion-easing-standard, ease-out) backwards;
+}
+.hero.intro .chip-a {
+  animation-delay: calc(var(--hero-t) * 0.36);
+}
+.hero.intro .chip-b {
+  animation-delay: calc(var(--hero-t) * 0.48);
+}
+.hero.intro .chip-c {
+  animation-delay: calc(var(--hero-t) * 0.6);
+}
+.hero.intro .chip-d {
+  animation-delay: calc(var(--hero-t) * 0.72);
+}
+.hero.intro .hero-visual-head,
+.hero.intro .visual-index {
+  animation: usam-hero-fade calc(var(--hero-t) * 0.16) linear calc(var(--hero-t) * 0.84) backwards;
+}
+/* Reduced motion: no intro at all (the global 0.01ms rule does not clear
+   the delays, so the backwards fill would keep chips hidden). */
+@media (prefers-reduced-motion: reduce) {
+  .hero.intro *,
+  .hero.intro .hero-copy > * {
+    animation: none !important;
+  }
+  .intro-skip {
+    display: none;
+  }
+}
+.intro-skip {
+  position: absolute;
+  inset-block-start: 20px;
+  inset-inline-end: 24px;
+  z-index: 5;
+  min-height: 40px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+}
 .ticker {
   overflow: hidden;
   background: #082f2c;
