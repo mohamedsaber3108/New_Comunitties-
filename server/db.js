@@ -403,6 +403,18 @@ export const AuditLog = sequelize.define("AuditLog", {
   subjectId: DataTypes.STRING(80),
   details: DataTypes.TEXT,
 });
+// In-app admin inbox acknowledgements (COM-ADM-04). An inbox item is derived
+// from live state; an admin's ack hides it until its fingerprint (count and
+// newest time) changes, so new work always shows again.
+export const AdminInboxAck = sequelize.define(
+  "AdminInboxAck",
+  {
+    ...common,
+    key: { type: DataTypes.STRING(80), allowNull: false },
+    fingerprint: { type: DataTypes.STRING(120), allowNull: false },
+  },
+  { indexes: [{ unique: true, fields: ["UserId", "key"] }] },
+);
 export const ContactRequest = sequelize.define("ContactRequest", {
   ...common,
   name: { type: DataTypes.STRING(100), allowNull: false },
@@ -850,6 +862,7 @@ Submission.belongsTo(User);
 Notification.belongsTo(User);
 Report.belongsTo(User);
 AuditLog.belongsTo(User);
+AdminInboxAck.belongsTo(User);
 User.hasMany(Subscription);
 Subscription.belongsTo(User);
 Plan.hasMany(Subscription);

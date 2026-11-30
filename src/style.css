@@ -2090,6 +2090,46 @@ strong {
 .kpi-def p {
   margin: 4px 0;
 }
+.admin-inbox h2 .unread-badge {
+  margin-inline-start: 8px;
+}
+.inbox-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
+.inbox-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-inline-start-width: 4px;
+  border-radius: 10px;
+  background: var(--surface);
+}
+.inbox-row.impact-high {
+  border-inline-start-color: #c2410c;
+}
+.inbox-row.impact-medium {
+  border-inline-start-color: #b45309;
+}
+.inbox-row small {
+  display: block;
+  color: var(--muted);
+}
+.inbox-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.flag-list {
+  margin: 0;
+  padding-inline-start: 18px;
+}
 .stale-banner {
   display: flex;
   flex-wrap: wrap;
