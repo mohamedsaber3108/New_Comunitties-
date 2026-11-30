@@ -81,7 +81,7 @@ test("a double click on Join sends one request and shows one success toast; colo
   // While the request runs the button is visibly disabled and says so.
   const busy = page.locator(".community-banner .button");
   await expect(busy).toHaveAttribute("aria-disabled", "true");
-  await expect(busy).toHaveCSS("opacity", "0.6");
+  await expect(busy).toHaveCSS("opacity", "0.75");
   await expect(busy).toHaveCSS("cursor", "progress");
   // Hovering a busy button changes neither its colour nor its position.
   await busy.hover();
@@ -97,5 +97,44 @@ test("a double click on Join sends one request and shows one success toast; colo
     return { stroke: s(".success-mark svg", "stroke"), toast: s(".toast", "backgroundColor") };
   });
   expect(colours).toEqual({ stroke: "rgb(127, 224, 180)", toast: "rgb(8, 47, 44)" });
+  await ctx.close();
+});
+
+test("dark theme: accent buttons use a deep label (contrast 3:1 or more, also when dimmed)", async ({ browser }) => {
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(() => {
+    localStorage.setItem("usam-lang", "en");
+    localStorage.setItem("usam-theme", "dark");
+    sessionStorage.setItem("usam-intro-seen", "1");
+  });
+  const page = await ctx.newPage();
+  await page.goto("/");
+  const btn = page.locator(".hero-actions .button-accent").first();
+  await expect(btn).toHaveCSS("color", "rgb(8, 47, 44)");
+  await expect(btn).toHaveCSS("background-color", "rgb(104, 195, 180)");
+  // Hover keeps the deep label on the darker teal.
+  await btn.hover();
+  await expect(btn).toHaveCSS("background-color", "rgb(61, 163, 149)");
+  await expect(btn).toHaveCSS("color", "rgb(8, 47, 44)");
+  await page.mouse.move(0, 0);
+  // Dimmed: same label, 0.75 opacity.
+  await btn.evaluate((b) => b.setAttribute("aria-disabled", "true"));
+  await expect(btn).toHaveCSS("opacity", "0.75");
+  await expect(btn).toHaveCSS("color", "rgb(8, 47, 44)");
+  await ctx.close();
+});
+
+test("disabled delete-account button: red per theme, dimmed to 0.75 (3:1 or more in both themes)", async ({ browser }) => {
+  const { ctx, page } = await member(browser, "en");
+  for (const [theme, red] of [["light", "rgb(192, 57, 43)"], ["dark", "rgb(255, 138, 122)"]]) {
+    await page.evaluate((t) => localStorage.setItem("usam-theme", t), theme);
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Delete account", exact: true }).click();
+    const final = page.getByRole("button", { name: "Permanently delete my account" });
+    await expect(final).toBeDisabled();
+    await expect(final).toHaveCSS("opacity", "0.75");
+    await expect(final).toHaveCSS("color", red);
+    await expect(final).toHaveCSS("border-top-color", red);
+  }
   await ctx.close();
 });
