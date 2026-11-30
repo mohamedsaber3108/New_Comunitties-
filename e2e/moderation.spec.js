@@ -31,6 +31,7 @@ test("mute from Admin > Moderation, member sees why, appeals, another moderator 
   await mod.page.goto("/admin?tab=moderation");
   await expect(mod.page.getByRole("button", { name: "Moderation", exact: true })).toHaveAttribute("aria-current", "page");
   await mod.page.getByLabel("Username").fill("@" + member.username);
+  await mod.page.locator(".admin-moderation select[name=community]").selectOption("launchpad");
   await mod.page.getByLabel("Days (blank for the default)").fill("3");
   await mod.page.getByLabel("Reason (the member sees it)").fill(REASON);
   await mod.page.getByRole("button", { name: "Save and tell the member" }).click();
@@ -132,6 +133,7 @@ test("Arabic: the notice reads in Arabic with an Arabic date; a 403 that is not 
   const mod = await person(browser, "ArModerator", "moderator");
   await mod.page.goto("/admin?tab=moderation");
   await mod.page.getByLabel("Username").fill(member.username);
+  await mod.page.locator(".admin-moderation select[name=community]").selectOption("launchpad");
   await mod.page.getByLabel("Reason (the member sees it)").fill("روابط متكررة في كل المحادثات");
   await mod.page.getByRole("button", { name: "Save and tell the member" }).click();
   await expect(mod.page.getByText("Saved. The member was told the reason.")).toBeVisible();

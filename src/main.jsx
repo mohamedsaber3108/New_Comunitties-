@@ -8050,7 +8050,7 @@ const MODERATION_ERRORS = (L) => ({
 });
 function AdminModerationPanel() {
   const [, L] = useText();
-  const { lang, setToast } = useApp();
+  const { lang, setToast, user: me } = useApp();
   const [refresh, setRefresh] = useState(0);
   const [dialog, openDialog] = useReasonDialog(L);
   const active = useData("/admin/moderation?active=true", refresh);
@@ -8062,7 +8062,6 @@ function AdminModerationPanel() {
   const [form, setForm] = useState({ username: "", kind: "mute", scope: "community", community: "", days: "", reason: "" });
   const community = form.community || communities.data?.items?.[0]?.slug || "";
   const [busy, setBusy] = useState(false);
-  const { user: me } = useApp();
   // Refusals look like errors, not like a saved change.
   const fail = (code) =>
     setToast({
@@ -8141,7 +8140,7 @@ function AdminModerationPanel() {
           {form.scope === "community" && (
             <label>
               {L("المجتمع", "Community")}
-              <select value={community} onChange={(e) => setForm({ ...form, community: e.target.value })}>
+              <select name="community" value={community} onChange={(e) => setForm({ ...form, community: e.target.value })}>
                 {(communities.data?.items || []).map((c) => (
                   <option key={c.slug} value={c.slug}>
                     {lang === "ar" ? c.nameAr : c.nameEn}
