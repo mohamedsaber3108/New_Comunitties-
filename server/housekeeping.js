@@ -88,6 +88,7 @@ export async function runHousekeeping({
       await models.Reaction.destroy({ where: { UserId: id } });
       await models.VerificationToken.destroy({ where: { UserId: id } });
       await models.Session.destroy({ where: { UserId: id } });
+      if (models.AdminInboxAck) await models.AdminInboxAck.destroy({ where: { UserId: id } });
       await destroyAssets(await models.MediaAsset.findAll({ where: { UserId: id, PostId: null } }));
       await User.update(
         {

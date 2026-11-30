@@ -7697,6 +7697,165 @@ function AdminAuditPanel() {
     </div>
   );
 }
+// --- Admin: in-app inbox (wires /admin/inbox, COM-ADM-04) ----------------
+// Open work derived from live data: what, since when, impact, a link to the
+// tab, and "Mark as seen" (hidden until the item changes). In-app only.
+// eslint-disable-next-line react/prop-types -- internal component
+function AdminInboxPanel({ onOpen }) {
+  const [, L] = useText();
+  const { lang, setToast } = useApp();
+  const [refresh, setRefresh] = useState(0);
+  const inbox = useData("/admin/inbox", refresh);
+  const impactName = { high: L("عالٍ", "High"), medium: L("متوسط", "Medium"), low: L("منخفض", "Low") };
+  const [said, setSaid] = useState("");
+  const headingRef = React.useRef(null);
+  async function ack(item) {
+    try {
+      // Send the fingerprint shown here, so work that arrived since is not
+      // acked unseen.
+      await api(`/admin/inbox/${encodeURIComponent(item.key)}/ack`, {
+        method: "POST",
+        body: JSON.stringify({ fingerprint: item.fingerprint }),
+      });
+      setRefresh((x) => x + 1);
+      setSaid(L("تم التعليم كمقروء", "Marked as seen"));
+      // The row goes away: keep keyboard focus on the section heading.
+      setTimeout(() => headingRef.current?.focus(), 0);
+    } catch (e) {
+      setToast(e.message);
+    }
+  }
+  return (
+    <section className="settings-form admin-inbox" aria-labelledby="admin-inbox-title">
+      <p className="sr-only" role="status" aria-live="polite">
+        {said}
+      </p>
+      <h2 id="admin-inbox-title" tabIndex={-1} ref={headingRef}>
+        {L("يحتاج انتباهك", "Needs your attention")}
+        {inbox.data ? <span className="unread-badge">{inbox.data.unacknowledged}</span> : null}
+      </h2>
+      <Loadable {...stateOf(inbox)}>
+        {inbox.data?.items?.length ? (
+          <ul className="inbox-list">
+            {inbox.data.items.map((i) => (
+              <li key={i.key} className={`inbox-row impact-${i.impact}`}>
+                <div>
+                  <strong>
+                    {lang === "ar" ? i.what.ar : i.what.en}{" "}
+                    <bdi className="muted">({i.count})</bdi>
+                  </strong>
+                  <small>
+                    {L("الأثر", "Impact")}: {impactName[i.impact]}
+                    {i.since ? ` · ${L("منذ", "Since")} ${new Date(i.since).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB")}` : ""}
+                  </small>
+                </div>
+                <div className="inbox-actions">
+                  <button
+                    className="button button-outline"
+                    aria-label={`${L("افتح", "Open")}: ${lang === "ar" ? i.what.ar : i.what.en}`}
+                    onClick={() => onOpen(i.tab)}
+                  >
+                    {L("افتح", "Open")}
+                  </button>
+                  <button
+                    className="button button-outline"
+                    aria-label={`${L("تمّت الرؤية", "Mark as seen")}: ${lang === "ar" ? i.what.ar : i.what.en}`}
+                    onClick={() => ack(i)}
+                  >
+                    {L("تمّت الرؤية", "Mark as seen")}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted">{L("لا شيء ينتظرك الآن.", "Nothing is waiting for you.")}</p>
+        )}
+      </Loadable>
+    </section>
+  );
+}
+// --- Admin: system status (wires /admin/status, COM-ADM-04) ---------------
+// Read only. Integrations show "set" or "not set" with the env var names to
+// set; the server never sends a value.
+function AdminStatusPanel() {
+  const [, L] = useText();
+  const { lang } = useApp();
+  const status = useData("/admin/status");
+  const d = status.data;
+  const when = (iso) => (iso ? new Date(iso).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB") : "—");
+  const names = {
+    email: L("البريد", "Email"),
+    paymob: L("الدفع (Paymob)", "Payments (Paymob)"),
+    google_sign_in: L("الدخول بجوجل", "Google sign-in"),
+    s3_storage: L("تخزين S3", "S3 storage"),
+    staff_mfa: L("التحقق بخطوتين للطاقم", "Staff two-factor"),
+    error_tracking: L("تتبّع الأخطاء", "Error tracking"),
+    background_worker: L("المهام الخلفية", "Background worker"),
+  };
+  return (
+    <div className="settings-form admin-status">
+      <h2>{L("حالة النظام", "System status")}</h2>
+      <Loadable {...stateOf(status)}>
+        {d && (
+          <>
+            <h3>{L("النسخة الاحتياطية", "Database backup")}</h3>
+            <p>
+              {d.backup.found
+                ? L(`آخر نسخة: ${when(d.backup.at)} (${d.backup.count} ملف)`, `Last backup: ${when(d.backup.at)} (${d.backup.count} files)`)
+                : d.backup.folderMissing
+                  ? L("لم يُعثر على مجلد النسخ الاحتياطية (اضبط MEDIA_ROOT أو BACKUP_DIR).", "Backup folder not found (set MEDIA_ROOT or BACKUP_DIR).")
+                  : L("لم تُعثر على نسخة احتياطية في هذا الخادم.", "No backup found on this server.")}
+            </p>
+            <h3>{L("الخدمات المتصلة", "Integrations")}</h3>
+            <div className="table-scroll">
+              <table className="roles-table">
+                <caption className="sr-only">{L("هل كل خدمة مضبوطة", "Is each integration set")}</caption>
+                <thead>
+                  <tr>
+                    <th scope="col">{L("الخدمة", "Integration")}</th>
+                    <th scope="col">{L("الحالة", "State")}</th>
+                    <th scope="col">{L("المتغيرات", "Env names")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {d.integrations.map((i) => (
+                    <tr key={i.key}>
+                      <th scope="row">{names[i.key] || i.key}</th>
+                      <td className={i.set ? "yes" : "no"}>{i.set ? L("مضبوطة", "Set") : L("غير مضبوطة", "Not set")}</td>
+                      <td>
+                        <bdi dir="ltr">{i.envNames.join(", ")}</bdi>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <h3>{L("الخادم وقاعدة البيانات", "Server and database")}</h3>
+            <p>
+              <bdi dir="ltr">
+                {d.app.env} · {d.app.gitSha ? d.app.gitSha.slice(0, 7) : "—"} · {d.database.dialect} · {d.database.lastMigration || "sync"}
+              </bdi>
+              {" · "}
+              {L("بدأ", "Started")} {when(d.app.startedAt)}
+            </p>
+            <h3>{L("مفاتيح الميزات", "Feature flags")}</h3>
+            <ul className="flag-list">
+              {d.flags.map((f) => (
+                <li key={f.key}>
+                  <bdi dir="ltr">{f.key}</bdi>: {f.enabled ? L("مفعّل", "On") : L("متوقف", "Off")}
+                </li>
+              ))}
+            </ul>
+            <small className="muted">
+              {L("تم الفحص", "Checked")} {when(d.checkedAt)}
+            </small>
+          </>
+        )}
+      </Loadable>
+    </div>
+  );
+}
 // --- Admin: role and permission catalogue (wires /admin/roles) ------------
 // Read-only: what each role may do and how many accounts hold it. Role
 // changes stay in the Users tab (super admin only for admin roles).
@@ -7762,11 +7921,24 @@ function AdminRolesPanel() {
     </div>
   );
 }
+// Every admin tab key (the grouped nav below shows the same list).
+const ADMIN_TAB_KEYS = [
+  "overview", "analytics", "reports", "contact", "mentors", "organizations", "challenges", "content", "workflows",
+  "events", "checkin", "offers", "perks", "subscriptions", "payments", "approvals", "plans", "coupons",
+  "users", "flags", "cms", "jobs", "status", "roles", "audit",
+];
 function AdminPage() {
   const [t, L] = useText();
   const { user, setToast } = useApp();
   const [refresh, setRefresh] = useState(0),
-    [tab, setTab] = useState(user.role === "moderator" ? "reports" : "overview"),
+    // ?tab= opens a tab directly (inbox links use it, COM-ADM-04). Only a tab
+    // this role may open is used; anything else falls back to the default.
+    [tab, setTab] = useState(() => {
+      const asked = new URLSearchParams(window.location.search).get("tab");
+      const staffOnly = user.role === "moderator";
+      const allowed = staffOnly ? ["reports"] : ADMIN_TAB_KEYS;
+      return allowed.includes(asked) ? asked : staffOnly ? "reports" : "overview";
+    }),
     [dialog, openDialog] = useReasonDialog(L),
     [selectedChallenge, setSelectedChallenge] = useState(null),
     [form, setForm] = useState({
@@ -7914,6 +8086,7 @@ function AdminPage() {
               ["flags", L("الميزات", "Feature flags")],
               ["cms", L("المحتوى", "CMS")],
               ["jobs", L("المهام الخلفية", "Background jobs")],
+              ["status", L("حالة النظام", "System status")],
               ["roles", L("الأدوار", "Roles")],
               ["audit", L("سجل التدقيق", "Audit log")],
             ],
@@ -7941,6 +8114,8 @@ function AdminPage() {
             </div>
           ))}
       </nav>
+      {tab === "overview" && isAdminRole && <AdminInboxPanel onOpen={setTab} />}
+      {tab === "status" && <AdminStatusPanel />}
       {tab === "overview" && (
         <Loadable {...stateOf(overview)}>
           <div className="stat-grid">

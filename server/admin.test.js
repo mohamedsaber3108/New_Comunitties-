@@ -620,6 +620,103 @@ test("COM-ADM-01: audit log rows are insert-only in the database", async () => {
   assert.equal(still.action, "insert_only_probe");
 });
 
+test("COM-ADM-04: status view shows set-or-not for integrations, never a value, and the last backup", async () => {
+  const secret = "sk_live_DO_NOT_LEAK_123";
+  process.env.PAYMOB_API_KEY = secret;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "usam-backups-"));
+  fs.writeFileSync(path.join(dir, "daily-2026-11-01.dump"), "x");
+  fs.writeFileSync(path.join(dir, "pre-abc-2026.dump"), "xy");
+  fs.writeFileSync(path.join(dir, "empty.dump"), "");
+  const newer = new Date(Date.now() - 3600_000);
+  fs.utimesSync(path.join(dir, "pre-abc-2026.dump"), newer, newer);
+  fs.utimesSync(path.join(dir, "daily-2026-11-01.dump"), new Date(Date.now() - 86400_000), new Date(Date.now() - 86400_000));
+  process.env.BACKUP_DIR = dir;
+  try {
+    const freshMember = await signup("status-member@example.test");
+    assert.equal((await req("/admin/status", "GET", null, freshMember)).status, 403);
+    const r = await req("/admin/status", "GET", null, adminCookie);
+    assert.equal(r.status, 200);
+    assert.ok(!JSON.stringify(r.body).includes(secret), "no integration value in the response");
+    const paymob = r.body.integrations.find((i) => i.key === "paymob");
+    assert.equal(typeof paymob.set, "boolean");
+    assert.deepEqual(paymob.envNames.includes("PAYMOB_API_KEY"), true);
+    assert.equal(r.body.backup.found, true);
+    assert.equal(r.body.backup.name, "pre-abc-2026.dump", "newest non-empty dump");
+    assert.equal(r.body.backup.count, 2, "empty dumps are not counted");
+    assert.ok(Array.isArray(r.body.flags));
+    assert.equal(r.body.database.dialect, sequelize.getDialect());
+  } finally {
+    delete process.env.PAYMOB_API_KEY;
+    delete process.env.BACKUP_DIR;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+  process.env.BACKUP_DIR = path.join(os.tmpdir(), "usam-no-such-dir");
+  const none = await req("/admin/status", "GET", null, adminCookie);
+  assert.equal(none.body.backup.found, false);
+  assert.equal(none.body.backup.folderMissing, true);
+  assert.ok(!("dir" in none.body.backup), "no server path in the response");
+  delete process.env.BACKUP_DIR;
+});
+
+test("COM-ADM-04: inbox lists open work with impact and link; an ack hides it until it changes", async () => {
+  const cookie = await signup("inbox-admin@example.test");
+  await User.update({ role: "admin" }, { where: { email: "inbox-admin@example.test" } });
+  const post = await Post.findOne();
+  await Report.create({ PostId: post.id, reason: "inbox test" });
+  const first = await req("/admin/inbox", "GET", null, cookie);
+  assert.equal(first.status, 200);
+  const rep = first.body.items.find((i) => i.key === "reports_open");
+  assert.ok(rep, "open reports show in the inbox");
+  assert.equal(rep.impact, "high");
+  assert.equal(rep.tab, "reports");
+  assert.ok(rep.count >= 1 && rep.since && rep.what.en && rep.what.ar);
+  const ack = await req("/admin/inbox/reports_open/ack", "POST", {}, cookie);
+  assert.equal(ack.status, 200);
+  const after = await req("/admin/inbox", "GET", null, cookie);
+  assert.ok(!after.body.items.some((i) => i.key === "reports_open"), "acked item is hidden");
+  const all = await req("/admin/inbox?all=true", "GET", null, cookie);
+  assert.equal(all.body.items.find((i) => i.key === "reports_open").acknowledged, true);
+  // Another admin still sees it: acks are per admin.
+  assert.ok((await req("/admin/inbox", "GET", null, adminCookie)).body.items.some((i) => i.key === "reports_open"));
+  // New work shows again.
+  await new Promise((r) => setTimeout(r, 5));
+  await Report.create({ PostId: post.id, reason: "inbox test 2" });
+  const again = await req("/admin/inbox", "GET", null, cookie);
+  assert.ok(again.body.items.some((i) => i.key === "reports_open"), "a change brings the item back");
+  assert.equal((await req("/admin/inbox/nope/ack", "POST", {}, cookie)).status, 404);
+  assert.equal((await req("/admin/inbox", "GET", null, await signup("inbox-member@example.test"))).status, 403);
+  const logged = await AuditLog.findOne({ where: { action: "inbox_ack", subjectId: "reports_open" } });
+  assert.ok(logged, "an ack is audited");
+
+  // The ack stores the fingerprint the admin SAW: if new work came in since,
+  // the item shows again.
+  const seen = again.body.items.find((i) => i.key === "reports_open").fingerprint;
+  await new Promise((r) => setTimeout(r, 5));
+  await Report.create({ PostId: post.id, reason: "arrived before the click" });
+  const late = await req("/admin/inbox/reports_open/ack", "POST", { fingerprint: seen }, cookie);
+  assert.equal(late.body.current, false);
+  assert.ok((await req("/admin/inbox", "GET", null, cookie)).body.items.some((i) => i.key === "reports_open"), "unseen work is not acked");
+
+  // A row that moves INTO the set with the count unchanged still changes the
+  // fingerprint (updatedAt), so it shows again.
+  const reps = await Report.findAll({ where: { status: "open" }, order: [["createdAt", "ASC"]] });
+  const cur = (await req("/admin/inbox", "GET", null, cookie)).body.items.find((i) => i.key === "reports_open");
+  await req("/admin/inbox/reports_open/ack", "POST", { fingerprint: cur.fingerprint }, cookie);
+  assert.ok(!(await req("/admin/inbox", "GET", null, cookie)).body.items.some((i) => i.key === "reports_open"));
+  const dismissed = await Report.create({ PostId: post.id, reason: "old one", status: "dismissed" });
+  await new Promise((r) => setTimeout(r, 5));
+  await reps[0].update({ status: "dismissed" });
+  await new Promise((r) => setTimeout(r, 5));
+  await dismissed.update({ status: "open" });
+  const moved = (await req("/admin/inbox", "GET", null, cookie)).body.items.find((i) => i.key === "reports_open");
+  assert.ok(moved, "one out and one in, same count: the item shows again");
+  assert.equal(moved.count, cur.count);
+
+  // Double click: two acks at once do not fail on the unique index.
+  const two = await Promise.all([1, 2].map(() => req("/admin/inbox/reports_open/ack", "POST", { fingerprint: moved.fingerprint }, cookie)));
+  assert.deepEqual(two.map((r) => r.status), [200, 200]);
+});
+
 test("COM-ADM-03: admin events, blocked members and followed members page past the old caps", async () => {
   // Generic walker: every page, no duplicate, cursor and hasMore agree.
   const walkAll = async (route, cookie) => {
