@@ -14,6 +14,11 @@
   --dark: #082f2c;
   --header: #f7f8f6;
   --shadow: 0 16px 40px rgba(34, 46, 37, 0.07);
+  /* Brand colours that stay the same in both themes (the shared kit has no
+     colour file yet; these are the site values already in use). */
+  --brand-gold: #d9ad47;
+  --brand-deep: #082f2c;
+  --success-on-deep: #7fe0b4;
 }
 :root[lang="en"] {
   font-family: "DM Sans", "Manrope", sans-serif;
@@ -1220,7 +1225,7 @@ strong {
   position: fixed;
   bottom: 25px;
   inset-inline-end: 25px;
-  background: #082f2c;
+  background: var(--brand-deep);
   color: white;
   padding: 14px 20px;
   z-index: 200;
@@ -1265,7 +1270,7 @@ strong {
 }
 .success-mark svg {
   fill: none;
-  stroke: #7fe0b4;
+  stroke: var(--success-on-deep);
   stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -1294,16 +1299,16 @@ strong {
   height: 4px;
   margin: -2px 0 0 -2px;
   border-radius: 50%;
-  background: #d9ad47;
+  background: var(--brand-gold);
   opacity: 0;
   animation: usam-burst calc(var(--usam-motion-duration-chart-draw)) var(--usam-motion-easing-standard) calc(var(--usam-motion-duration-dialog) * 2) forwards;
 }
 .success-burst i:nth-child(1) { --a: 0deg; }
-.success-burst i:nth-child(2) { --a: 60deg; background: #7fe0b4; }
+.success-burst i:nth-child(2) { --a: 60deg; background: var(--success-on-deep); }
 .success-burst i:nth-child(3) { --a: 120deg; }
-.success-burst i:nth-child(4) { --a: 180deg; background: #7fe0b4; }
+.success-burst i:nth-child(4) { --a: 180deg; background: var(--success-on-deep); }
 .success-burst i:nth-child(5) { --a: 240deg; }
-.success-burst i:nth-child(6) { --a: 300deg; background: #7fe0b4; }
+.success-burst i:nth-child(6) { --a: 300deg; background: var(--success-on-deep); }
 @media (prefers-reduced-motion: reduce) {
   .toast,
   .success-ring,

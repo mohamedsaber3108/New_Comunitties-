@@ -1282,11 +1282,18 @@ function CommunityDetail() {
   const [refresh, setRefresh] = useState(0);
   const { data, loading, error } = useData(`/communities/${slug}`, refresh);
   const feed = useData(`/posts?community=${slug}`, refresh);
+  // In-flight guard: a double click sends one request and shows one toast.
+  // The ref blocks a second click in the same tick; the state disables the button.
+  const joinBusy = React.useRef(false);
+  const [joining, setJoining] = useState(false);
   if (!item) return <NotFound />;
   const Icon = item.icon;
   async function membership() {
     if (!user)
       return navigate("/login", { state: { from: `/communities/${slug}` } });
+    if (joinBusy.current) return;
+    joinBusy.current = true;
+    setJoining(true);
     try {
       await api(`/communities/${slug}/join`, {
         method: data?.joined ? "DELETE" : "POST",
@@ -1296,6 +1303,9 @@ function CommunityDetail() {
       else celebrate(L("أهلًا بك في المجتمع", "Welcome to the community"));
     } catch (e) {
       setToast(e.message);
+    } finally {
+      joinBusy.current = false;
+      setJoining(false);
     }
   }
   return (
@@ -1311,7 +1321,7 @@ function CommunityDetail() {
               <span>{L(item.ar, item.en)}</span>
               <h1>{item.name}</h1>
               <p>{L(item.descAr, item.descEn)}</p>
-              <button className="button button-dark" onClick={membership}>
+              <button className="button button-dark" onClick={membership} disabled={joining} aria-busy={joining}>
                 {data?.joined ? t.leave : t.join}
                 <ArrowUpLeft size={17} />
               </button>
@@ -2808,6 +2818,10 @@ function Directory({ kind }) {
   const [t, L] = useText();
   const { user, setToast, celebrate, lang } = useApp();
   const [refresh, setRefresh] = useState(0);
+  // In-flight guard for Register: one request and one toast per event, even
+  // on a double click (ref for the same tick, state to disable the button).
+  const registering = React.useRef(new Set());
+  const [busyIds, setBusyIds] = useState(() => new Set());
   // Members directory: server-side search, persona filter and paging.
   const [memberQ, setMemberQ] = useState(""),
     [memberFilter, setMemberFilter] = useState({ q: "", persona: "", page: 1 });
@@ -2883,6 +2897,9 @@ function Directory({ kind }) {
       location.assign("/login");
       return;
     }
+    if (registering.current.has(e.id)) return;
+    registering.current.add(e.id);
+    setBusyIds(new Set(registering.current));
     try {
       const result = await api(`/events/${e.id}/register`, { method: "POST" });
       if (result.status === "registered") celebrate(L("تم تسجيلك في الفعالية", "You’re registered"));
@@ -2890,6 +2907,9 @@ function Directory({ kind }) {
       setRefresh((x) => x + 1);
     } catch (err) {
       setToast(err.message);
+    } finally {
+      registering.current.delete(e.id);
+      setBusyIds(new Set(registering.current));
     }
   }
   return (
@@ -3021,6 +3041,8 @@ function Directory({ kind }) {
                       <button
                         className="button button-accent small-button"
                         onClick={() => register(item)}
+                        disabled={busyIds.has(item.id)}
+                        aria-busy={busyIds.has(item.id)}
                       >
                         {L("سجّل مجانًا", "Register free")}
                       </button>

@@ -2,7 +2,7 @@
 // success toast whose ring and tick draw and whose dots burst once; plain
 // notices (left a community) keep the plain toast. Reduced motion shows the
 // finished tick with no dots. Screenshots go to $E2E_DIR.
-/* global getComputedStyle */ // only inside evaluate() callbacks
+/* global getComputedStyle, document */ // only inside evaluate() callbacks
 import { test, expect } from "@playwright/test";
 import { uniqueEmail, signUp, verifyEmail } from "./helpers.js";
 
@@ -62,5 +62,29 @@ test("Arabic: the success toast sits at the inline end; reduced motion: finished
   expect(await page.locator(".success-tick").evaluate((c) => getComputedStyle(c).strokeDashoffset)).toMatch(/^0(px)?$/);
   expect(await page.locator(".success-burst").evaluate((c) => getComputedStyle(c).display)).toBe("none");
   if (process.env.E2E_DIR) await page.screenshot({ path: `${process.env.E2E_DIR}/success-ar.png` });
+  await ctx.close();
+});
+
+test("a double click on Join sends one request and shows one success toast; colours come from the tokens", async ({ browser }) => {
+  const { ctx, page } = await member(browser, "en");
+  await page.goto("/communities/launchpad");
+  const posts = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/communities/launchpad/join")) posts.push(r.method());
+  });
+  // Slow the join answer so the second click lands while the first is in flight.
+  await page.route("**/communities/launchpad/join", async (route) => {
+    await new Promise((r) => setTimeout(r, 400));
+    await route.continue();
+  });
+  await page.locator(".community-banner .button").dblclick();
+  await expect(page.locator(".toast.toast-success")).toContainText("Welcome to the community");
+  await expect(page.getByRole("button", { name: /leave community/i })).toBeVisible();
+  expect(posts).toEqual(["POST"]);
+  const colours = await page.evaluate(() => {
+    const s = (sel, prop) => getComputedStyle(document.querySelector(sel))[prop];
+    return { stroke: s(".success-mark svg", "stroke"), toast: s(".toast", "backgroundColor") };
+  });
+  expect(colours).toEqual({ stroke: "rgb(127, 224, 180)", toast: "rgb(8, 47, 44)" });
   await ctx.close();
 });
