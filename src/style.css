@@ -122,9 +122,9 @@ strong {
   font-weight: 800;
   font-size: 14px;
   transition:
-    transform 0.2s,
-    background 0.2s,
-    border-color 0.2s;
+    transform var(--usam-motion-duration-hover) var(--usam-motion-easing-standard),
+    background var(--usam-motion-duration-hover) var(--usam-motion-easing-standard),
+    border-color var(--usam-motion-duration-hover) var(--usam-motion-easing-standard);
   text-align: center;
   white-space: nowrap;
 }
@@ -164,7 +164,7 @@ strong {
   display: inline-flex;
   align-items: center;
   gap: 11px;
-  transition: gap 0.2s;
+  transition: gap var(--usam-motion-duration-hover) var(--usam-motion-easing-standard);
 }
 .text-link:hover {
   gap: 16px;
@@ -590,8 +590,8 @@ strong {
   position: relative;
   overflow: hidden;
   transition:
-    transform 0.22s,
-    box-shadow 0.22s;
+    transform var(--usam-motion-duration-hover) var(--usam-motion-easing-standard),
+    box-shadow var(--usam-motion-duration-hover) var(--usam-motion-easing-standard);
   color: #1b2d25;
 }
 .persona-card:hover {
@@ -2551,7 +2551,7 @@ strong {
     position: fixed;
     inset-inline-start: 0;
     transform: translateX(calc(-100% - 10px));
-    transition: transform 0.2s;
+    transition: transform var(--usam-motion-duration-sidebar) var(--usam-motion-easing-drawer);
     box-shadow: var(--shadow);
     width: 260px;
   }
@@ -2881,6 +2881,42 @@ strong {
   .auth-form {
     padding-top: 50px;
   }
+}
+/* FE-05 motion (COM-FE-02): values from styles/motion-tokens.css (shared kit).
+   Page fade is opacity only: a transform on main would move fixed dialogs
+   inside it while the fade runs. Reduced motion turns all of it off (the
+   kit file sets the durations to 0.01ms, and the block below backs it up). */
+@keyframes usam-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes usam-slide-in-end {
+  from {
+    opacity: 0;
+    transform: translateX(var(--usam-motion-distance-slide));
+  }
+}
+@keyframes usam-slide-in-end-rtl {
+  from {
+    opacity: 0;
+    transform: translateX(calc(-1 * var(--usam-motion-distance-slide)));
+  }
+}
+.page-fade {
+  animation: usam-fade-in var(--usam-motion-duration-page-fade) var(--usam-motion-easing-standard) both;
+}
+.page-fade-admin {
+  animation: usam-fade-in var(--usam-motion-duration-page-fade-admin) var(--usam-motion-easing-standard) both;
+}
+.perk-apply-panel > .perk-panel-scrim {
+  animation: usam-fade-in var(--usam-motion-duration-dialog) var(--usam-motion-easing-standard) both;
+}
+.perk-apply-panel > :not(.perk-panel-scrim) {
+  animation: usam-slide-in-end var(--usam-motion-duration-dialog) var(--usam-motion-easing-drawer) both;
+}
+[dir="rtl"] .perk-apply-panel > :not(.perk-panel-scrim) {
+  animation-name: usam-slide-in-end-rtl;
 }
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -3230,8 +3266,8 @@ strong {
   display: flex;
   flex-direction: column;
   transition:
-    transform 0.2s,
-    box-shadow 0.2s;
+    transform var(--usam-motion-duration-hover) var(--usam-motion-easing-standard),
+    box-shadow var(--usam-motion-duration-hover) var(--usam-motion-easing-standard);
 }
 .resource-card:hover {
   transform: translateY(-4px);
