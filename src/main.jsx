@@ -75,6 +75,8 @@ import {
   BadgeCheck,
   ReceiptText,
 } from "lucide-react";
+// Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
+import "./styles/motion-tokens.css";
 import "./style.css";
 import previewApi from "./preview-api.js";
 import { guides } from "./resources-data.js";
@@ -1307,6 +1309,7 @@ function AppShell({ children }) {
   const { user, lang, setLang, theme, setTheme, liveTick } = useApp();
   const [t, L] = useText();
   const [drawer, setDrawer] = useState(false);
+  const fadeRef = usePageFade();
   const navigate = useNavigate(),
     location = useLocation();
   useEffect(() => setDrawer(false), [location.pathname]);
@@ -1482,7 +1485,7 @@ function AppShell({ children }) {
         </header>
         <AnnouncementBanner />
         <VerifyEmailBanner />
-        <main id="main" className="app-main" tabIndex="-1">
+        <main id="main" className="app-main" tabIndex="-1" ref={fadeRef}>
           {children}
         </main>
       </div>
@@ -9090,12 +9093,28 @@ function AnnouncementBanner() {
     </div>
   );
 }
+// FE-05 (COM-FE-02): a short fade on every page change. It restarts a CSS
+// animation on <main> and does not remount the page, so no state is lost.
+// Admin pages use the shorter admin fade. Off under reduced motion (CSS).
+function usePageFade() {
+  const ref = React.useRef(null);
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.classList.remove("page-fade", "page-fade-admin");
+    void el.offsetWidth; // restart the animation
+    el.classList.add(pathname.startsWith("/admin") ? "page-fade-admin" : "page-fade");
+  }, [pathname]);
+  return ref;
+}
 function PublicLayout({ children }) {
+  const fadeRef = usePageFade();
   return (
     <>
       <AnnouncementBanner />
       <Header />
-      <main id="main" tabIndex="-1">
+      <main id="main" tabIndex="-1" ref={fadeRef}>
         {children}
       </main>
       <Footer />
