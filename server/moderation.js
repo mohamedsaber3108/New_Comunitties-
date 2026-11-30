@@ -16,6 +16,7 @@
 // join routes in server/index.js.
 
 import { publish } from "./realtime.js";
+import { logger } from "./logger.js";
 
 const RANK = { member: 0, moderator: 1, admin: 2, super_admin: 3 };
 
@@ -78,8 +79,9 @@ export function registerModerationRoutes(app, deps) {
         if (member && !member.isDeleted && member.status === "active")
           await enqueueEmail(member.email, "notification", { name: member.name, text: n.text, href: n.href });
       }
-    } catch {
-      /* logged nowhere on purpose: same as notify(), the saved rows stand */
+    } catch (err) {
+      // The saved rows stand; log it like notify() does.
+      logger.warn("moderation.notice_push_failed", { UserId: n.UserId, error: String(err) });
     }
   }
 

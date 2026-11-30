@@ -64,6 +64,7 @@ import {
 } from "./db.js";
 import { config, assertProductionConfig } from "./config.js";
 import { logger } from "./logger.js";
+import { buildSha, startedAt } from "./version.js";
 import { ROLE_RANK } from "./roles.js";
 import {
   SESSION_COOKIE,
@@ -205,7 +206,7 @@ if (config.storage.driver === "local") {
 }
 // ---- Security headers -----------------------------------------------------
 // CSP is tuned to what the app actually loads: its own bundle and its own
-// self-hosted fonts (/fonts, FE-07: no Google Fonts), data:/https: images (avatars may live on S3/CDN), and the
+// self-hosted fonts (bundled under /assets, FE-07: no Google Fonts), data:/https: images (avatars may live on S3/CDN), and the
 // Paymob hosted-checkout iframe. No inline scripts are allowed. Inline styles
 // are required by React `style=` attributes.
 const CSP = [
@@ -731,12 +732,17 @@ async function getPosts(where, user, limit = 30) {
   const stats = await postStats(posts.map((p) => p.id), user);
   return posts.map((p) => safePost(p, user, stats.get(p.id)));
 }
+// SEC-06: health says which build runs (short commit), checks the DB, and
+// is never cached, so a deploy check reads the live answer.
 app.get("/api/v1/health", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const sha = buildSha();
+  const build = { gitSha: sha ? sha.slice(0, 12) : null, startedAt: startedAt.toISOString() };
   try {
     await sequelize.authenticate();
-    res.json({ status: "ok", db: "connected" });
+    res.json({ status: "ok", db: "connected", ...build });
   } catch {
-    fail(res, 503, "database_unavailable");
+    res.status(503).json({ error: "database_unavailable", status: "down", db: "unavailable", ...build });
   }
 });
 app.post("/api/v1/contact", async (req, res, next) => {
