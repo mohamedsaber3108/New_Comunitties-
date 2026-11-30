@@ -4389,6 +4389,8 @@ const routeDeps = {
   ModerationAction,
   ModerationAppeal,
   Community,
+  NotificationPreference,
+  enqueueEmail,
   keysetPage,
   FeatureFlag,
   Report,
