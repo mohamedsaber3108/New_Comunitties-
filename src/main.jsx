@@ -651,12 +651,74 @@ function HeroVisual() {
     </div>
   );
 }
+// FE-08 (COM-FE-05): the landing intro plays once per tab session for
+// about 5 s, can be skipped, and never plays under reduced motion.
+// Must match --usam-motion-duration-hero (shared kit, 5000ms). If the kit
+// value grows past INTRO_MS + 200, the intro is cut short (nothing hides).
+const INTRO_MS = 5000;
+const INTRO_KEY = "usam-intro-seen";
+// Ends by the timer, the Skip button or Esc. Focus moves to the first hero
+// action only when Skip itself has focus at the moment the intro ends (the
+// button then leaves the page); otherwise focus is left alone.
+function useLandingIntro(heroRef, skipRef) {
+  const [on, setOn] = useState(() => {
+    try {
+      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
+      return !sessionStorage.getItem(INTRO_KEY);
+    } catch {
+      return false;
+    }
+  });
+  const refocus = React.useRef(false);
+  const end = React.useCallback(() => {
+    refocus.current = !!skipRef.current && document.activeElement === skipRef.current;
+    setOn(false);
+  }, [skipRef]);
+  useEffect(() => {
+    if (!on) {
+      if (refocus.current) {
+        refocus.current = false;
+        heroRef.current?.querySelector(".hero-actions a")?.focus();
+      }
+      return undefined;
+    }
+    try {
+      sessionStorage.setItem(INTRO_KEY, "1");
+    } catch {
+      /* private mode: plays again next time, harmless */
+    }
+    const id = setTimeout(end, INTRO_MS + 200);
+    const onKey = (e) => {
+      if (e.key === "Escape" && !e.defaultPrevented) end();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      clearTimeout(id);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [on, end, heroRef]);
+  return [on, end];
+}
 function Home() {
   const { user } = useApp();
   const [t, L] = useText();
+  const heroRef = React.useRef(null);
+  const skipRef = React.useRef(null);
+  const [intro, skipIntro] = useLandingIntro(heroRef, skipRef);
   return (
     <>
-      <section className="hero wrap">
+      <section ref={heroRef} className={`hero wrap${intro ? " intro" : ""}`}>
+        {intro && (
+          <button
+            ref={skipRef}
+            type="button"
+            className="intro-skip"
+            aria-keyshortcuts="Escape"
+            onClick={skipIntro}
+          >
+            {L("تخطي المقدمة", "Skip intro")}
+          </button>
+        )}
         <div className="hero-copy">
           <span className="eyebrow">
             <span className="eyebrow-line" />
