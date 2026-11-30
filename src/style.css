@@ -1,7 +1,9 @@
 :root {
   font-family: "Tajawal", "DM Sans", sans-serif;
   color: #092522;
-  background: #f7f8f6;
+  /* The page colour sits on html (the canvas), so the fixed brand wash on
+     body::before paints above it. It follows the theme through --bg. */
+  background: var(--bg);
   font-synthesis: none;
   --bg: #f7f8f6;
   --surface: #ffffff;
@@ -80,7 +82,8 @@ html {
 }
 body {
   margin: 0;
-  background: var(--bg);
+  /* Transparent: the colour is on html and the wash on body::before. */
+  background: transparent;
   color: var(--ink);
   min-width: 320px;
 }

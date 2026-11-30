@@ -1,5 +1,5 @@
 // SHC-01 design tokens and FE-06 brand surfaces.
-/* global document, getComputedStyle */ // only inside browser callbacks
+/* global document, getComputedStyle, window */ // only inside browser callbacks
 import { test, expect } from "@playwright/test";
 
 const look = (page) =>
@@ -60,6 +60,14 @@ test("tokens, fixed page wash, glass header and card glow, light and dark", asyn
     expect(v.bodyImage).toBe("none");
     expect(v.filter).toContain("blur");
     expect(alpha(v.headerBg)).toBeCloseTo(0.93, 2);
+    // The wash must be seen, not only set: the same view with the wash
+    // hidden must look different.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const withWash = await page.screenshot({ animations: "disabled" });
+    const hide = await page.addStyleTag({ content: "body::before { display: none !important; }" });
+    const without = await page.screenshot({ animations: "disabled" });
+    await hide.evaluate((el) => el.remove());
+    expect(withWash.equals(without), `wash visible in ${theme}`).toBe(false);
     seen[theme] = { shadowLg: v.shadowLg, glow: await glow(page) };
     await page.close();
   }
