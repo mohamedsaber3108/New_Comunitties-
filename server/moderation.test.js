@@ -362,13 +362,26 @@ test("COM-ADM-07b: audit rows carry the reason, the lift note and the decision n
   assert.equal((await req(`/admin/moderation/${b.body.item.id}/lift`, "POST", { note: "Ban lifted after a talk" }, c.adm)).status, 200);
   const lift = await AuditLog.findOne({ where: { action: "moderation_lift", details: { [Op.like]: `ban:${b.body.item.id}%` } } });
   assert.equal(lift.details, `ban:${b.body.item.id} note:Ban lifted after a talk`);
-  // The appeal test above decided "lift" with the note "Fair enough".
-  assert.ok(await AuditLog.findOne({ where: { action: "appeal_decide", details: "lift note:Fair enough" } }));
+  // Its own appeal, with the longest reason and note the routes accept
+  // (500 each): the audit rows keep them whole.
+  const long = "r".repeat(500), longNote = "n".repeat(500);
+  const m = await act("mod", { userId: id.cal, kind: "mute", scope: "platform", days: 2, reason: long });
+  assert.equal(m.status, 201);
+  const made = await AuditLog.findOne({ where: { action: "moderation_mute", subjectId: id.cal }, order: [["createdAt", "DESC"]] });
+  assert.ok(made.details.endsWith(` reason:${long}`));
+  const ap = await req(`/me/moderation/${m.body.item.id}/appeal`, "POST", { message: "Please look again at this mute today" }, c.cal);
+  assert.equal(ap.status, 201);
+  const d = await req(`/admin/appeals/${ap.body.id}/decide`, "POST", { decision: "lift", note: longNote }, c.mod2);
+  assert.equal(d.body.status, "lifted");
+  assert.ok(await AuditLog.findOne({ where: { action: "appeal_decide", subjectId: ap.body.id, details: `lift note:${longNote}` } }));
+  const appealLift = await AuditLog.findOne({ where: { action: "moderation_lift", details: { [Op.like]: `mute:${m.body.item.id}%` } } });
+  assert.equal(appealLift.details, `mute:${m.body.item.id} note:Appeal accepted: ${longNote}`);
 });
 
 test("COM-ADM-07b: moderation writes and member appeals have their own rate limits", async () => {
   const { resetLimiters } = await import("./ratelimit.js");
   resetLimiters();
+  const wasDisabled = process.env.RATE_LIMIT_DISABLED;
   process.env.RATE_LIMIT_DISABLED = "false";
   try {
     // Appeals: 5 an hour per member, counted even for a wrong action id.
@@ -389,7 +402,8 @@ test("COM-ADM-07b: moderation writes and member appeals have their own rate limi
     assert.equal((await req("/admin/moderation", "GET", null, c.mod2)).status, 200);
     assert.equal((await req("/admin/moderation", "POST", { userId: id.ali, kind: "nope", scope: "platform", reason: REASON }, c.mod)).status, 400);
   } finally {
-    process.env.RATE_LIMIT_DISABLED = "true";
+    if (wasDisabled === undefined) delete process.env.RATE_LIMIT_DISABLED;
+    else process.env.RATE_LIMIT_DISABLED = wasDisabled;
     resetLimiters();
   }
 });
