@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { config } from "./config.js";
+import { buildSha } from "./version.js";
 
 const STARTED_AT = new Date();
 // Backups are written by deploy/install-alongside.sh to <data>/backups, next
@@ -68,7 +69,7 @@ export function registerStatusRoutes(app, deps) {
         checkedAt: new Date().toISOString(),
         app: {
           env: config.env,
-          gitSha: process.env.GIT_SHA || null,
+          gitSha: buildSha(),
           startedAt: STARTED_AT.toISOString(),
           uptimeSeconds: Math.round(process.uptime()),
         },
