@@ -16,7 +16,8 @@ process.env.RATE_LIMIT_DISABLED = "true";
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "usam-mod-"));
 process.env.SQLITE_PATH = path.join(temp, "db.sqlite");
 
-const { initDb, sequelize, User, AuditLog, Notification, ModerationAction, Community, Post, Group, NotificationPreference } = await import("./db.js");
+const { initDb, sequelize, User, AuditLog, Notification, ModerationAction, ModerationAppeal, OutboxMessage, Community, Post, Group, NotificationPreference } = await import("./db.js");
+const { Op } = await import("sequelize");
 const { default: app } = await import("./index.js");
 
 let server, base;
@@ -271,6 +272,8 @@ test("COM-ADM-06 follow-up: a failed audit write leaves no action and no notice;
     AuditLog.create = orig;
   }
   assert.equal((await ModerationAction.findByPk(m.body.item.id)).liftedAt, null, "the lift rolled back");
+  assert.equal(await AuditLog.count({ where: { action: "moderation_lift", details: `mute:${m.body.item.id}` } }), 0);
+  assert.equal(await Notification.count({ where: { UserId: id.bea, kind: "moderation", text: { [Op.like]: "%was lifted%" } } }), 0);
   assert.equal((await req("/posts", "POST", { community: "launchpad", body: "Still muted" }, c.bea)).body.error, "muted");
   assert.equal((await req(`/admin/moderation/${m.body.item.id}/lift`, "POST", { note: "Lifting now" }, c.mod)).status, 200);
 });
@@ -283,4 +286,59 @@ test("COM-ADM-06 follow-up: the moderation notice is written even when the membe
   const n = await Notification.findAll({ where: { UserId: id.cal, kind: "moderation" }, order: [["createdAt", "ASC"]] });
   assert.match(n[n.length - 1].text, /You were muted \(LaunchPad\) until/);
   assert.ok(await AuditLog.findOne({ where: { action: "moderation_mute", subjectId: id.cal } }));
+  assert.equal((await req(`/admin/moderation/${m.body.item.id}/lift`, "POST", { note: "Clean up after test" }, c.mod)).status, 200);
+});
+
+test("COM-ADM-06 follow-up: a member who chose instant email still gets the moderation email (as notify() did)", async () => {
+  await NotificationPreference.destroy({ where: { UserId: id.ali } });
+  await NotificationPreference.create({ UserId: id.ali, email: true, digest: "off" });
+  const since = new Date();
+  const m = await act("mod", { userId: id.ali, kind: "mute", scope: "platform", days: 1 });
+  assert.equal(m.status, 201);
+  const mails = await OutboxMessage.findAll({ where: { kind: "email", createdAt: { [Op.gte]: since } } });
+  assert.ok(mails.some((x) => { const p = JSON.parse(x.payload); return p.to === "ali@mod.test" && /You were muted/.test(p.args.text); }));
+  assert.equal((await req(`/admin/moderation/${m.body.item.id}/lift`, "POST", { note: "Clean up after test" }, c.mod)).status, 200);
+  await NotificationPreference.destroy({ where: { UserId: id.ali } });
+});
+
+test("COM-ADM-06 follow-up: a failed notice write rolls back the action and its audit row", async () => {
+  const before = await ModerationAction.count({ where: { UserId: id.bea } });
+  const audits = await AuditLog.count({ where: { action: "moderation_mute", subjectId: id.bea } });
+  const orig = Notification.create;
+  Notification.create = async () => {
+    throw new Error("notice down");
+  };
+  try {
+    assert.equal((await act("mod", { userId: id.bea, kind: "mute", scope: "platform", days: 1 })).status, 500);
+  } finally {
+    Notification.create = orig;
+  }
+  assert.equal(await ModerationAction.count({ where: { UserId: id.bea } }), before);
+  assert.equal(await AuditLog.count({ where: { action: "moderation_mute", subjectId: id.bea } }), audits);
+});
+
+test("COM-ADM-06 follow-up: a failed appeal decision rolls back the decision, the lift and the notice", async () => {
+  const m = await act("mod", { userId: id.bea, kind: "mute", scope: "platform", days: 1 });
+  const ap = await req(`/me/moderation/${m.body.item.id}/appeal`, "POST", { message: "Please look at this again, thank you." }, c.bea);
+  assert.equal(ap.status, 201);
+  const notes = await Notification.count({ where: { UserId: id.bea, kind: "moderation" } });
+  // Let the first audit (appeal_decide) through, fail the second (moderation_lift).
+  const orig = AuditLog.create;
+  let calls = 0;
+  AuditLog.create = async (...args) => {
+    calls += 1;
+    if (calls === 2) throw new Error("audit down");
+    return orig.apply(AuditLog, args);
+  };
+  try {
+    assert.equal((await req(`/admin/appeals/${ap.body.id}/decide`, "POST", { decision: "lift", note: "Fair enough" }, c.mod2)).status, 500);
+  } finally {
+    AuditLog.create = orig;
+  }
+  assert.equal((await ModerationAppeal.findByPk(ap.body.id)).status, "pending");
+  assert.equal((await ModerationAction.findByPk(m.body.item.id)).liftedAt, null);
+  assert.equal(await Notification.count({ where: { UserId: id.bea, kind: "moderation" } }), notes);
+  assert.equal(await AuditLog.count({ where: { action: "appeal_decide", subjectId: ap.body.id } }), 0);
+  // A retry then works.
+  assert.equal((await req(`/admin/appeals/${ap.body.id}/decide`, "POST", { decision: "lift", note: "Fair enough" }, c.mod2)).body.status, "lifted");
 });

@@ -55,7 +55,7 @@ export const restrictedBody = (a) => ({
 });
 
 export function registerModerationRoutes(app, deps) {
-  const { sequelize, Op, auth, moderator, fail, clean, audit, Notification, denyStaff, keysetPage, User, Community, ModerationAction, ModerationAppeal } = deps;
+  const { sequelize, Op, auth, moderator, fail, clean, audit, Notification, NotificationPreference, enqueueEmail, denyStaff, keysetPage, User, Community, ModerationAction, ModerationAppeal } = deps;
 
   // A moderation notice is written in the same transaction as the action and
   // its audit row, so the three land together or not at all. It is a safety
@@ -65,12 +65,21 @@ export function registerModerationRoutes(app, deps) {
   async function noticeRow(UserId, text, transaction) {
     return Notification.create({ UserId, kind: "moderation", text: fit(text), href: NOTICE_HREF }, { transaction });
   }
-  function pushNotice(n) {
+  // After the commit: the live push, and the email exactly as notify() sends
+  // it (member chose email with digest off, account active). Neither can fail
+  // the request: the action, audit row and notice are already saved.
+  async function pushNotice(n) {
     if (!n) return;
     try {
       publish(n.UserId, "notification", { id: n.id, kind: n.kind, text: n.text, href: n.href, createdAt: n.createdAt });
+      const prefs = await NotificationPreference.findOne({ where: { UserId: n.UserId } });
+      if (prefs?.email && prefs.digest === "off") {
+        const member = await User.findByPk(n.UserId, { attributes: ["email", "name", "isDeleted", "status"] });
+        if (member && !member.isDeleted && member.status === "active")
+          await enqueueEmail(member.email, "notification", { name: member.name, text: n.text, href: n.href });
+      }
     } catch {
-      /* a closed stream must not fail the request; the row is saved */
+      /* logged nowhere on purpose: same as notify(), the saved rows stand */
     }
   }
 
@@ -128,7 +137,7 @@ export function registerModerationRoutes(app, deps) {
         await audit(req, `moderation_${kind}`, "user", target.id, `${scope}${community ? ":" + community.slug : ""} until:${endsAt ? endsAt.toISOString() : "lifted"}`, transaction);
         return [row, await noticeRow(target.id, text, transaction)];
       });
-      pushNotice(n);
+      await pushNotice(n);
       res.status(201).json({ item: view(a) });
     } catch (e) {
       next(e);
@@ -199,7 +208,7 @@ export function registerModerationRoutes(app, deps) {
         return liftRecords(req, a, note, transaction);
       });
       if (!n) return fail(res, 409, "already_lifted");
-      pushNotice(n);
+      await pushNotice(n);
       res.json({ ok: true });
     } catch (e) {
       next(e);
@@ -267,7 +276,7 @@ export function registerModerationRoutes(app, deps) {
       });
       if (notice === false) return fail(res, 409, "appeal_decided");
       ap.status = status;
-      pushNotice(notice);
+      await pushNotice(notice);
       res.json({ ok: true, status: ap.status });
     } catch (e) {
       next(e);
