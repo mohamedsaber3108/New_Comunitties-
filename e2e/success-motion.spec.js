@@ -78,7 +78,14 @@ test("a double click on Join sends one request and shows one success toast; colo
     await route.continue();
   });
   await page.locator(".community-banner .button").dblclick();
+  // While the request runs the button is visibly disabled and says so.
+  const busy = page.locator(".community-banner .button");
+  await expect(busy).toHaveAttribute("aria-disabled", "true");
+  expect(await busy.evaluate((b) => getComputedStyle(b).opacity)).toBe("0.6");
+  expect(await busy.evaluate((b) => getComputedStyle(b).cursor)).toBe("progress");
   await expect(page.locator(".toast.toast-success")).toContainText("Welcome to the community");
+  await expect(busy).toHaveAttribute("aria-disabled", "false");
+  expect(await busy.evaluate((b) => getComputedStyle(b).opacity)).toBe("1");
   await expect(page.getByRole("button", { name: /leave community/i })).toBeVisible();
   expect(posts).toEqual(["POST"]);
   const colours = await page.evaluate(() => {

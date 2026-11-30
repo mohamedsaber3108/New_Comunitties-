@@ -136,6 +136,18 @@ strong {
 .button:hover {
   transform: translateY(-2px);
 }
+/* Disabled or busy (a request in flight): visibly dimmed, no lift, and the
+   cursor says wait or not allowed. aria-disabled covers buttons that stay
+   focusable. Text keeps its colour, so the label stays readable. */
+.button:disabled,
+.button[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none;
+}
+.button[aria-busy="true"] {
+  cursor: progress;
+}
 .button-accent {
   background: var(--accent);
   color: #fff;
