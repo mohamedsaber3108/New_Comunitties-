@@ -141,7 +141,9 @@ strong {
    focusable. Text keeps its colour, so the label stays readable. */
 .button:disabled,
 .button[aria-disabled="true"] {
-  opacity: 0.6;
+  /* 0.75 keeps the label at 3:1 or more on every variant in both themes
+     (accent light 3.47, accent dark 4.58, dark 6.6 or more). */
+  opacity: 0.75;
   cursor: not-allowed;
   transform: none;
 }
@@ -152,9 +154,18 @@ strong {
   background: var(--accent);
   color: #fff;
 }
+/* Dark theme: the accent is a light teal (#68c3b4), so white text was 2.1:1.
+   A deep label gives 6.9:1 (hover #3da395: 4.7:1), and 4.6:1 when dimmed. */
+:root[data-theme="dark"] .button-accent {
+  color: var(--brand-deep);
+}
 .button-accent:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent-dark);
   color: #fff;
+}
+/* Must come after the hover rule above (same specificity, later wins). */
+:root[data-theme="dark"] .button-accent:hover:not(:disabled):not([aria-disabled="true"]) {
+  color: var(--brand-deep);
 }
 .button-dark {
   background: #082f2c;
@@ -5035,17 +5046,25 @@ strong {
   color: var(--accent);
   font-weight: 800;
 }
+/* Danger red per theme: #c0392b on light (5.1:1), #ff8a7a on dark (#c0392b
+   was 2.6:1 there). Dimmed at 0.75 when disabled: 3.4:1 or more on light,
+   4.1:1 or more on dark (page and surface). */
 .button-danger {
-  border: 1px solid #c0392b;
-  color: #c0392b;
+  --danger: #c0392b;
+  border: 1px solid var(--danger);
+  color: var(--danger);
   background: transparent;
 }
-.button-danger:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: color-mix(in srgb, #c0392b 10%, var(--surface));
-  color: #c0392b;
+:root[data-theme="dark"] .button-danger {
+  --danger: #ff8a7a;
 }
-.button-danger:disabled {
-  opacity: 0.6;
+.button-danger:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  color: var(--danger);
+}
+.button-danger:disabled,
+.button-danger[aria-disabled="true"] {
+  opacity: 0.75;
   cursor: not-allowed;
 }
 
