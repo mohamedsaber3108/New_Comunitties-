@@ -14,6 +14,10 @@ for (const lang of ["ar", "en"]) {
     const page = await ctx.newPage();
     const outside = [];
     const fonts = [];
+    const refused = [];
+    page.on("console", (m) => {
+      if (/Refused to load the font|Content Security Policy/i.test(m.text())) refused.push(m.text());
+    });
     page.on("request", (r) => {
       const u = new URL(r.url());
       if (/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) outside.push(r.url());
@@ -22,7 +26,8 @@ for (const lang of ["ar", "en"]) {
     const res = await page.goto("/");
     const csp = res.headers()["content-security-policy"] || "";
     expect(csp).not.toMatch(/googleapis|gstatic/);
-    expect(csp).toMatch(/font-src .self./);
+    // font-src is exactly self: no data:, no outside host.
+    expect(csp).toMatch(/font-src .self.(;|$)/);
     await page.evaluate(() => document.fonts.ready);
     const ok = await page.evaluate(async (l) => {
       const fam = l === "ar" ? "Tajawal" : "DM Sans";
@@ -32,6 +37,7 @@ for (const lang of ["ar", "en"]) {
     }, lang);
     expect(ok).toBe(true);
     expect(outside).toEqual([]);
+    expect(refused).toEqual([]);
     expect(fonts.length).toBeGreaterThan(0);
     const origin = new URL(page.url()).origin;
     for (const f of fonts) {
