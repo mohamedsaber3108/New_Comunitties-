@@ -141,7 +141,9 @@ strong {
    focusable. Text keeps its colour, so the label stays readable. */
 .button:disabled,
 .button[aria-disabled="true"] {
-  opacity: 0.6;
+  /* 0.75 keeps the label at 3:1 or more on every variant in both themes
+     (accent light 3.47, accent dark 4.58, dark 6.6 or more). */
+  opacity: 0.75;
   cursor: not-allowed;
   transform: none;
 }
@@ -151,6 +153,12 @@ strong {
 .button-accent {
   background: var(--accent);
   color: #fff;
+}
+/* Dark theme: the accent is a light teal (#68c3b4), so white text was 2.1:1.
+   A deep label gives 6.9:1 (hover #3da395: 4.7:1), and 4.6:1 when dimmed. */
+:root[data-theme="dark"] .button-accent,
+:root[data-theme="dark"] .button-accent:hover {
+  color: var(--brand-deep);
 }
 .button-accent:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent-dark);

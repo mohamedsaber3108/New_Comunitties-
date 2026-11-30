@@ -81,7 +81,7 @@ test("a double click on Join sends one request and shows one success toast; colo
   // While the request runs the button is visibly disabled and says so.
   const busy = page.locator(".community-banner .button");
   await expect(busy).toHaveAttribute("aria-disabled", "true");
-  await expect(busy).toHaveCSS("opacity", "0.6");
+  await expect(busy).toHaveCSS("opacity", "0.75");
   await expect(busy).toHaveCSS("cursor", "progress");
   // Hovering a busy button changes neither its colour nor its position.
   await busy.hover();
@@ -97,5 +97,24 @@ test("a double click on Join sends one request and shows one success toast; colo
     return { stroke: s(".success-mark svg", "stroke"), toast: s(".toast", "backgroundColor") };
   });
   expect(colours).toEqual({ stroke: "rgb(127, 224, 180)", toast: "rgb(8, 47, 44)" });
+  await ctx.close();
+});
+
+test("dark theme: accent buttons use a deep label (contrast 3:1 or more, also when dimmed)", async ({ browser }) => {
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(() => {
+    localStorage.setItem("usam-lang", "en");
+    localStorage.setItem("usam-theme", "dark");
+    sessionStorage.setItem("usam-intro-seen", "1");
+  });
+  const page = await ctx.newPage();
+  await page.goto("/");
+  const btn = page.locator(".hero-actions .button-accent").first();
+  await expect(btn).toHaveCSS("color", "rgb(8, 47, 44)");
+  await expect(btn).toHaveCSS("background-color", "rgb(104, 195, 180)");
+  // Dimmed: same label, 0.75 opacity.
+  await btn.evaluate((b) => b.setAttribute("aria-disabled", "true"));
+  await expect(btn).toHaveCSS("opacity", "0.75");
+  await expect(btn).toHaveCSS("color", "rgb(8, 47, 44)");
   await ctx.close();
 });
