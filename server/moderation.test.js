@@ -16,7 +16,7 @@ process.env.RATE_LIMIT_DISABLED = "true";
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "usam-mod-"));
 process.env.SQLITE_PATH = path.join(temp, "db.sqlite");
 
-const { initDb, sequelize, User, AuditLog, Notification, ModerationAction, Community, Post, Group } = await import("./db.js");
+const { initDb, sequelize, User, AuditLog, Notification, ModerationAction, Community, Post, Group, NotificationPreference } = await import("./db.js");
 const { default: app } = await import("./index.js");
 
 let server, base;
@@ -240,4 +240,47 @@ test("COM-ADM-06: a long reason is cut in the notice, kept in full on the action
   const n = await Notification.findAll({ where: { UserId: id.cal, kind: "moderation" }, order: [["createdAt", "ASC"]] });
   assert.ok(n[n.length - 1].text.length <= 240);
   assert.equal((await ModerationAction.findByPk(m.body.item.id)).reason, long);
+});
+
+// Judges follow-up (PR #24): the action, its audit row and its notice land
+// together or not at all.
+test("COM-ADM-06 follow-up: a failed audit write leaves no action and no notice; a failed lift leaves the action active", async () => {
+  const before = await ModerationAction.count({ where: { UserId: id.bea } });
+  const notesBefore = await Notification.count({ where: { UserId: id.bea, kind: "moderation" } });
+  const orig = AuditLog.create;
+  AuditLog.create = async () => {
+    throw new Error("audit down");
+  };
+  try {
+    const r = await act("mod", { userId: id.bea, kind: "mute", scope: "platform", days: 1 });
+    assert.equal(r.status, 500);
+  } finally {
+    AuditLog.create = orig;
+  }
+  assert.equal(await ModerationAction.count({ where: { UserId: id.bea } }), before);
+  assert.equal(await Notification.count({ where: { UserId: id.bea, kind: "moderation" } }), notesBefore);
+
+  const m = await act("mod", { userId: id.bea, kind: "mute", scope: "platform", days: 1 });
+  assert.equal(m.status, 201);
+  AuditLog.create = async () => {
+    throw new Error("audit down");
+  };
+  try {
+    assert.equal((await req(`/admin/moderation/${m.body.item.id}/lift`, "POST", { note: "Lifting now" }, c.mod)).status, 500);
+  } finally {
+    AuditLog.create = orig;
+  }
+  assert.equal((await ModerationAction.findByPk(m.body.item.id)).liftedAt, null, "the lift rolled back");
+  assert.equal((await req("/posts", "POST", { community: "launchpad", body: "Still muted" }, c.bea)).body.error, "muted");
+  assert.equal((await req(`/admin/moderation/${m.body.item.id}/lift`, "POST", { note: "Lifting now" }, c.mod)).status, 200);
+});
+
+test("COM-ADM-06 follow-up: the moderation notice is written even when the member turned in-app notices off", async () => {
+  await NotificationPreference.destroy({ where: { UserId: id.cal } });
+  await NotificationPreference.create({ UserId: id.cal, inApp: false, kinds: JSON.stringify(["comment"]) });
+  const m = await act("mod", { userId: id.cal, kind: "mute", scope: "community", community: "launchpad", days: 2 });
+  assert.equal(m.status, 201);
+  const n = await Notification.findAll({ where: { UserId: id.cal, kind: "moderation" }, order: [["createdAt", "ASC"]] });
+  assert.match(n[n.length - 1].text, /You were muted \(LaunchPad\) until/);
+  assert.ok(await AuditLog.findOne({ where: { action: "moderation_mute", subjectId: id.cal } }));
 });

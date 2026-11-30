@@ -15,6 +15,8 @@
 // Enforcement (restriction()) is called by the post, comment, message and
 // join routes in server/index.js.
 
+import { publish } from "./realtime.js";
+
 const RANK = { member: 0, moderator: 1, admin: 2, super_admin: 3 };
 
 // Notification.text is STRING(240); a long reason is cut there (the full
@@ -53,7 +55,24 @@ export const restrictedBody = (a) => ({
 });
 
 export function registerModerationRoutes(app, deps) {
-  const { sequelize, Op, auth, moderator, fail, clean, audit, notify, denyStaff, keysetPage, User, Community, ModerationAction, ModerationAppeal } = deps;
+  const { sequelize, Op, auth, moderator, fail, clean, audit, Notification, denyStaff, keysetPage, User, Community, ModerationAction, ModerationAppeal } = deps;
+
+  // A moderation notice is written in the same transaction as the action and
+  // its audit row, so the three land together or not at all. It is a safety
+  // notice: it is always written in-app, whatever the member chose for other
+  // kinds. The live push goes out only after the commit.
+  const NOTICE_HREF = "/settings?tab=moderation";
+  async function noticeRow(UserId, text, transaction) {
+    return Notification.create({ UserId, kind: "moderation", text: fit(text), href: NOTICE_HREF }, { transaction });
+  }
+  function pushNotice(n) {
+    if (!n) return;
+    try {
+      publish(n.UserId, "notification", { id: n.id, kind: n.kind, text: n.text, href: n.href, createdAt: n.createdAt });
+    } catch {
+      /* a closed stream must not fail the request; the row is saved */
+    }
+  }
 
   const view = (a) => ({
     id: a.id,
@@ -98,23 +117,18 @@ export function registerModerationRoutes(app, deps) {
       const days = req.body.days === null || req.body.days === undefined ? (kind === "mute" ? 7 : null) : Number(req.body.days);
       if (days !== null && (!Number.isInteger(days) || days < 1 || days > 365)) return fail(res, 400, "invalid_days");
       const endsAt = days === null ? null : new Date(Date.now() + days * 86400_000);
-      const a = await ModerationAction.create({
-        UserId: target.id,
-        kind,
-        scope,
-        CommunityId: community?.id || null,
-        reason,
-        endsAt,
-        createdById: req.user.id,
-      });
-      await audit(req, `moderation_${kind}`, "user", target.id, `${scope}${community ? ":" + community.slug : ""} until:${endsAt ? endsAt.toISOString() : "lifted"}`);
       const where = community ? ` (${community.nameEn})` : "";
-      await notify(
-        target.id,
-        "moderation",
-        fit(`${kind === "ban" ? "You were banned" : "You were muted"}${where}${endsAt ? ` until ${endsAt.toISOString().slice(0, 10)}` : ""}. You can appeal in Settings. Reason: ${reason}`),
-        "/settings?tab=moderation",
-      );
+      const text = `${kind === "ban" ? "You were banned" : "You were muted"}${where}${endsAt ? ` until ${endsAt.toISOString().slice(0, 10)}` : ""}. You can appeal in Settings. Reason: ${reason}`;
+      // Action, audit row and notice: one transaction.
+      const [a, n] = await sequelize.transaction(async (transaction) => {
+        const row = await ModerationAction.create(
+          { UserId: target.id, kind, scope, CommunityId: community?.id || null, reason, endsAt, createdById: req.user.id },
+          { transaction },
+        );
+        await audit(req, `moderation_${kind}`, "user", target.id, `${scope}${community ? ":" + community.slug : ""} until:${endsAt ? endsAt.toISOString() : "lifted"}`, transaction);
+        return [row, await noticeRow(target.id, text, transaction)];
+      });
+      pushNotice(n);
       res.status(201).json({ item: view(a) });
     } catch (e) {
       next(e);
@@ -165,9 +179,10 @@ export function registerModerationRoutes(app, deps) {
     );
     return n;
   }
-  async function liftNotice(req, a, note) {
-    await audit(req, "moderation_lift", "user", a.UserId, `${a.kind}:${a.id}`);
-    await notify(a.UserId, "moderation", fit(`Your ${a.kind} was lifted. ${note}`), "/settings?tab=moderation");
+  // The lift audit row and notice, inside the caller transaction.
+  async function liftRecords(req, a, note, transaction) {
+    await audit(req, "moderation_lift", "user", a.UserId, `${a.kind}:${a.id}`, transaction);
+    return noticeRow(a.UserId, `Your ${a.kind} was lifted. ${note}`, transaction);
   }
 
   app.post("/api/v1/admin/moderation/:id/lift", auth, moderator, async (req, res, next) => {
@@ -178,8 +193,13 @@ export function registerModerationRoutes(app, deps) {
       if (!(await mayUndo(req, a))) return denyStaff(req, res, "moderation_rank_required", "higher_role");
       const note = clean(req.body.note, 500);
       if (note.length < 5) return fail(res, 400, "note_required");
-      if (!(await liftRow(req, a, note))) return fail(res, 409, "already_lifted");
-      await liftNotice(req, a, note);
+      // Lift, audit row and notice: one transaction.
+      const n = await sequelize.transaction(async (transaction) => {
+        if (!(await liftRow(req, a, note, transaction))) return null;
+        return liftRecords(req, a, note, transaction);
+      });
+      if (!n) return fail(res, 409, "already_lifted");
+      pushNotice(n);
       res.json({ ok: true });
     } catch (e) {
       next(e);
@@ -231,22 +251,23 @@ export function registerModerationRoutes(app, deps) {
       // deciders cannot both win) and the lift land together or not at all.
       const status = decision === "lift" ? "lifted" : "upheld";
       const liftNote = `Appeal accepted: ${note}`;
-      let lifted = 0;
-      const won = await sequelize.transaction(async (transaction) => {
+      // Decision, lift, both audit rows and the notice: one transaction.
+      const kind = ap.ModerationAction.kind;
+      const notice = await sequelize.transaction(async (transaction) => {
         const [n] = await ModerationAppeal.update(
           { status, decidedById: req.user.id, decidedAt: new Date(), decisionNote: note },
           { where: { id: ap.id, status: "pending" }, transaction },
         );
         if (!n) return false;
-        if (decision === "lift") lifted = await liftRow(req, ap.ModerationAction, liftNote, transaction);
-        return true;
+        await audit(req, "appeal_decide", "appeal", ap.id, decision, transaction);
+        if (decision === "lift" && (await liftRow(req, ap.ModerationAction, liftNote, transaction)))
+          return liftRecords(req, ap.ModerationAction, liftNote, transaction);
+        if (decision === "lift") return noticeRow(ap.UserId, `Your appeal was accepted. ${note}`, transaction);
+        return noticeRow(ap.UserId, `Your appeal was reviewed and the ${kind} stays. ${note}`, transaction);
       });
-      if (!won) return fail(res, 409, "appeal_decided");
+      if (notice === false) return fail(res, 409, "appeal_decided");
       ap.status = status;
-      if (lifted) await liftNotice(req, ap.ModerationAction, liftNote);
-      else if (decision === "lift") await notify(ap.UserId, "moderation", fit(`Your appeal was accepted. ${note}`), "/settings?tab=moderation");
-      else await notify(ap.UserId, "moderation", fit(`Your appeal was reviewed and the ${ap.ModerationAction.kind} stays. ${note}`), "/settings?tab=moderation");
-      await audit(req, "appeal_decide", "appeal", ap.id, decision);
+      pushNotice(notice);
       res.json({ ok: true, status: ap.status });
     } catch (e) {
       next(e);
@@ -277,8 +298,12 @@ export function registerModerationRoutes(app, deps) {
       if (message.length < 20) return fail(res, 400, "message_too_short");
       const existing = await ModerationAppeal.findOne({ where: { ModerationActionId: a.id } });
       if (existing) return fail(res, 409, "appeal_exists");
-      const ap = await ModerationAppeal.create({ ModerationActionId: a.id, UserId: req.user.id, message });
-      await audit(req, "appeal_create", "appeal", ap.id, a.kind);
+      // Appeal and its audit row: one transaction.
+      const ap = await sequelize.transaction(async (transaction) => {
+        const row = await ModerationAppeal.create({ ModerationActionId: a.id, UserId: req.user.id, message }, { transaction });
+        await audit(req, "appeal_create", "appeal", row.id, a.kind, transaction);
+        return row;
+      });
       res.status(201).json({ ok: true, id: ap.id });
     } catch (e) {
       if (e?.name === "SequelizeUniqueConstraintError") return fail(res, 409, "appeal_exists");
