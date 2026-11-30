@@ -74,18 +74,22 @@ test("a double click on Join sends one request and shows one success toast; colo
   });
   // Slow the join answer so the second click lands while the first is in flight.
   await page.route("**/communities/launchpad/join", async (route) => {
-    await new Promise((r) => setTimeout(r, 400));
+    await new Promise((r) => setTimeout(r, 1500));
     await route.continue();
   });
   await page.locator(".community-banner .button").dblclick();
   // While the request runs the button is visibly disabled and says so.
   const busy = page.locator(".community-banner .button");
   await expect(busy).toHaveAttribute("aria-disabled", "true");
-  expect(await busy.evaluate((b) => getComputedStyle(b).opacity)).toBe("0.6");
-  expect(await busy.evaluate((b) => getComputedStyle(b).cursor)).toBe("progress");
+  await expect(busy).toHaveCSS("opacity", "0.6");
+  await expect(busy).toHaveCSS("cursor", "progress");
+  // Hovering a busy button changes neither its colour nor its position.
+  await busy.hover();
+  await expect(busy).toHaveCSS("background-color", "rgb(8, 47, 44)");
+  await expect(busy).toHaveCSS("transform", "none");
   await expect(page.locator(".toast.toast-success")).toContainText("Welcome to the community");
   await expect(busy).toHaveAttribute("aria-disabled", "false");
-  expect(await busy.evaluate((b) => getComputedStyle(b).opacity)).toBe("1");
+  await expect(busy).toHaveCSS("opacity", "1");
   await expect(page.getByRole("button", { name: /leave community/i })).toBeVisible();
   expect(posts).toEqual(["POST"]);
   const colours = await page.evaluate(() => {
