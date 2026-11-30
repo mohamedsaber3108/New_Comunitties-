@@ -1625,6 +1625,8 @@ app.patch("/api/v1/posts/:id", auth, async (req, res, next) => {
     if (p.UserId !== req.user.id) return fail(res, 403, "forbidden");
     const body = clean(req.body.body, 3000);
     if (body.length < 2) return fail(res, 400, "invalid_post");
+    const held = await restriction(ModerationAction, Op, req.user.id, { kinds: ["mute", "ban"], communityId: p.CommunityId });
+    if (held) return res.status(403).json(restrictedBody(held));
     await p.update({ body });
     res.json({ ok: true });
   } catch (e) {
@@ -1694,6 +1696,9 @@ app.put("/api/v1/posts/:id/reaction", auth, requireVerified, async (req, res, ne
       where: { id: req.params.id, status: "published" },
     });
     if (!p) return fail(res, 404, "not_found");
+    // A ban stops reactions in that community; a mute does not (likes are not speech).
+    const banned = await restriction(ModerationAction, Op, req.user.id, { kinds: ["ban"], communityId: p.CommunityId });
+    if (banned) return res.status(403).json(restrictedBody(banned));
     await Reaction.findOrCreate({
       where: { PostId: p.id, UserId: req.user.id },
     });
@@ -3090,6 +3095,8 @@ app.post("/api/v1/groups/:id/join", auth, requireVerified, async (req, res, next
       }))
     )
       return fail(res, 403, "join_community_first");
+    const banned = await restriction(ModerationAction, Op, req.user.id, { kinds: ["ban"], communityId: group.CommunityId });
+    if (banned) return res.status(403).json(restrictedBody(banned));
     const status = group.visibility === "private" ? "pending" : "active";
     const [item] = await GroupMembership.findOrCreate({
       where: { GroupId: group.id, UserId: req.user.id },

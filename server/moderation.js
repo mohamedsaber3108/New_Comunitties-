@@ -17,7 +17,8 @@ const RANK = { member: 0, moderator: 1, admin: 2, super_admin: 3 };
 
 // Notification.text is STRING(240); a long reason is cut there (the full
 // reason stays on the action and in GET /me/moderation).
-const fit = (s) => (s.length > 240 ? s.slice(0, 239) + "…" : s);
+const fit = (s) => (s.length > 240 ? Array.from(s.slice(0, 239)).slice(0, -1).join("") + "…" : s);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The active restriction that blocks this action, or null.
 //   kinds: which kinds block it (["mute","ban"] for posting, ["ban"] for joining)
@@ -26,15 +27,18 @@ export async function restriction(ModerationAction, Op, userId, { kinds, communi
   const now = new Date();
   const scopes = [{ scope: "platform" }];
   if (communityId) scopes.push({ scope: "community", CommunityId: communityId });
-  return ModerationAction.findOne({
+  const rows = await ModerationAction.findAll({
     where: {
       UserId: userId,
       kind: { [Op.in]: kinds },
       liftedAt: null,
       [Op.and]: [{ [Op.or]: scopes }, { [Op.or]: [{ endsAt: null }, { endsAt: { [Op.gt]: now } }] }],
     },
-    order: [["endsAt", "DESC"]],
   });
+  // The one that ends last (no end = longest). Picked here, not with ORDER BY:
+  // PostgreSQL and SQLite sort NULL to opposite ends.
+  const end = (a) => (a.endsAt ? new Date(a.endsAt).getTime() : Infinity);
+  return rows.reduce((best, a) => (!best || end(a) > end(best) ? a : best), null);
 }
 
 // The 403 body a blocked member gets: kind, until, reason and where to appeal.
@@ -47,7 +51,7 @@ export const restrictedBody = (a) => ({
 });
 
 export function registerModerationRoutes(app, deps) {
-  const { Op, auth, moderator, fail, clean, audit, notify, denyStaff, keysetPage, User, Community, ModerationAction, ModerationAppeal } = deps;
+  const { sequelize, Op, auth, moderator, fail, clean, audit, notify, denyStaff, keysetPage, User, Community, ModerationAction, ModerationAppeal } = deps;
 
   const view = (a) => ({
     id: a.id,
@@ -69,7 +73,9 @@ export function registerModerationRoutes(app, deps) {
 
   app.post("/api/v1/admin/moderation", auth, moderator, async (req, res, next) => {
     try {
-      const target = await User.findByPk(String(req.body.userId || ""));
+      // A non-UUID would be a 500 on PostgreSQL (uuid column), not a 404.
+      if (!UUID_RE.test(String(req.body.userId || ""))) return fail(res, 404, "not_found");
+      const target = await User.findByPk(String(req.body.userId));
       if (!target || target.isDeleted) return fail(res, 404, "not_found");
       if (target.id === req.user.id) return fail(res, 400, "cannot_moderate_self");
       // A moderator acts on members only; an admin also on moderators; no one
@@ -134,14 +140,28 @@ export function registerModerationRoutes(app, deps) {
     }
   });
 
-  // Lifting or judging an action needs the same rank as placing it.
-  async function outranks(req, userId) {
-    const t = await User.findByPk(userId, { attributes: ["id", "role"] });
-    return !!t && t.id !== req.user.id && t.role !== "super_admin" && (RANK[t.role] ?? 0) < (RANK[req.user.role] ?? 0);
+  // Lifting or judging an action needs the rank to place it on that member,
+  // and no less rank than the one who placed it (now): a moderator cannot
+  // undo an admin action.
+  async function mayUndo(req, a) {
+    const [t, actor] = await Promise.all([
+      User.findByPk(a.UserId, { attributes: ["id", "role"] }),
+      User.findByPk(a.createdById, { attributes: ["id", "role"] }),
+    ]);
+    const mine = RANK[req.user.role] ?? 0;
+    if (!t || t.id === req.user.id || t.role === "super_admin" || (RANK[t.role] ?? 0) >= mine) return false;
+    return !actor || (RANK[actor.role] ?? 0) <= mine;
   }
 
-  async function lift(req, a, note) {
-    await a.update({ liftedAt: new Date(), liftedById: req.user.id, liftNote: note });
+  // Guarded on liftedAt so two lifts at once cannot both win. Returns rows changed.
+  async function liftRow(req, a, note, transaction) {
+    const [n] = await ModerationAction.update(
+      { liftedAt: new Date(), liftedById: req.user.id, liftNote: note },
+      { where: { id: a.id, liftedAt: null }, transaction },
+    );
+    return n;
+  }
+  async function liftNotice(req, a, note) {
     await audit(req, "moderation_lift", "user", a.UserId, `${a.kind}:${a.id}`);
     await notify(a.UserId, "moderation", fit(`Your ${a.kind} was lifted. ${note}`), "/settings?tab=moderation");
   }
@@ -151,10 +171,11 @@ export function registerModerationRoutes(app, deps) {
       const a = await ModerationAction.findByPk(req.params.id);
       if (!a) return fail(res, 404, "not_found");
       if (a.liftedAt) return fail(res, 409, "already_lifted");
-      if (!(await outranks(req, a.UserId))) return denyStaff(req, res, "moderation_rank_required", "higher_role");
+      if (!(await mayUndo(req, a))) return denyStaff(req, res, "moderation_rank_required", "higher_role");
       const note = clean(req.body.note, 500);
       if (note.length < 5) return fail(res, 400, "note_required");
-      await lift(req, a, note);
+      if (!(await liftRow(req, a, note))) return fail(res, 409, "already_lifted");
+      await liftNotice(req, a, note);
       res.json({ ok: true });
     } catch (e) {
       next(e);
@@ -197,21 +218,29 @@ export function registerModerationRoutes(app, deps) {
       if (ap.status !== "pending") return fail(res, 409, "appeal_decided");
       // A second pair of eyes: the person who acted does not judge the appeal.
       if (ap.ModerationAction.createdById === req.user.id) return denyStaff(req, res, "appeal_needs_another_moderator", "another_moderator");
-      if (!(await outranks(req, ap.UserId))) return denyStaff(req, res, "moderation_rank_required", "higher_role");
+      if (!(await mayUndo(req, ap.ModerationAction))) return denyStaff(req, res, "moderation_rank_required", "higher_role");
       const decision = req.body.decision;
       if (!["uphold", "lift"].includes(decision)) return fail(res, 400, "invalid_decision");
       const note = clean(req.body.note, 500);
       if (note.length < 5) return fail(res, 400, "note_required");
-      // Guarded on status so two moderators deciding at once cannot both win.
+      // One transaction: the appeal decision (guarded on status so two
+      // deciders cannot both win) and the lift land together or not at all.
       const status = decision === "lift" ? "lifted" : "upheld";
-      const [n] = await ModerationAppeal.update(
-        { status, decidedById: req.user.id, decidedAt: new Date(), decisionNote: note },
-        { where: { id: ap.id, status: "pending" } },
-      );
-      if (!n) return fail(res, 409, "appeal_decided");
+      const liftNote = `Appeal accepted: ${note}`;
+      let lifted = 0;
+      const won = await sequelize.transaction(async (transaction) => {
+        const [n] = await ModerationAppeal.update(
+          { status, decidedById: req.user.id, decidedAt: new Date(), decisionNote: note },
+          { where: { id: ap.id, status: "pending" }, transaction },
+        );
+        if (!n) return false;
+        if (decision === "lift") lifted = await liftRow(req, ap.ModerationAction, liftNote, transaction);
+        return true;
+      });
+      if (!won) return fail(res, 409, "appeal_decided");
       ap.status = status;
-      if (decision === "lift" && !ap.ModerationAction.liftedAt) await lift(req, ap.ModerationAction, `Appeal accepted: ${note}`);
-      else await notify(ap.UserId, "moderation", fit(`Your appeal was reviewed and the ${ap.ModerationAction.kind} stays. ${note}`), "/settings?tab=moderation");
+      if (lifted) await liftNotice(req, ap.ModerationAction, liftNote);
+      else if (decision === "uphold") await notify(ap.UserId, "moderation", fit(`Your appeal was reviewed and the ${ap.ModerationAction.kind} stays. ${note}`), "/settings?tab=moderation");
       await audit(req, "appeal_decide", "appeal", ap.id, decision);
       res.json({ ok: true, status: ap.status });
     } catch (e) {
