@@ -657,7 +657,10 @@ function HeroVisual() {
 // value grows past INTRO_MS + 200, the intro is cut short (nothing hides).
 const INTRO_MS = 5000;
 const INTRO_KEY = "usam-intro-seen";
-function useLandingIntro() {
+// Ends by the timer, the Skip button or Esc. Focus moves to the first hero
+// action only when Skip itself has focus at the moment the intro ends (the
+// button then leaves the page); otherwise focus is left alone.
+function useLandingIntro(heroRef, skipRef) {
   const [on, setOn] = useState(() => {
     try {
       if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
@@ -666,42 +669,51 @@ function useLandingIntro() {
       return false;
     }
   });
+  const refocus = React.useRef(false);
+  const end = React.useCallback(() => {
+    refocus.current = !!skipRef.current && document.activeElement === skipRef.current;
+    setOn(false);
+  }, [skipRef]);
   useEffect(() => {
-    if (!on) return undefined;
+    if (!on) {
+      if (refocus.current) {
+        refocus.current = false;
+        heroRef.current?.querySelector(".hero-actions a")?.focus();
+      }
+      return undefined;
+    }
     try {
       sessionStorage.setItem(INTRO_KEY, "1");
     } catch {
       /* private mode: plays again next time, harmless */
     }
-    const id = setTimeout(() => setOn(false), INTRO_MS + 200);
-    return () => clearTimeout(id);
-  }, [on]);
-  return [on, () => setOn(false)];
+    const id = setTimeout(end, INTRO_MS + 200);
+    const onKey = (e) => {
+      if (e.key === "Escape" && !e.defaultPrevented) end();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      clearTimeout(id);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [on, end, heroRef]);
+  return [on, end];
 }
 function Home() {
   const { user } = useApp();
   const [t, L] = useText();
-  const [intro, skipIntro] = useLandingIntro();
   const heroRef = React.useRef(null);
-  // The Skip button leaves the page when the intro ends; if it had focus,
-  // hand focus to the first hero action instead of dropping it on <body>.
-  useEffect(() => {
-    if (intro) return;
-    const active = document.activeElement;
-    if (!active || active === document.body) {
-      if (heroRef.current?.dataset.skipFocus === "1") heroRef.current.querySelector(".hero-actions a")?.focus();
-    }
-  }, [intro]);
+  const skipRef = React.useRef(null);
+  const [intro, skipIntro] = useLandingIntro(heroRef, skipRef);
   return (
     <>
       <section ref={heroRef} className={`hero wrap${intro ? " intro" : ""}`}>
         {intro && (
           <button
+            ref={skipRef}
             type="button"
             className="intro-skip"
-            onFocus={() => (heroRef.current.dataset.skipFocus = "1")}
-            // A blur from removal has no relatedTarget; only a real move clears it.
-            onBlur={(e) => e.relatedTarget && (heroRef.current.dataset.skipFocus = "")}
+            aria-keyshortcuts="Escape"
             onClick={skipIntro}
           >
             {L("تخطي المقدمة", "Skip intro")}

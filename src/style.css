@@ -527,12 +527,13 @@ strong {
 /* FE-08 (COM-FE-05): the 5-second landing intro. Runs once per browser tab
    session while .hero has .intro; Skip removes the class and everything sits
    at its final place at once. Timings are fractions of the shared-kit hero
-   token (5000ms), so reduced motion (0.01ms) shows the final page at once.
+   token (styles/motion-tokens.css, 5000ms) and the curve is the kit
+   standard easing; reduced motion (0.01ms) shows the final page at once.
    The headline only rises (transform): it is never hidden, so it paints
    at once as before. */
 @keyframes usam-hero-rise {
   from {
-    transform: translateY(8px);
+    transform: translateY(var(--usam-motion-distance-rise));
   }
 }
 @keyframes usam-hero-fade {
@@ -549,21 +550,21 @@ strong {
 @keyframes usam-hero-pop {
   from {
     opacity: 0;
-    transform: translate(-50%, -50%) scale(0.96);
+    transform: translate(-50%, -50%) scale(var(--usam-motion-dialog-scale-from));
   }
 }
 @keyframes usam-hero-chip {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(var(--usam-motion-distance-slide));
   }
 }
 .hero.intro {
-  --hero-t: var(--usam-motion-duration-hero, 5000ms);
+  --hero-t: var(--usam-motion-duration-hero);
   position: relative;
 }
 .hero.intro .hero-copy > * {
-  animation: usam-hero-rise calc(var(--hero-t) * 0.12) var(--usam-motion-easing-standard, ease-out) backwards;
+  animation: usam-hero-rise calc(var(--hero-t) * 0.12) var(--usam-motion-easing-standard) backwards;
 }
 .hero.intro .hero-copy > :nth-child(2) {
   animation-delay: calc(var(--hero-t) * 0.02);
@@ -578,16 +579,16 @@ strong {
   animation-delay: calc(var(--hero-t) * 0.08);
 }
 .hero.intro .orbit-one {
-  animation: usam-hero-orbit calc(var(--hero-t) * 0.24) var(--usam-motion-easing-standard, ease-out) calc(var(--hero-t) * 0.04) backwards;
+  animation: usam-hero-orbit calc(var(--hero-t) * 0.24) var(--usam-motion-easing-standard) calc(var(--hero-t) * 0.04) backwards;
 }
 .hero.intro .orbit-two {
-  animation: usam-hero-orbit calc(var(--hero-t) * 0.24) var(--usam-motion-easing-standard, ease-out) calc(var(--hero-t) * 0.12) backwards;
+  animation: usam-hero-orbit calc(var(--hero-t) * 0.24) var(--usam-motion-easing-standard) calc(var(--hero-t) * 0.12) backwards;
 }
 .hero.intro .visual-center {
-  animation: usam-hero-pop calc(var(--hero-t) * 0.12) var(--usam-motion-easing-standard, ease-out) calc(var(--hero-t) * 0.2) backwards;
+  animation: usam-hero-pop calc(var(--hero-t) * 0.12) var(--usam-motion-easing-standard) calc(var(--hero-t) * 0.2) backwards;
 }
 .hero.intro .visual-chip {
-  animation: usam-hero-chip calc(var(--hero-t) * 0.12) var(--usam-motion-easing-standard, ease-out) backwards;
+  animation: usam-hero-chip calc(var(--hero-t) * 0.12) var(--usam-motion-easing-standard) backwards;
 }
 .hero.intro .chip-a {
   animation-delay: calc(var(--hero-t) * 0.36);
@@ -603,7 +604,7 @@ strong {
 }
 .hero.intro .hero-visual-head,
 .hero.intro .visual-index {
-  animation: usam-hero-fade calc(var(--hero-t) * 0.16) linear calc(var(--hero-t) * 0.84) backwards;
+  animation: usam-hero-fade calc(var(--hero-t) * 0.16) var(--usam-motion-easing-standard) calc(var(--hero-t) * 0.84) backwards;
 }
 /* Reduced motion: no intro at all (the global 0.01ms rule does not clear
    the delays, so the backwards fill would keep chips hidden). */

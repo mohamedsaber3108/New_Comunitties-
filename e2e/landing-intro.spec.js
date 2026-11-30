@@ -70,6 +70,34 @@ test("keyboard: Tab reaches Skip, Enter ends the intro, focus moves to the first
   await ctx.close();
 });
 
+test("Esc ends the intro like Skip; the curve is the shared-kit easing", async ({ browser }) => {
+  const { ctx, page, hero } = await open(browser, "en");
+  await expect(hero).toHaveClass(/\bintro\b/);
+  expect(await page.locator(".chip-a").evaluate((c) => getComputedStyle(c).animationTimingFunction)).toBe("cubic-bezier(0.22, 1, 0.36, 1)");
+  expect(secs(await page.locator(".chip-d").evaluate((c) => getComputedStyle(c).animationDelay))).toBeCloseTo(3.6, 2);
+  await page.keyboard.press("Escape");
+  await expect(hero).not.toHaveClass(/\bintro\b/);
+  await expect(page.getByRole("button", { name: "Skip intro" })).toHaveCount(0);
+  expect(await page.locator(".chip-d").evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+  await ctx.close();
+});
+
+test("focus: moved to the first hero action only if Skip has focus when the timer ends", async ({ browser }) => {
+  // Skip focused at the end -> focus goes to the first hero action.
+  let { ctx, page, hero } = await open(browser, "en");
+  await page.getByRole("button", { name: "Skip intro" }).focus();
+  await expect(hero).not.toHaveClass(/\bintro\b/, { timeout: 8000 });
+  await expect(page.locator(".hero-actions a").first()).toBeFocused();
+  await ctx.close();
+  // Skip focused, then the user clicks empty page -> focus is left alone.
+  ({ ctx, page, hero } = await open(browser, "en"));
+  await page.getByRole("button", { name: "Skip intro" }).focus();
+  await page.mouse.click(5, 400);
+  await expect(hero).not.toHaveClass(/\bintro\b/, { timeout: 8000 });
+  await expect(page.locator(".hero-actions a").first()).not.toBeFocused();
+  await ctx.close();
+});
+
 test("reduced motion: no intro and no Skip button", async ({ browser }) => {
   const { ctx, page, hero } = await open(browser, "en", { reducedMotion: "reduce" });
   await expect(page.locator(".hero h1")).toBeVisible();
