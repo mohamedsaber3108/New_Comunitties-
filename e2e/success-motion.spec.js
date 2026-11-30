@@ -123,3 +123,18 @@ test("dark theme: accent buttons use a deep label (contrast 3:1 or more, also wh
   await expect(btn).toHaveCSS("color", "rgb(8, 47, 44)");
   await ctx.close();
 });
+
+test("disabled delete-account button: red per theme, dimmed to 0.75 (3:1 or more in both themes)", async ({ browser }) => {
+  const { ctx, page } = await member(browser, "en");
+  for (const [theme, red] of [["light", "rgb(192, 57, 43)"], ["dark", "rgb(255, 138, 122)"]]) {
+    await page.evaluate((t) => localStorage.setItem("usam-theme", t), theme);
+    await page.goto("/settings");
+    await page.getByRole("button", { name: "Delete account", exact: true }).click();
+    const final = page.getByRole("button", { name: "Permanently delete my account" });
+    await expect(final).toBeDisabled();
+    await expect(final).toHaveCSS("opacity", "0.75");
+    await expect(final).toHaveCSS("color", red);
+    await expect(final).toHaveCSS("border-top-color", red);
+  }
+  await ctx.close();
+});
