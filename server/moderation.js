@@ -16,6 +16,7 @@
 // join routes in server/index.js.
 
 import { publish } from "./realtime.js";
+import { logger } from "./logger.js";
 
 const RANK = { member: 0, moderator: 1, admin: 2, super_admin: 3 };
 
@@ -78,8 +79,9 @@ export function registerModerationRoutes(app, deps) {
         if (member && !member.isDeleted && member.status === "active")
           await enqueueEmail(member.email, "notification", { name: member.name, text: n.text, href: n.href });
       }
-    } catch {
-      /* logged nowhere on purpose: same as notify(), the saved rows stand */
+    } catch (err) {
+      // The saved rows stand; log it like notify() does.
+      logger.warn("moderation.notice_push_failed", { UserId: n.UserId, error: String(err) });
     }
   }
 
@@ -103,9 +105,17 @@ export function registerModerationRoutes(app, deps) {
 
   app.post("/api/v1/admin/moderation", auth, moderator, async (req, res, next) => {
     try {
-      // A non-UUID would be a 500 on PostgreSQL (uuid column), not a 404.
-      if (!UUID_RE.test(String(req.body.userId || ""))) return fail(res, 404, "not_found");
-      const target = await User.findByPk(String(req.body.userId));
+      // The member is named by userId or, from the admin screen, by username.
+      // A non-UUID id would be a 500 on PostgreSQL (uuid column), not a 404.
+      let target = null;
+      if (req.body.userId !== undefined) {
+        if (!UUID_RE.test(String(req.body.userId))) return fail(res, 404, "not_found");
+        target = await User.findByPk(String(req.body.userId));
+      } else {
+        const username = clean(req.body.username, 50).replace(/^@/, "");
+        if (!username) return fail(res, 404, "not_found");
+        target = await User.findOne({ where: { username } });
+      }
       if (!target || target.isDeleted) return fail(res, 404, "not_found");
       if (target.id === req.user.id) return fail(res, 400, "cannot_moderate_self");
       // A moderator acts on members only; an admin also on moderators; no one
