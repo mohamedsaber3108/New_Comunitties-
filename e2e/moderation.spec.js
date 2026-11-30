@@ -43,7 +43,10 @@ test("mute from Admin > Moderation, member sees why, appeals, another moderator 
   await mod.page.getByLabel("Username").fill(other.username);
   await mod.page.getByLabel("Reason (the member sees it)").fill(REASON);
   await mod.page.getByRole("button", { name: "Save and tell the member" }).click();
-  await expect(mod.page.getByText(/your rank or higher/)).toBeVisible();
+  // A refusal looks like an error (alert), not like a saved change.
+  const refusal = mod.page.locator(".toast.toast-error");
+  await expect(refusal).toContainText(/your rank or higher/);
+  await expect(refusal).toHaveAttribute("role", "alert");
   if (process.env.E2E_DIR) await mod.page.screenshot({ path: `${process.env.E2E_DIR}/moderation-admin.png`, fullPage: true });
 
   // The member tries to post: the notice says what, until when and why.
@@ -56,7 +59,14 @@ test("mute from Admin > Moderation, member sees why, appeals, another moderator 
   await expect(notice).toContainText("Your account is muted until");
   await expect(notice).toContainText(REASON);
   await expect(notice.getByRole("link", { name: "See details or appeal" })).toHaveAttribute("href", "/settings?tab=moderation");
+  // The bare error code is never shown, and the notice stays until closed.
+  await expect(member.page.getByText("muted", { exact: true })).toHaveCount(0);
+  await expect(member.page.locator(".toast")).toHaveCount(1);
   if (process.env.E2E_DIR) await member.page.screenshot({ path: `${process.env.E2E_DIR}/moderation-notice.png` });
+  await member.page.waitForTimeout(6500);
+  await expect(notice).toBeVisible();
+  await notice.getByRole("button", { name: "Close" }).click();
+  await expect(notice).toHaveCount(0);
 
   // Appeal from Settings.
   await member.page.goto("/settings?tab=moderation");
@@ -75,10 +85,9 @@ test("mute from Admin > Moderation, member sees why, appeals, another moderator 
   // The moderator who acted cannot decide; the second moderator can.
   await mod.page.goto("/admin?tab=moderation");
   const ap = mod.page.locator(".moderation-row", { hasText: "I shared it once" });
-  await ap.getByRole("button", { name: "Accept and lift" }).click();
-  await mod.page.locator(".perk-apply-panel textarea").fill("Fair enough, first time");
-  await mod.page.locator(".perk-apply-panel").getByRole("button", { name: "Accept and lift" }).click();
-  await expect(mod.page.getByText("The person who acted cannot decide its appeal.")).toBeVisible();
+  await expect(ap).toContainText("You took this action, so another moderator decides.");
+  await expect(ap.getByRole("button", { name: "Accept and lift" })).toHaveCount(0);
+  await expect(mod.page.locator("#mod-appeals-title .unread-badge")).toHaveText("1");
 
   await other.page.goto("/admin?tab=moderation");
   const ap2 = other.page.locator(".moderation-row", { hasText: "I shared it once" });
@@ -107,4 +116,38 @@ test("Settings hides the section when a member has no mute or ban; a plain membe
   await m.page.goto("/admin?tab=moderation");
   await expect(m.page.getByText("You do not have access")).toBeVisible();
   await m.ctx.close();
+});
+
+test("Arabic: the notice reads in Arabic with an Arabic date; a 403 that is not a mute or ban shows no notice", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const member = await person(browser, "Arabic");
+  await member.page.goto("/communities/launchpad");
+  await member.page.getByRole("button", { name: /join community/i }).click();
+  await expect(member.page.getByRole("button", { name: /leave community/i })).toBeVisible();
+  // Any other refusal (here: reporting an admin-only route) must not open the notice.
+  await member.page.goto("/admin");
+  await expect(member.page.getByText("You do not have access")).toBeVisible();
+  await expect(member.page.locator(".toast-restricted")).toHaveCount(0);
+
+  const mod = await person(browser, "ArModerator", "moderator");
+  await mod.page.goto("/admin?tab=moderation");
+  await mod.page.getByLabel("Username").fill(member.username);
+  await mod.page.getByLabel("Reason (the member sees it)").fill("روابط متكررة في كل المحادثات");
+  await mod.page.getByRole("button", { name: "Save and tell the member" }).click();
+  await expect(mod.page.getByText("Saved. The member was told the reason.")).toBeVisible();
+
+  await member.page.evaluate(() => localStorage.setItem("usam-lang", "ar"));
+  await member.ctx.addInitScript(() => localStorage.setItem("usam-lang", "ar"));
+  await member.page.goto("/feed");
+  await member.page.getByRole("button", { name: "LaunchPad", exact: true }).click();
+  await member.page.locator("form.compose textarea").fill("منشور تجريبي");
+  await member.page.locator("form.compose").evaluate((f) => f.requestSubmit());
+  const notice = member.page.locator(".toast-restricted");
+  await expect(notice).toContainText("حسابك مكتوم مؤقتًا");
+  await expect(notice).toContainText("روابط متكررة في كل المحادثات");
+  // Arabic date digits and the inline-end edge on the right in RTL.
+  await expect(notice.locator("strong bdi")).toHaveText(/[\u0660-\u0669]/);
+  await expect(notice.getByRole("link", { name: "اعرض التفاصيل أو اعترض" })).toBeVisible();
+  if (process.env.E2E_DIR) await member.page.screenshot({ path: `${process.env.E2E_DIR}/moderation-notice-ar.png` });
+  for (const p of [member, mod]) await p.ctx.close();
 });

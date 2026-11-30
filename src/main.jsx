@@ -320,8 +320,10 @@ function AppProvider({ children }) {
   useEffect(() => {
     if (toast) {
       // Longer for the session-ended notice so it can be read.
-      // A mute or ban notice stays longer: it carries a reason and a link.
-      const id = setTimeout(() => setToastState(""), toast.kind === "restricted" ? 15000 : 6000);
+      // A mute or ban notice stays until closed: it carries a reason and a
+      // link a keyboard or screen-reader user must be able to reach.
+      if (toast.kind === "restricted") return undefined;
+      const id = setTimeout(() => setToastState(""), 6000);
       return () => clearTimeout(id);
     }
   }, [toast]);
@@ -377,6 +379,11 @@ function AppProvider({ children }) {
         </div>
       ) : toast.kind === "restricted" ? (
         <RestrictionNotice key={toastSeq} notice={toast} lang={lang} onClose={() => setToastState("")} />
+      ) : toast.kind === "error" ? (
+        <div className="toast toast-error" role="alert" key={toastSeq}>
+          <AlertCircle size={18} aria-hidden="true" />
+          {toast.text}
+        </div>
       ) : (
         <div className="toast toast-success" role="status" key={toastSeq}>
           <SuccessMark />
@@ -4349,13 +4356,15 @@ function MyModerationCard() {
       setRefresh((x) => x + 1);
       setToast(L("أُرسل اعتراضك. سيراجعه مشرف آخر.", "Your appeal is sent. Another moderator will review it."));
     } catch (err) {
-      setToast(
-        {
-          appeal_exists: L("أرسلت اعتراضًا على هذا الإجراء من قبل.", "You already appealed this action."),
-          not_active: L("انتهى هذا الإجراء.", "This action has ended."),
-          message_too_short: L("اكتب 20 حرفًا على الأقل.", "Write at least 20 characters."),
-        }[err.message] || err.message,
-      );
+      setToast({
+        kind: "error",
+        text:
+          {
+            appeal_exists: L("أرسلت اعتراضًا على هذا الإجراء من قبل.", "You already appealed this action."),
+            not_active: L("انتهى هذا الإجراء.", "This action has ended."),
+            message_too_short: L("اكتب 20 حرفًا على الأقل.", "Write at least 20 characters."),
+          }[err.message] || L("تعذّر الإرسال. حاول مرة أخرى.", "Could not send. Try again."),
+      });
     } finally {
       setBusy(false);
     }
@@ -8048,9 +8057,18 @@ function AdminModerationPanel() {
   const activeList = useMorePages("/admin/moderation?active=true", active.data, refresh);
   const appeals = useData("/admin/appeals", refresh);
   const appealList = useMorePages("/admin/appeals", appeals.data, refresh);
-  const [form, setForm] = useState({ username: "", kind: "mute", scope: "community", community: "launchpad", days: "", reason: "" });
+  // Communities come from the server (the slugs the server checks).
+  const communities = useData("/communities");
+  const [form, setForm] = useState({ username: "", kind: "mute", scope: "community", community: "", days: "", reason: "" });
+  const community = form.community || communities.data?.items?.[0]?.slug || "";
   const [busy, setBusy] = useState(false);
-  const errText = (code) => MODERATION_ERRORS(L)[code] || code;
+  const { user: me } = useApp();
+  // Refusals look like errors, not like a saved change.
+  const fail = (code) =>
+    setToast({
+      kind: "error",
+      text: MODERATION_ERRORS(L)[code] || L("تعذّر الحفظ. حاول مرة أخرى.", "Could not save. Try again."),
+    });
   const when = (iso) => new Date(iso).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
   async function submit(e) {
     e.preventDefault();
@@ -8058,14 +8076,14 @@ function AdminModerationPanel() {
     setBusy(true);
     try {
       const body = { username: form.username, kind: form.kind, scope: form.scope, reason: form.reason };
-      if (form.scope === "community") body.community = form.community;
+      if (form.scope === "community") body.community = community;
       if (form.days) body.days = Number(form.days);
       await api("/admin/moderation", { method: "POST", body: JSON.stringify(body) });
       setForm({ ...form, username: "", reason: "", days: "" });
       setRefresh((x) => x + 1);
       setToast(L("تم الحفظ وأُبلغ العضو بالسبب.", "Saved. The member was told the reason."));
     } catch (err) {
-      setToast(errText(err.message));
+      fail(err.message);
     } finally {
       setBusy(false);
     }
@@ -8077,7 +8095,7 @@ function AdminModerationPanel() {
       setToast(done);
       return true;
     } catch (err) {
-      setToast(errText(err.message));
+      fail(err.message);
       return false;
     }
   }
@@ -8123,10 +8141,10 @@ function AdminModerationPanel() {
           {form.scope === "community" && (
             <label>
               {L("المجتمع", "Community")}
-              <select value={form.community} onChange={(e) => setForm({ ...form, community: e.target.value })}>
-                {personaData.map((p) => (
-                  <option key={p.slug} value={p.slug}>
-                    {p.name}
+              <select value={community} onChange={(e) => setForm({ ...form, community: e.target.value })}>
+                {(communities.data?.items || []).map((c) => (
+                  <option key={c.slug} value={c.slug}>
+                    {lang === "ar" ? c.nameAr : c.nameEn}
                   </option>
                 ))}
               </select>
@@ -8150,7 +8168,12 @@ function AdminModerationPanel() {
       <section className="settings-form" aria-labelledby="mod-appeals-title">
         <h2 id="mod-appeals-title">
           {L("الاعتراضات", "Appeals")}
-          {appeals.data ? <span className="unread-badge">{appealList.items.length}</span> : null}
+          {appeals.data ? (
+            <span className="unread-badge">
+              {appealList.items.length}
+              {appealList.hasMore ? "+" : ""}
+            </span>
+          ) : null}
         </h2>
         <Loadable {...stateOf(appeals)}>
           {appealList.items.length ? (
@@ -8173,14 +8196,19 @@ function AdminModerationPanel() {
                       </p>
                       <small className="muted">{when(p.createdAt)}</small>
                     </div>
-                    <div className="inbox-actions">
-                      <button className="button button-accent" onClick={() => decide(p, "lift")}>
-                        {L("اقبل وارفع", "Accept and lift")}
-                      </button>
-                      <button className="button button-outline" onClick={() => decide(p, "uphold")}>
-                        {L("ارفض", "Keep it")}
-                      </button>
-                    </div>
+                    {p.action?.createdById === me?.id ? (
+                      // The server refuses the actor anyway; say so instead.
+                      <small className="muted">{L("أنت اتخذت هذا الإجراء، فيبت فيه مشرف آخر.", "You took this action, so another moderator decides.")}</small>
+                    ) : (
+                      <div className="inbox-actions">
+                        <button className="button button-accent" onClick={() => decide(p, "lift")}>
+                          {L("اقبل وارفع", "Accept and lift")}
+                        </button>
+                        <button className="button button-outline" onClick={() => decide(p, "uphold")}>
+                          {L("ارفض", "Keep it")}
+                        </button>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>

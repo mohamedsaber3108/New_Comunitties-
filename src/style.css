@@ -2358,6 +2358,10 @@ strong {
   display: grid;
   gap: 18px;
 }
+.toast-error {
+  /* the dark-theme danger red, readable on the deep toast (7.7:1) */
+  border-inline-start: 4px solid #ff8a7a;
+}
 .toast-restricted {
   align-items: flex-start;
   max-width: min(440px, calc(100vw - 50px));
