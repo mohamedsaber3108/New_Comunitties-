@@ -87,6 +87,10 @@ test("COM-ADM-06: rank rules: lower roles only, never yourself, never a super_ad
   assert.equal(noLift.body.error, "moderation_rank_required");
   assert.equal((await req(`/admin/moderation/${onMod.body.item.id}/lift`, "POST", { note: "Done with this" }, c.adm)).status, 200);
   assert.equal((await req("/admin/moderation", "POST", { userId: "not-a-uuid", kind: "mute", scope: "platform", reason: REASON }, c.mod)).status, 404);
+  // Malformed route ids are a 404 (app.param guard), never a PostgreSQL 500.
+  assert.equal((await req("/admin/moderation/not-a-uuid/lift", "POST", { note: "Ban served" }, c.mod)).status, 404);
+  assert.equal((await req("/admin/appeals/not-a-uuid/decide", "POST", { decision: "lift", note: "Looks fine" }, c.mod)).status, 404);
+  assert.equal((await req("/me/moderation/not-a-uuid/appeal", "POST", { message: "Please review this one again." }, c.ali)).status, 404);
 
   // An admin action on a member: a moderator can neither lift it nor decide its appeal.
   const byAdmin = await act("adm", { userId: id.cal, kind: "mute", scope: "platform", days: 1 });

@@ -7,6 +7,8 @@
 //   POST /api/v1/admin/appeals/:id/decide         moderator+  uphold or lift; not by the one who acted
 //   GET  /api/v1/me/moderation                    signed-in   my active actions + appeal state
 //   POST /api/v1/me/moderation/:id/appeal         signed-in   one appeal per action
+// Every :id here is UUID-checked by app.param("id") in server/index.js (a
+// malformed id is a 404 before any handler runs, on every dialect).
 // Rules: never on yourself; a moderator acts on members only, an admin on
 // members and moderators, a super_admin on anyone but super_admins. A
 // platform-wide ban is the existing account suspension (Users tab), not here.
@@ -150,7 +152,9 @@ export function registerModerationRoutes(app, deps) {
     ]);
     const mine = RANK[req.user.role] ?? 0;
     if (!t || t.id === req.user.id || t.role === "super_admin" || (RANK[t.role] ?? 0) >= mine) return false;
-    return !actor || (RANK[actor.role] ?? 0) <= mine;
+    // Actor row gone (should not happen: purge keeps the row): admins only.
+    if (!actor) return mine >= RANK.admin;
+    return (RANK[actor.role] ?? 0) <= mine;
   }
 
   // Guarded on liftedAt so two lifts at once cannot both win. Returns rows changed.
@@ -240,7 +244,8 @@ export function registerModerationRoutes(app, deps) {
       if (!won) return fail(res, 409, "appeal_decided");
       ap.status = status;
       if (lifted) await liftNotice(req, ap.ModerationAction, liftNote);
-      else if (decision === "uphold") await notify(ap.UserId, "moderation", fit(`Your appeal was reviewed and the ${ap.ModerationAction.kind} stays. ${note}`), "/settings?tab=moderation");
+      else if (decision === "lift") await notify(ap.UserId, "moderation", fit(`Your appeal was accepted. ${note}`), "/settings?tab=moderation");
+      else await notify(ap.UserId, "moderation", fit(`Your appeal was reviewed and the ${ap.ModerationAction.kind} stays. ${note}`), "/settings?tab=moderation");
       await audit(req, "appeal_decide", "appeal", ap.id, decision);
       res.json({ ok: true, status: ap.status });
     } catch (e) {
