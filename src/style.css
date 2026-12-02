@@ -161,7 +161,7 @@ strong {
   inset-inline-start: 20px;
   background: var(--ink);
   color: var(--bg);
-  padding: 12px;
+  padding: var(--space-3);
   z-index: 999;
 }
 .skip-link:focus {
@@ -246,7 +246,7 @@ strong {
   transition: gap var(--usam-motion-duration-hover) var(--usam-motion-easing-standard);
 }
 .text-link:hover {
-  gap: 16px;
+  gap: var(--space-4);
 }
 .eyebrow {
   display: inline-flex;
@@ -307,7 +307,7 @@ strong {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: var(--space-5);
 }
 .brand {
   display: inline-flex;
@@ -353,7 +353,7 @@ strong {
 .brand-type span {
   font-size: 8px;
   letter-spacing: 0.2em;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 .desktop-nav {
   display: flex;
@@ -370,7 +370,7 @@ strong {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .icon-btn {
   border: 0;
@@ -381,7 +381,7 @@ strong {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: var(--space-1);
   flex-shrink: 0;
 }
 .icon-btn:hover {
@@ -506,7 +506,7 @@ strong {
     sans-serif;
   letter-spacing: 0.13em;
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
 }
 .tiny-dot {
@@ -552,7 +552,7 @@ strong {
   position: absolute;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   background: #fffdf6;
   padding: 12px 17px;
   min-width: 184px;
@@ -785,7 +785,7 @@ strong {
   margin: 0;
 }
 .section-head .text-link {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
 }
 .persona-grid {
   display: grid;
@@ -930,7 +930,8 @@ strong {
   font:
     800 12px "DM Sans",
     sans-serif;
-  color: #6a8372;
+  /* 5.1:1 on the step band #e9eae0 (#6a8372 was 3.4:1). */
+  color: #4f6657;
 }
 .step > span {
   display: grid;
@@ -943,7 +944,8 @@ strong {
 }
 .step small {
   grid-column: 2;
-  color: #647067;
+  /* 5.3:1 on #e9eae0 (#647067 was 4.3:1). */
+  color: #55625a;
   font-size: 14px;
   margin-top: 5px;
 }
@@ -1083,7 +1085,7 @@ strong {
   max-width: 500px;
 }
 .cta-card .button {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 .cta-decor {
   position: absolute;
@@ -1306,7 +1308,7 @@ strong {
 }
 .skeleton-grid {
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .skeleton {
   height: 170px;
@@ -1430,7 +1432,7 @@ strong {
 }
 .mobile-nav a {
   display: block;
-  padding: 12px;
+  padding: var(--space-3);
   border-bottom: 1px solid var(--line);
 }
 .app-shell {
@@ -1527,7 +1529,7 @@ strong {
 }
 .sidebar-callout a {
   display: inline-flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
   font-size: 12px;
   font-weight: 800;
@@ -1643,7 +1645,7 @@ strong {
 .dashboard-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 285px;
-  gap: 24px;
+  gap: var(--space-5);
 }
 .dashboard-persona {
   min-height: 253px;
@@ -1739,7 +1741,7 @@ strong {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--line);
   font:
     800 12px "Manrope",
@@ -1750,7 +1752,7 @@ strong {
 }
 .post-list {
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .post-card {
   background: var(--surface);
@@ -1760,7 +1762,7 @@ strong {
 .post-top {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .post-author {
   font-size: 14px;
@@ -1775,7 +1777,7 @@ strong {
     "Tajawal",
     sans-serif;
   color: var(--muted);
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 .post-meta span {
   padding: 0 5px;
@@ -1801,7 +1803,7 @@ strong {
 .post-actions a {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   background: none;
   border: 0;
   color: var(--muted);
@@ -1817,7 +1819,7 @@ strong {
 .feed-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 275px;
-  gap: 24px;
+  gap: var(--space-5);
 }
 .feed-filters {
   display: flex;
@@ -1850,7 +1852,7 @@ strong {
 }
 .compose-row {
   display: flex;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .compose textarea {
   border: 0;
@@ -1941,7 +1943,7 @@ strong {
 }
 .comment {
   display: flex;
-  gap: 12px;
+  gap: var(--space-3);
   padding: 15px 0;
   border-bottom: 1px solid var(--line);
 }
@@ -1975,7 +1977,7 @@ strong {
 .directory-intro {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   border: 1px solid var(--line);
   background: var(--soft);
   padding: 15px 20px;
@@ -2135,7 +2137,7 @@ strong {
 .profile-card > span:not(.profile-avatar) {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: 14px;
   margin: 10px 0;
 }
@@ -2156,7 +2158,7 @@ strong {
 }
 .profile-privacy {
   margin-top: 30px;
-  padding: 12px;
+  padding: var(--space-3);
   background: var(--soft);
   font-size: 13px;
   display: flex;
@@ -2179,7 +2181,7 @@ strong {
 .settings-form label,
 .auth-form label {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: 13px;
   font-weight: 800;
 }
@@ -2218,7 +2220,7 @@ strong {
 }
 .toggle-row span {
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
 }
 .toggle-row small {
   font-weight: 400;
@@ -2394,7 +2396,7 @@ strong {
   padding: 0;
   margin: 0;
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .moderation-row {
   display: flex;
@@ -2412,7 +2414,7 @@ strong {
 }
 .moderation-row > div:first-child {
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
   flex: 1 1 260px;
 }
@@ -2423,11 +2425,11 @@ strong {
 .moderation-appeal {
   flex: 1 1 100%;
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .moderation-appeal .form-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 .admin-moderation {
@@ -2458,14 +2460,14 @@ strong {
   border: 0;
   color: inherit;
   cursor: pointer;
-  padding: 4px;
+  padding: var(--space-1);
 }
 .inbox-list {
   list-style: none;
   padding: 0;
   margin: 0;
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .inbox-row {
   display: flex;
@@ -2490,7 +2492,7 @@ strong {
 }
 .inbox-actions {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
 }
 .flag-list {
@@ -2512,7 +2514,7 @@ strong {
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
 }
 .stat-card {
   background: var(--surface);
@@ -2557,7 +2559,7 @@ strong {
 }
 .admin-row > div:last-child {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .admin-row button {
   background: var(--soft);
@@ -2690,7 +2692,7 @@ strong {
 .auth-submit {
   width: 100%;
   justify-content: space-between;
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 .auth-switch {
   margin-top: 26px;
@@ -2706,13 +2708,13 @@ strong {
   color: var(--muted);
 }
 .form-error {
-  padding: 12px;
+  padding: var(--space-3);
   background: #f9e1d9;
   color: #9a3e2c;
   font-size: 13px;
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .auth-art {
   background: #082f2c;
@@ -2956,7 +2958,7 @@ strong {
   .feed-aside {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+    gap: var(--space-3);
   }
   .dashboard-aside .mini-panel {
     margin: 0;
@@ -3013,7 +3015,7 @@ strong {
     font-size: 18px;
   }
   .site-header-inner {
-    gap: 8px;
+    gap: var(--space-2);
   }
   .header-actions {
     gap: 1px;
@@ -3209,7 +3211,7 @@ strong {
   .profile-card,
   .settings-form,
   .external-journey {
-    padding: 24px;
+    padding: var(--space-5);
   }
   .comment-form {
     flex-direction: column;
@@ -3335,7 +3337,7 @@ strong {
   padding: 11px 14px;
   margin: 0 8px 12px 0;
   display: inline-flex;
-  gap: 12px;
+  gap: var(--space-3);
   align-items: center;
   color: var(--ink);
 }
@@ -3375,7 +3377,7 @@ strong {
 }
 .message-peer > span:nth-child(2) {
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
   flex: 1;
 }
 .message-peer strong {
@@ -3390,7 +3392,7 @@ strong {
   flex-direction: column;
 }
 .message-thread > header {
-  padding: 16px;
+  padding: var(--space-4);
   display: flex;
   align-items: center;
   gap: 11px;
@@ -3411,7 +3413,7 @@ strong {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .message-bubble {
   max-width: 75%;
@@ -3666,7 +3668,7 @@ strong {
 .resource-card p {
   font-size: 14px;
   color: var(--muted);
-  margin-bottom: 24px;
+  margin-bottom: var(--space-5);
 }
 .resource-card-link {
   margin-top: auto;
@@ -3781,7 +3783,7 @@ strong {
   color: var(--muted);
 }
 .faq-intro .text-link {
-  margin-top: 16px;
+  margin-top: var(--space-4);
 }
 .faq-list {
   border-top: 1px solid var(--line);
@@ -4006,7 +4008,7 @@ strong {
 .contact-note {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
+  gap: var(--space-3);
   padding: 19px;
   border: 1px solid var(--line);
   color: var(--muted);
@@ -4029,7 +4031,7 @@ strong {
 }
 .contact-panel label {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: 13px;
   font-weight: 800;
 }
@@ -4072,7 +4074,7 @@ strong {
 }
 .contact-success p {
   color: var(--muted);
-  margin-bottom: 24px;
+  margin-bottom: var(--space-5);
 }
 .form-error {
   color: #a63a29;
@@ -4293,10 +4295,15 @@ strong {
   margin-inline-start: 8px;
   color: var(--accent);
 }
+/* On the active (filled) button the accent label sat on --ink: 2.9:1 light,
+   1.9:1 dark. It takes the button text colour instead (14:1 or more). */
+.pricing-toolbar button.active span {
+  color: inherit;
+}
 .pricing-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  gap: var(--space-4);
   padding-bottom: 34px;
   align-items: stretch;
 }
@@ -4306,7 +4313,7 @@ strong {
   flex-direction: column;
   padding: 28px 24px;
   border: 1px solid var(--line);
-  border-radius: 24px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
   min-height: 540px;
 }
@@ -4314,6 +4321,10 @@ strong {
   border: 2px solid var(--accent);
   transform: translateY(-8px);
   box-shadow: 0 20px 45px rgba(26, 24, 21, 0.12);
+}
+/* Dark theme: white on the light teal accent was 2.1:1; deep label 6.9:1. */
+:root[data-theme="dark"] .pricing-badge {
+  color: var(--brand-deep);
 }
 .pricing-badge {
   position: absolute;
@@ -4354,7 +4365,7 @@ strong {
   padding: 0;
   margin: 24px 0;
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
   flex: 1;
 }
 .pricing-card li {
@@ -4371,7 +4382,7 @@ strong {
 .pricing-notes {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
+  gap: var(--space-4);
   padding: 25px 0 80px;
 }
 .pricing-notes > div {
@@ -4406,7 +4417,7 @@ strong {
 .billing-card {
   border: 1px solid var(--line);
   background: var(--surface);
-  border-radius: 24px;
+  border-radius: var(--radius-xl);
   padding: 28px;
 }
 .checkout-summary h2 {
@@ -4454,7 +4465,7 @@ strong {
 }
 .billing-card {
   display: grid;
-  gap: 24px;
+  gap: var(--space-5);
 }
 .billing-plan {
   display: flex;
@@ -4510,7 +4521,7 @@ strong {
 .billing-alert {
   display: flex;
   gap: 11px;
-  padding: 16px;
+  padding: var(--space-4);
   border-radius: 15px;
   background: var(--soft);
 }
@@ -4528,7 +4539,7 @@ strong {
   justify-self: start;
 }
 .participation-tabs {
-  margin-bottom: 24px;
+  margin-bottom: var(--space-5);
 }
 .directory-card textarea {
   width: 100%;
@@ -4537,7 +4548,7 @@ strong {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
-  padding: 12px;
+  padding: var(--space-3);
   margin: 12px 0;
 }
 .activity-item > a {
@@ -4648,7 +4659,7 @@ strong {
 .perks-hero-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .perks-hero .button-outline {
   color: #f4fbf7;
@@ -4662,7 +4673,7 @@ strong {
   justify-content: center;
   padding: 28px;
   border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 24px;
+  border-radius: var(--radius-xl);
   background: rgba(255, 255, 255, 0.075);
   backdrop-filter: blur(12px);
 }
@@ -4682,14 +4693,14 @@ strong {
 .perks-value-panel > small {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   margin-top: 22px;
   color: #d2e5df;
 }
 .perks-brand-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-2);
 }
 .perks-brand-row b {
   padding: 11px 12px;
@@ -4703,7 +4714,7 @@ strong {
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 20px;
-  padding: 24px;
+  padding: var(--space-5);
   border: 1px solid #d8bd76;
   border-radius: 20px;
   background: color-mix(in srgb, #d9ad47 12%, var(--surface));
@@ -4733,13 +4744,13 @@ strong {
 }
 .perks-tabs {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   border-bottom: 1px solid var(--line);
 }
 .perks-tabs button {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 14px 18px;
   border: 0;
   border-bottom: 3px solid transparent;
@@ -4770,7 +4781,7 @@ strong {
 .perks-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .perks-filters button {
   padding: 10px 14px;
@@ -4791,7 +4802,7 @@ strong {
   min-width: min(100%, 310px);
   padding: 0 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   color: var(--muted);
   background: var(--surface);
 }
@@ -4889,7 +4900,7 @@ strong {
   letter-spacing: -0.04em;
 }
 .perk-card h2 {
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
   font-size: 1.32rem;
 }
 .perk-card > p {
@@ -4931,13 +4942,13 @@ strong {
 .perk-apply,
 .perk-application-state {
   width: 100%;
-  margin-top: 4px;
+  margin-top: var(--space-1);
 }
 .perk-application-state {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 13px;
   border-radius: 10px;
   color: var(--accent-dark);
@@ -4946,7 +4957,7 @@ strong {
 }
 .perk-applications-list {
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .perk-applications-list article {
   display: grid;
@@ -4955,7 +4966,7 @@ strong {
   gap: 14px;
   padding: 18px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 .perk-applications-list h2 {
@@ -4975,7 +4986,7 @@ strong {
 .perks-process > div {
   padding: 22px;
   border: 1px solid var(--line);
-  border-radius: 16px;
+  border-radius: var(--radius-lg);
   background: var(--surface);
 }
 .perks-process span {
@@ -4995,7 +5006,7 @@ strong {
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  padding: 16px;
+  padding: var(--space-4);
   border-inline-start: 3px solid #d9ad47;
   background: color-mix(in srgb, #d9ad47 7%, transparent);
   font-size: 0.86rem;
@@ -5144,10 +5155,10 @@ strong {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 16px;
+  margin-bottom: var(--space-4);
   padding: 10px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--surface);
   font-size: 13px;
   font-weight: 700;
@@ -5162,7 +5173,7 @@ strong {
 .verified-badge {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--accent);
   font-weight: 800;
 }
@@ -5176,10 +5187,10 @@ strong {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: var(--space-4);
   padding: 12px 14px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--surface);
 }
 .session-row strong {
@@ -5187,7 +5198,8 @@ strong {
   font-size: 14px;
 }
 .session-row small {
-  color: color-mix(in srgb, var(--ink) 55%, transparent);
+  /* --muted: 5.6:1 on the light surface (the 55% ink mix was 3.7:1). */
+  color: var(--muted);
   font-size: 12px;
 }
 .session-current {
@@ -5224,8 +5236,8 @@ strong {
 }
 .admin-plan-row {
   border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 16px;
+  border-radius: var(--radius-md);
+  padding: var(--space-4);
   margin-bottom: 14px;
   background: var(--surface);
 }
@@ -5238,14 +5250,14 @@ strong {
 .toggle-inline {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   font-size: 13px;
   font-weight: 700;
 }
 .audit-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .audit-row {
   display: grid;
@@ -5275,7 +5287,7 @@ strong {
 }
 .audit-filters label {
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
   min-inline-size: 0;
 }
 .table-scroll {
@@ -5305,8 +5317,8 @@ strong {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 16px;
-  margin-top: 16px;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
   font-weight: 700;
 }
 
@@ -5338,7 +5350,7 @@ strong {
 }
 .room-application form {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
 }
 
 .announcement-banner {
@@ -5435,10 +5447,10 @@ strong {
   margin: 6px auto 12px;
 }
 .danger-zone {
-  margin-top: 16px;
-  padding: 16px;
+  margin-top: var(--space-4);
+  padding: var(--space-4);
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
   border: 1px solid color-mix(in srgb, #c0392b 45%, var(--line));
   border-radius: 14px;
   background: color-mix(in srgb, #c0392b 6%, var(--surface));
@@ -5491,7 +5503,7 @@ strong {
 .compose-images {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   margin: 10px 0;
 }
 .compose-images figure {
@@ -5528,7 +5540,7 @@ strong {
 .org-analytics {
   margin-top: 14px;
   display: grid;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .org-analytics h3 {
   margin: 4px 0 0;
@@ -5537,19 +5549,19 @@ strong {
 .org-bars {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
-  gap: 8px;
+  gap: var(--space-2);
   align-items: end;
   block-size: 140px;
-  padding: 8px;
+  padding: var(--space-2);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
 }
 .org-bar {
   display: grid;
   grid-template-rows: 1fr auto auto;
   justify-items: center;
   block-size: 100%;
-  gap: 4px;
+  gap: var(--space-1);
 }
 .org-bar span {
   align-self: end;
@@ -5568,7 +5580,7 @@ strong {
 .auth-divider {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   margin: 18px 0 12px;
   color: var(--muted);
   font-size: 12px;
