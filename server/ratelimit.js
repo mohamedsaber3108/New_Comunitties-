@@ -27,9 +27,16 @@ export function createLimiter({
   max,
   key = (req) => req.ip,
   error = "too_many_requests",
+  // skip(req): true means this limiter ignores the request entirely.
+  skip = null,
+  // countIf(res): when set, a request is counted only after its answer is
+  // known and only if countIf says so (for example: not a 400). The limit is
+  // still checked before the route runs.
+  countIf = null,
 }) {
   return function limiter(req, res, next) {
     if (process.env.RATE_LIMIT_DISABLED === "true") return next();
+    if (skip && skip(req)) return next();
     const now = Date.now();
     const id = `${name}:${key(req)}`;
     let bucket = store.get(id);
@@ -37,13 +44,29 @@ export function createLimiter({
       bucket = { count: 0, reset: now + windowMs };
       store.set(id, bucket);
     }
-    bucket.count += 1;
-    const remaining = Math.max(0, max - bucket.count);
+    const resetIn = String(Math.ceil((bucket.reset - now) / 1000));
     res.set("RateLimit-Limit", String(max));
-    res.set("RateLimit-Remaining", String(remaining));
-    res.set("RateLimit-Reset", String(Math.ceil((bucket.reset - now) / 1000)));
+    res.set("RateLimit-Reset", resetIn);
+    if (countIf) {
+      if (bucket.count >= max) {
+        res.set("RateLimit-Remaining", "0");
+        res.set("Retry-After", resetIn);
+        return res.status(429).json({ error });
+      }
+      res.set("RateLimit-Remaining", String(Math.max(0, max - bucket.count - 1)));
+      res.on("finish", () => {
+        if (!countIf(res)) return;
+        // The window may have rolled over while the route ran.
+        const b = store.get(id);
+        if (b && b.reset > Date.now()) b.count += 1;
+        else store.set(id, { count: 1, reset: Date.now() + windowMs });
+      });
+      return next();
+    }
+    bucket.count += 1;
+    res.set("RateLimit-Remaining", String(Math.max(0, max - bucket.count)));
     if (bucket.count > max) {
-      res.set("Retry-After", String(Math.ceil((bucket.reset - now) / 1000)));
+      res.set("Retry-After", resetIn);
       return res.status(429).json({ error });
     }
     next();
@@ -111,12 +134,17 @@ export const paymentLimiter = createLimiter({
 
 // Staff moderation writes (mute, ban, lift, appeal decision), per staff
 // member. Tighter than the general write limit: each one notifies a member
-// and may email them.
+// and may email them. Only staff are counted (anyone else is refused by the
+// route itself), and a refused or invalid request (status 400 or more) does
+// not use up the staff member's count.
+const STAFF = new Set(["moderator", "admin", "super_admin"]);
 export const moderationLimiter = createLimiter({
   name: "moderation",
   windowMs: 10 * MIN,
   max: num(process.env.RATE_LIMIT_MODERATION_PER_10MIN, 30),
-  key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
+  key: (req) => `u:${req.user.id}`,
+  skip: (req) => !req.user || !STAFF.has(req.user.role),
+  countIf: (res) => res.statusCode < 400,
 });
 
 // A member sending an appeal. One appeal per action is already enforced;

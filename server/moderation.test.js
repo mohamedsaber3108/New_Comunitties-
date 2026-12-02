@@ -13,6 +13,8 @@ const dropTestDb = await prepareTestDatabase();
 process.env.REQUIRE_EMAIL_VERIFICATION = "false";
 process.env.WORKER_ENABLED = "false";
 process.env.RATE_LIMIT_DISABLED = "true";
+// Small staff limit so the limit test needs only a few real writes.
+process.env.RATE_LIMIT_MODERATION_PER_10MIN = "3";
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "usam-mod-"));
 process.env.SQLITE_PATH = path.join(temp, "db.sqlite");
 
@@ -393,14 +395,29 @@ test("COM-ADM-07b: moderation writes and member appeals have their own rate limi
     assert.equal(sixth.body.error, "too_many_requests");
     // Reading your own actions is not limited by it.
     assert.equal((await req("/me/moderation", "GET", null, c.bea)).status, 200);
-    // Staff writes: 30 per 10 minutes per staff member, across mute, lift and decide.
-    for (let i = 0; i < 30; i++)
+    // Staff writes: RATE_LIMIT_MODERATION_PER_10MIN (3 in this file) per
+    // staff member, across mute, ban, lift and decide.
+    // A bad request (400) does not use up the count.
+    for (let i = 0; i < 10; i++)
       assert.equal((await req("/admin/moderation", "POST", { userId: id.ali, kind: "nope", scope: "platform", reason: REASON }, c.mod2)).status, 400);
-    assert.equal((await req("/admin/moderation", "POST", { userId: id.ali, kind: "mute", scope: "platform", reason: REASON }, c.mod2)).status, 429);
+    // A member is refused by the route (403) and is not counted as staff.
+    for (let i = 0; i < 5; i++)
+      assert.equal((await req("/admin/moderation", "POST", { userId: id.cal, kind: "mute", scope: "platform", reason: REASON }, c.bea)).status, 403);
+    // Three real writes go through: mute, lift, mute.
+    const m1 = await req("/admin/moderation", "POST", { userId: id.ali, kind: "mute", scope: "platform", days: 1, reason: REASON }, c.mod2);
+    assert.equal(m1.status, 201);
+    assert.equal((await req(`/admin/moderation/${m1.body.item.id}/lift`, "POST", { note: "Limit test lift" }, c.mod2)).status, 200);
+    const m2 = await req("/admin/moderation", "POST", { userId: id.bea, kind: "mute", scope: "platform", days: 1, reason: REASON }, c.mod2);
+    assert.equal(m2.status, 201);
+    // The fourth is refused, for every staff write route.
+    const over = await req("/admin/moderation", "POST", { userId: id.cal, kind: "mute", scope: "platform", days: 1, reason: REASON }, c.mod2);
+    assert.equal(over.status, 429);
+    assert.equal(over.body.error, "too_many_requests");
+    assert.equal((await req(`/admin/moderation/${m2.body.item.id}/lift`, "POST", { note: "Limit test lift" }, c.mod2)).status, 429);
     assert.equal((await req(`/admin/appeals/${fake}/decide`, "POST", { decision: "lift", note: "Fair enough" }, c.mod2)).status, 429);
     // Lists stay open, and another moderator has a separate count.
     assert.equal((await req("/admin/moderation", "GET", null, c.mod2)).status, 200);
-    assert.equal((await req("/admin/moderation", "POST", { userId: id.ali, kind: "nope", scope: "platform", reason: REASON }, c.mod)).status, 400);
+    assert.equal((await req(`/admin/moderation/${m2.body.item.id}/lift`, "POST", { note: "Limit test lift" }, c.mod)).status, 200);
   } finally {
     if (wasDisabled === undefined) delete process.env.RATE_LIMIT_DISABLED;
     else process.env.RATE_LIMIT_DISABLED = wasDisabled;
