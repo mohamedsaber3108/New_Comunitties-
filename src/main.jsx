@@ -109,6 +109,9 @@ async function api(url, options = {}) {
   if (!r.ok) throw Object.assign(new Error(json.error || "request_failed"), { body: json });
   return json;
 }
+// The words for a 429 (rate limit) answer from any route, in both languages.
+const tooManyText = (L) =>
+  L("طلبات كثيرة في وقت قصير. انتظر قليلًا ثم حاول مرة أخرى.", "Too many requests in a short time. Wait a little, then try again.");
 const AppContext = createContext(null);
 function useApp() {
   return useContext(AppContext);
@@ -262,9 +265,12 @@ function AppProvider({ children }) {
     // Callers pass e.message on failure; for a mute or ban the restriction
     // notice (below) already explains it, so the bare code is not shown.
     if (v === "muted" || v === "banned_from_community") return;
+    // Many callers pass e.message straight through; a rate limit then shows
+    // plain words in the reader's language instead of the bare code.
+    if (v === "too_many_requests") v = { kind: "error", text: tooManyText((ar, en) => (lang === "ar" ? ar : en)) };
     setToastState(v);
     if (v) setToastSeq((n) => n + 1);
-  }, []);
+  }, [lang]);
   useEffect(() => {
     const onRestricted = (e) => {
       setToastState({ kind: "restricted", ...e.detail });
@@ -4363,6 +4369,7 @@ function MyModerationCard() {
             appeal_exists: L("أرسلت اعتراضًا على هذا الإجراء من قبل.", "You already appealed this action."),
             not_active: L("انتهى هذا الإجراء.", "This action has ended."),
             message_too_short: L("اكتب 20 حرفًا على الأقل.", "Write at least 20 characters."),
+            too_many_requests: tooManyText(L),
           }[err.message] || L("تعذّر الإرسال. حاول مرة أخرى.", "Could not send. Try again."),
       });
     } finally {
@@ -8047,6 +8054,7 @@ const MODERATION_ERRORS = (L) => ({
   appeal_decided: L("تم البت في هذا الاعتراض.", "This appeal is already decided."),
   already_lifted: L("رُفع هذا الإجراء من قبل.", "This action is already lifted."),
   note_required: L("اكتب ملاحظة.", "Write a note."),
+  too_many_requests: tooManyText(L),
 });
 function AdminModerationPanel() {
   const [, L] = useText();

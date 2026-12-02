@@ -153,3 +153,31 @@ test("Arabic: the notice reads in Arabic with an Arabic date; a 403 that is not 
   if (process.env.E2E_DIR) await member.page.screenshot({ path: `${process.env.E2E_DIR}/moderation-notice-ar.png` });
   for (const p of [member, mod]) await p.ctx.close();
 });
+
+test("COM-ADM-07c: a rate limit answer (429) shows plain words in English and Arabic", async ({ browser }) => {
+  const mod = await person(browser, "Busy", "moderator");
+  // The e2e server runs with limits off, so the browser gets the 429 here.
+  await mod.page.route("**/api/v1/admin/moderation", (route) =>
+    route.request().method() === "POST"
+      ? route.fulfill({ status: 429, contentType: "application/json", body: JSON.stringify({ error: "too_many_requests" }) })
+      : route.fallback(),
+  );
+  const submit = async (button) => {
+    await mod.page.getByLabel(/^(Username|اسم المستخدم)$/).fill("anyone");
+    await mod.page.getByLabel(/^(Reason \(the member sees it\)|السبب \(يراه العضو\))$/).fill(REASON);
+    await mod.page.getByRole("button", { name: button }).click();
+  };
+  await mod.page.goto("/admin?tab=moderation");
+  await submit("Save and tell the member");
+  const toast = mod.page.locator(".toast.toast-error");
+  await expect(toast).toHaveAttribute("role", "alert");
+  await expect(toast).toHaveText(/Too many requests in a short time\. Wait a little, then try again\./);
+  await expect(toast).not.toContainText("too_many_requests");
+
+  await mod.ctx.addInitScript(() => localStorage.setItem("usam-lang", "ar"));
+  await mod.page.goto("/admin?tab=moderation");
+  await expect(mod.page.locator("html")).toHaveAttribute("lang", "ar");
+  await submit("احفظ وأبلغ العضو");
+  await expect(mod.page.locator(".toast.toast-error")).toHaveText(/طلبات كثيرة في وقت قصير/);
+  await mod.ctx.close();
+});
