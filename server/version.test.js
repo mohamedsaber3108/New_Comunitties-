@@ -67,7 +67,10 @@ test("SEC-06: GET /health returns the short commit, start time, DB state and no-
   const body = await r.json();
   assert.equal(body.status, "ok");
   assert.equal(body.db, "connected");
-  // This test runs from the repo checkout, so the commit is known.
-  assert.match(body.gitSha, /^[0-9a-f]{12}$/);
+  // From a git checkout the commit is known and matches it; from a tarball or
+  // a Docker build there is no .git, and health says null instead.
+  const sha = readGitSha();
+  if (sha) assert.equal(body.gitSha, sha.slice(0, 12));
+  else assert.equal(body.gitSha, null);
   assert.ok(!Number.isNaN(Date.parse(body.startedAt)));
 });

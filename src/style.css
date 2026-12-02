@@ -1,7 +1,9 @@
 :root {
   font-family: "Tajawal", "DM Sans", sans-serif;
   color: #092522;
-  background: #f7f8f6;
+  /* The page colour sits on html (the canvas), so the fixed brand wash on
+     body::before paints above it. It follows the theme through --bg. */
+  background: var(--bg);
   font-synthesis: none;
   --bg: #f7f8f6;
   --surface: #ffffff;
@@ -19,6 +21,39 @@
   --brand-gold: #d9ad47;
   --brand-deep: #082f2c;
   --success-on-deep: #7fe0b4;
+  /* Design tokens (SHC-01). Spacing is an 8 px scale with a 4 px half step;
+     radii run 4 to 32. New rules use these; old rules move over as they are
+     touched, so nothing changes size in this step. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+  --radius-2xl: 32px;
+  --shadow-sm: 0 2px 8px rgba(34, 46, 37, 0.06);
+  --shadow-lg: 0 24px 60px rgba(34, 46, 37, 0.12);
+  --focus-ring: var(--accent);
+  --focus-ring-width: 3px;
+  /* Brand surfaces (FE-06): a faint gold and teal wash behind the page, a
+     glass header and a teal glow on hovered cards. Tints stay at 8% or
+     less, so text contrast on --bg does not change in practice. */
+  --page-wash:
+    radial-gradient(60rem 30rem at 100% 0%, color-mix(in srgb, var(--brand-gold) 8%, transparent), transparent 70%),
+    radial-gradient(50rem 30rem at 0% 100%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%);
+  /* 93%: light-theme nav text stays at 4.5:1 or more even over a dark band
+     (perks hero, footer, call-to-action card) scrolling under the header. */
+  --header-glass: color-mix(in srgb, var(--header) 93%, transparent);
+  --card-glow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent),
+    0 14px 36px color-mix(in srgb, var(--accent) 16%, transparent);
 }
 :root[lang="en"] {
   font-family: "DM Sans", "Manrope", sans-serif;
@@ -36,6 +71,8 @@
   --dark: #e9f5ef;
   --header: #0c2723;
   --shadow: 0 16px 40px rgba(0, 0, 0, 0.15);
+  --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.2);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.3);
 }
 * {
   box-sizing: border-box;
@@ -45,9 +82,23 @@ html {
 }
 body {
   margin: 0;
-  background: var(--bg);
+  /* Transparent: the colour is on html and the wash on body::before. */
+  background: transparent;
   color: var(--ink);
   min-width: 320px;
+}
+/* The brand wash (FE-06) on its own fixed layer: no repaint on scroll on
+   Android, and iOS keeps it fixed too (it ignores background-attachment). */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--page-wash);
+}
+html[lang="ar"] body::before {
+  transform: scaleX(-1);
 }
 button,
 input,
@@ -74,7 +125,7 @@ button:focus-visible,
 input:focus-visible,
 textarea:focus-visible,
 select:focus-visible {
-  outline: 3px solid var(--accent);
+  outline: var(--focus-ring-width) solid var(--focus-ring);
 }
 p {
   line-height: 1.6;
@@ -223,6 +274,31 @@ strong {
   position: sticky;
   top: 0;
   z-index: 50;
+}
+/* Glass header (FE-06): see-through only where blur works, so text never
+   sits on unblurred page content; solid again for reduced transparency. */
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .site-header {
+    background: var(--header-glass);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2);
+    backdrop-filter: blur(14px) saturate(1.2);
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .site-header {
+    background: var(--header);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+/* Card glow (FE-06): a teal ring and soft glow on hovered or focused cards. */
+.feature:hover,
+.explore-card:hover,
+.explore-card:focus-within,
+.resource-card:focus-within,
+.perk-card:hover,
+.perk-card:focus-within {
+  box-shadow: var(--card-glow);
 }
 .site-header-inner {
   width: min(100% - 64px, 1380px);
@@ -3564,7 +3640,7 @@ strong {
 }
 .resource-card:hover {
   transform: translateY(-4px);
-  box-shadow: var(--shadow);
+  box-shadow: var(--card-glow);
 }
 .resource-card-top {
   display: flex;
