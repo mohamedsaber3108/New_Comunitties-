@@ -116,6 +116,45 @@ const AppContext = createContext(null);
 function useApp() {
   return useContext(AppContext);
 }
+// FE-01b: a page tab kept in the address (?tab=), so browser Back and
+// Forward move between tabs. Only a key in `allowed` is used; anything else
+// falls back. Clicking the open tab adds no history entry.
+function useTabParam(allowed, fallback) {
+  const location = useLocation(),
+    navigate = useNavigate();
+  const asked = new URLSearchParams(location.search).get("tab");
+  const tab = allowed.includes(asked) ? asked : fallback;
+  const setTab = React.useCallback(
+    (key) => {
+      if (key !== tab) navigate({ search: `?tab=${encodeURIComponent(key)}` });
+    },
+    [navigate, tab],
+  );
+  return [tab, setTab];
+}
+// The page to return to after sign-in: a same-site path or /home. Refuses
+// "//host", "/\\host" (browsers treat a backslash like a slash), control
+// characters, and the auth pages themselves.
+function safeReturnPath(from) {
+  if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//")) return "/home";
+  for (const c of from) {
+    const code = c.charCodeAt(0);
+    if (c === "\\" || code < 32 || code === 127) return "/home";
+  }
+  if (/^\/(login|signup|forgot-password|reset-password|verify-email)\b/.test(from)) return "/home";
+  return from;
+}
+// FE-01b: send a signed-out visitor to sign in inside the app (no page
+// reload), and bring them back to this page afterwards (Login reads
+// location.state.from).
+function useAskSignIn() {
+  const location = useLocation(),
+    navigate = useNavigate();
+  return React.useCallback(
+    () => navigate("/login", { state: { from: location.pathname + location.search } }),
+    [navigate, location.pathname, location.search],
+  );
+}
 const personaData = [
   {
     slug: "launchpad",
@@ -1720,8 +1759,17 @@ function Auth({ mode = "login", prompt, redirect }) {
   const navigate = useNavigate(),
     location = useLocation();
   const signup = mode === "signup";
+  // Where to go after signing in: the page the visitor came from, never an
+  // auth page (the reset page passes itself as "from"). Only a same-site
+  // path: one leading "/", no "//", and no backslash or control character
+  // (browsers read "/\\host" like "//host"). It is also sent as the Google
+  // next= value, which the server checks again (server/google.js).
+  const from = location.state?.from;
+  const nextPath = redirect || safeReturnPath(from);
+  // Signed in (now or already): go there. setUser in submit() triggers this
+  // too, so it uses the same target as submit (FE-01b).
   useEffect(() => {
-    if (user) navigate("/home", { replace: true });
+    if (user) navigate(nextPath, { replace: true });
   }, [user]);
   // Google sign-in is offered only when the server has it configured.
   const providers = useData("/auth/providers", 0, !PREVIEW_MODE).data;
@@ -1742,9 +1790,7 @@ function Auth({ mode = "login", prompt, redirect }) {
       }[oauthError] || L("تعذّر تسجيل الدخول عبر Google", "Google sign-in failed"),
     );
   }, [oauthError]);
-  const googleHref = `/api/v1/auth/google/start?next=${encodeURIComponent(
-    redirect || location.state?.from || "/home",
-  )}`;
+  const googleHref = `/api/v1/auth/google/start?next=${encodeURIComponent(nextPath)}`;
   async function submit(e) {
     e.preventDefault();
     setError("");
@@ -1771,7 +1817,7 @@ function Auth({ mode = "login", prompt, redirect }) {
           ? L("مرحبًا بك في USAM Communities", "Welcome to USAM Communities")
           : L("أهلًا بعودتك", "Welcome back"),
       );
-      navigate(redirect || location.state?.from || "/home", { replace: true });
+      navigate(nextPath, { replace: true });
     } catch (e) {
       if (e.message === "mfa_required") setNeedMfa(true);
       setError(
@@ -2295,8 +2341,9 @@ function PostImages({ images }) {
 function PostList({ posts, onChange }) {
   const { user, setToast } = useApp();
   const [t, L] = useText();
+  const askSignIn = useAskSignIn();
   async function toggle(p, type) {
-    if (!user) return location.assign("/login");
+    if (!user) return askSignIn();
     try {
       await api(`/posts/${p.id}/${type}`, {
         method: (type === "reaction" ? p.liked : p.saved) ? "DELETE" : "PUT",
@@ -2884,6 +2931,7 @@ function PostDetail() {
 function Directory({ kind }) {
   const [t, L] = useText();
   const { user, setToast, celebrate, lang } = useApp();
+  const askSignIn = useAskSignIn();
   const [refresh, setRefresh] = useState(0);
   // In-flight guard for Register: one request and one toast per event, even
   // on a double click (ref for the same tick, state to disable the button).
@@ -2961,7 +3009,7 @@ function Directory({ kind }) {
   const Icon = meta[0];
   async function register(e) {
     if (!user) {
-      location.assign("/login");
+      askSignIn();
       return;
     }
     if (registering.current.has(e.id)) return;
@@ -3125,7 +3173,7 @@ function Directory({ kind }) {
                   <button
                     className="text-link button-reset"
                     onClick={async () => {
-                      if (!user) return location.assign("/login");
+                      if (!user) return askSignIn();
                       try {
                         const x = await api(`/offers/${item.id}/claim`, {
                           method: "POST",
@@ -3178,6 +3226,7 @@ function EventDetail() {
   const { id } = useParams();
   const { user, setToast, celebrate, lang } = useApp();
   const [t, L] = useText();
+  const askSignIn = useAskSignIn();
   const [refresh, setRefresh] = useState(0);
   const { data, loading, error } = useData(`/events/${id}`, refresh);
   const e = data?.item;
@@ -3191,7 +3240,7 @@ function EventDetail() {
     [checkingCoupon, setCheckingCoupon] = useState(false);
   async function applyCoupon(ev) {
     ev.preventDefault();
-    if (!user) return location.assign("/login");
+    if (!user) return askSignIn();
     setCheckingCoupon(true);
     setCouponError("");
     try {
@@ -3227,7 +3276,7 @@ function EventDetail() {
       email_verification_required: L("وثّق بريدك أولًا", "Verify your email first"),
     })[code] || code;
   async function action() {
-    if (!user) return location.assign("/login");
+    if (!user) return askSignIn();
     setBusy(true);
     try {
       const cancelling = own && !(paid && own.status === "pending_payment");
@@ -4317,7 +4366,9 @@ function SessionsCard() {
         className="button button-outline"
         onClick={async () => {
           await api("/auth/logout-all", { method: "POST" });
-          location.assign("/login");
+          // A full reload clears the signed-in state; replace (not push) so
+          // Back does not return to a page this tab can no longer show.
+          location.replace("/login");
         }}
       >
         {L("تسجيل الخروج من كل الأجهزة", "Sign out on all devices")}
@@ -4931,7 +4982,20 @@ function Opportunities() {
 function ParticipationPage() {
   const [t, L] = useText();
   const { user, setToast, flag } = useApp();
-  const [tab, setTab] = useState("groups"),
+  // Tabs shown to this member (some depend on a feature flag). The open tab
+  // is in the address (FE-01b).
+  const tabs = [
+    ["groups", L("المجموعات والفروع", "Groups & chapters")],
+    ["rooms", L("طلبات الغرف", "Room applications"), "rooms_applications"],
+    ["searches", L("البحث المحفوظ", "Saved searches"), "saved_searches"],
+    ["preferences", L("تفضيلات الإشعارات", "Notification preferences")],
+    ["partnerships", L("الشراكات", "Partnerships"), "partnership_requests"],
+    ["teams", L("فرق المؤسسات", "Organization teams")],
+  ].filter(([, , flagKey]) => !flagKey || flag(flagKey));
+  const [tab, setTab] = useTabParam(
+      tabs.map(([key]) => key),
+      "groups",
+    ),
     [refresh, setRefresh] = useState(0);
   const [roomText, setRoomText] = useState({}),
     [searchForm, setSearchForm] = useState({ label: "", query: "" });
@@ -4970,19 +5034,11 @@ function ParticipationPage() {
         )}
       />
       <div className="admin-tabs participation-tabs">
-        {[
-          ["groups", L("المجموعات والفروع", "Groups & chapters")],
-          ["rooms", L("طلبات الغرف", "Room applications"), "rooms_applications"],
-          ["searches", L("البحث المحفوظ", "Saved searches"), "saved_searches"],
-          ["preferences", L("تفضيلات الإشعارات", "Notification preferences")],
-          ["partnerships", L("الشراكات", "Partnerships"), "partnership_requests"],
-          ["teams", L("فرق المؤسسات", "Organization teams")],
-        ]
-          .filter(([, , flagKey]) => !flagKey || flag(flagKey))
-          .map(([key, label]) => (
+        {tabs.map(([key, label]) => (
           <button
             key={key}
             className={tab === key ? "active" : ""}
+            aria-current={tab === key ? "page" : undefined}
             onClick={() => setTab(key)}
           >
             {label}
