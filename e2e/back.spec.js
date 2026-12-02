@@ -130,3 +130,39 @@ test("FE-01b: a signed-out visitor who taps Register signs in inside the app and
   await expect(page).toHaveURL(new RegExp(`/events/${id}$`));
   await ctx.close();
 });
+
+test("FE-01b: after sign-in only a same-site path is used; //host and /\\host fall back to /home", async ({ browser }) => {
+  const email = uniqueEmail("back-from");
+  const setupCtx = await browser.newContext();
+  await setupCtx.addInitScript(() => {
+    localStorage.setItem("usam-lang", "en");
+    sessionStorage.setItem("usam-intro-seen", "1");
+  });
+  const setup = await setupCtx.newPage();
+  await signUp(setup, { name: "Back From", email });
+  await verifyEmail(email);
+  await setupCtx.close();
+  // A valid path proves the mechanism; the two bad ones must not be used.
+  for (const [from, landing] of [
+    ["/pricing", /\/pricing$/],
+    ["//evil.example", /\/home$/],
+    ["/\\evil.example", /\/home$/],
+  ]) {
+    const ctx = await browser.newContext();
+    await ctx.addInitScript(() => {
+      localStorage.setItem("usam-lang", "en");
+      sessionStorage.setItem("usam-intro-seen", "1");
+    });
+    const page = await ctx.newPage();
+    await page.goto("/login");
+    // React Router keeps navigate() state in history.state.usr.
+    await page.evaluate((f) => window.history.replaceState({ usr: { from: f }, key: "e2e", idx: 0 }, "", "/login"), from);
+    await page.reload();
+    await page.getByLabel("Email address").fill(email);
+    await page.getByLabel("Password").fill("abcdef1234");
+    await page.locator("button.auth-submit").click();
+    await expect(page, from).toHaveURL(landing);
+    expect(new URL(page.url()).host).toBe(new URL(test.info().project.use.baseURL || page.url()).host);
+    await ctx.close();
+  }
+});

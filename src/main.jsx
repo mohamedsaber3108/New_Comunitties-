@@ -132,6 +132,18 @@ function useTabParam(allowed, fallback) {
   );
   return [tab, setTab];
 }
+// The page to return to after sign-in: a same-site path or /home. Refuses
+// "//host", "/\\host" (browsers treat a backslash like a slash), control
+// characters, and the auth pages themselves.
+function safeReturnPath(from) {
+  if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//")) return "/home";
+  for (const c of from) {
+    const code = c.charCodeAt(0);
+    if (c === "\\" || code < 32 || code === 127) return "/home";
+  }
+  if (/^\/(login|signup|forgot-password|reset-password|verify-email)\b/.test(from)) return "/home";
+  return from;
+}
 // FE-01b: send a signed-out visitor to sign in inside the app (no page
 // reload), and bring them back to this page afterwards (Login reads
 // location.state.from).
@@ -1748,13 +1760,12 @@ function Auth({ mode = "login", prompt, redirect }) {
     location = useLocation();
   const signup = mode === "signup";
   // Where to go after signing in: the page the visitor came from, never an
-  // auth page (the reset page passes itself as "from").
+  // auth page (the reset page passes itself as "from"). Only a same-site
+  // path: one leading "/", no "//", and no backslash or control character
+  // (browsers read "/\\host" like "//host"). It is also sent as the Google
+  // next= value, which the server checks again (server/google.js).
   const from = location.state?.from;
-  const nextPath =
-    redirect ||
-    (typeof from === "string" && from.startsWith("/") && !from.startsWith("//") && !/^\/(login|signup|forgot-password|reset-password|verify-email)\b/.test(from)
-      ? from
-      : "/home");
+  const nextPath = redirect || safeReturnPath(from);
   // Signed in (now or already): go there. setUser in submit() triggers this
   // too, so it uses the same target as submit (FE-01b).
   useEffect(() => {

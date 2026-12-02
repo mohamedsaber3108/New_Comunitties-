@@ -109,6 +109,14 @@ test("start redirects to Google with state, nonce and an S256 PKCE challenge", a
   assert.match(f.flowCookie, /^usam_oauth=/);
 });
 
+// The flow cookie holds the post-login target the server will use.
+const flowNext = (f) => JSON.parse(decodeURIComponent(f.flowCookie.slice("usam_oauth=".length))).next;
+test("FE-01b: next is kept only as a same-site path; //host, /\\host and control characters fall back to /home", async () => {
+  assert.equal(flowNext(await start("/events/3?tab=info")), "/events/3?tab=info");
+  for (const bad of ["//evil.example", "/\\evil.example", "/\\/evil.example", "https://evil.example", "/events\n/x"])
+    assert.equal(flowNext(await start(bad)), "/home", JSON.stringify(bad));
+});
+
 test("a valid Google sign-in creates a verified account, PKCE verifier matches, and redirects to next", async () => {
   const f = await start("/events");
   nextIdToken = signJwt(claims(f));
