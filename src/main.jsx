@@ -8486,18 +8486,30 @@ const ADMIN_TAB_KEYS = [
   "events", "checkin", "offers", "perks", "subscriptions", "payments", "approvals", "plans", "coupons",
   "users", "flags", "cms", "jobs", "status", "roles", "audit",
 ];
+// The admin tab lives in the address (?tab=, FE-01), so each tab is a history
+// entry: Back and Forward move between tabs and a tab link can be shared.
+// ?tab= also opens a tab directly (inbox links use it, COM-ADM-04). Only a tab
+// this role may open is used; anything else falls back to the default.
+function useAdminTab(user) {
+  const location = useLocation(),
+    navigate = useNavigate();
+  const asked = new URLSearchParams(location.search).get("tab");
+  const staffOnly = user.role === "moderator";
+  const allowed = staffOnly ? ["reports", "moderation"] : ADMIN_TAB_KEYS;
+  const tab = allowed.includes(asked) ? asked : staffOnly ? "reports" : "overview";
+  const setTab = React.useCallback(
+    (key) => {
+      if (key !== tab) navigate({ search: `?tab=${encodeURIComponent(key)}` });
+    },
+    [navigate, tab],
+  );
+  return [tab, setTab];
+}
 function AdminPage() {
   const [t, L] = useText();
   const { user, setToast } = useApp();
   const [refresh, setRefresh] = useState(0),
-    // ?tab= opens a tab directly (inbox links use it, COM-ADM-04). Only a tab
-    // this role may open is used; anything else falls back to the default.
-    [tab, setTab] = useState(() => {
-      const asked = new URLSearchParams(window.location.search).get("tab");
-      const staffOnly = user.role === "moderator";
-      const allowed = staffOnly ? ["reports", "moderation"] : ADMIN_TAB_KEYS;
-      return allowed.includes(asked) ? asked : staffOnly ? "reports" : "overview";
-    }),
+    [tab, setTab] = useAdminTab(user),
     [dialog, openDialog] = useReasonDialog(L),
     [selectedChallenge, setSelectedChallenge] = useState(null),
     [form, setForm] = useState({

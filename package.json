@@ -13,6 +13,7 @@
     "start": "node server/index.js",
     "test": "node --test server/*.test.js",
     "docs:api": "node scripts/gen-api-docs.mjs",
+    "audit:deps": "node scripts/dep-scan.mjs",
     "test:e2e": "playwright test",
     "test:all": "npm test && npm run test:e2e",
     "check": "npm run build && npm test",

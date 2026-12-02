@@ -109,4 +109,23 @@ export const paymentLimiter = createLimiter({
   key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
 });
 
-export default { createLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, resetLimiters };
+// Staff moderation writes (mute, ban, lift, appeal decision), per staff
+// member. Tighter than the general write limit: each one notifies a member
+// and may email them.
+export const moderationLimiter = createLimiter({
+  name: "moderation",
+  windowMs: 10 * MIN,
+  max: num(process.env.RATE_LIMIT_MODERATION_PER_10MIN, 30),
+  key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
+});
+
+// A member sending an appeal. One appeal per action is already enforced;
+// this stops a member probing many action ids.
+export const appealLimiter = createLimiter({
+  name: "appeal",
+  windowMs: 60 * MIN,
+  max: num(process.env.RATE_LIMIT_APPEAL_PER_HOUR, 5),
+  key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
+});
+
+export default { createLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, appealLimiter, resetLimiters };
