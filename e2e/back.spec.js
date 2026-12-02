@@ -1,6 +1,7 @@
 // FE-01, TST-06: browser Back returns to the previous page.
+/* global window */ // only inside evaluate() callbacks
 import { test, expect } from "@playwright/test";
-import { uniqueEmail, signUp, verifyEmail, makeAdmin } from "./helpers.js";
+import { uniqueEmail, signUp, verifyEmail, makeAdmin, dbAll } from "./helpers.js";
 
 test.beforeEach(async ({ context }) =>
   context.addInitScript(() => {
@@ -61,4 +62,71 @@ test("admin tabs: each tab is in the address, Back returns to the previous tab",
   // /admin with no ?tab= opens the default tab, Overview.
   await expect(page).not.toHaveURL(/tab=/);
   await expect(page.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+});
+
+test("FE-01b: participation tabs are in the address; Back returns to the previous tab", async ({ page }) => {
+  const email = uniqueEmail("back-part");
+  await signUp(page, { name: "Back Member", email });
+  await verifyEmail(email);
+  await page.goto("/participation");
+  await page.getByRole("button", { name: "Notification preferences", exact: true }).click();
+  await expect(page).toHaveURL(/tab=preferences/);
+  await page.getByRole("button", { name: "Organization teams", exact: true }).click();
+  await expect(page).toHaveURL(/tab=teams/);
+  await page.goBack();
+  await expect(page).toHaveURL(/tab=preferences/);
+  await expect(page.getByRole("button", { name: "Notification preferences", exact: true })).toHaveAttribute("aria-current", "page");
+  await page.goBack();
+  await expect(page).not.toHaveURL(/tab=/);
+  await expect(page.getByRole("button", { name: "Groups & chapters", exact: true })).toHaveAttribute("aria-current", "page");
+});
+
+test("FE-01b: a signed-out visitor who taps Register signs in inside the app and comes back to the event", async ({ browser }) => {
+  // An admin publishes one free event.
+  const adminCtx = await browser.newContext();
+  await adminCtx.addInitScript(() => {
+    localStorage.setItem("usam-lang", "en");
+    sessionStorage.setItem("usam-intro-seen", "1");
+  });
+  const admin = await adminCtx.newPage();
+  const adminEmail = uniqueEmail("back-ev-admin");
+  await signUp(admin, { name: "Back Events", email: adminEmail });
+  await verifyEmail(adminEmail);
+  await makeAdmin(adminEmail, "admin");
+  const title = `Back Meetup ${Date.now()}`;
+  const when = new Date(Date.now() + 5 * 86400_000);
+  const local = new Date(when.getTime() - when.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  await admin.goto("/admin?tab=events");
+  const form = admin.locator("form", { hasText: "Publish an event" });
+  await form.getByLabel("Title").fill(title);
+  await form.getByLabel("Starts at").fill(local);
+  await form.getByRole("button", { name: "Publish" }).click();
+  await expect(admin.locator(".toast", { hasText: "Published" })).toBeVisible();
+  const [{ id }] = await dbAll("SELECT id FROM Events WHERE title = ?", [title]);
+  await adminCtx.close();
+
+  // A member account exists, but this tab is signed out.
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(() => {
+    localStorage.setItem("usam-lang", "en");
+    sessionStorage.setItem("usam-intro-seen", "1");
+  });
+  const email = uniqueEmail("back-ev");
+  const setup = await ctx.newPage();
+  await signUp(setup, { name: "Back Visitor", email });
+  await verifyEmail(email);
+  await setup.close();
+  await ctx.clearCookies();
+  const page = await ctx.newPage();
+  await page.goto(`/events/${id}`);
+  await page.evaluate(() => (window.__noReload = true));
+  await page.getByRole("button", { name: "Register now" }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  // Same page, no reload: the marker is still there.
+  expect(await page.evaluate(() => window.__noReload === true)).toBe(true);
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password").fill("abcdef1234");
+  await page.locator("button.auth-submit").click();
+  await expect(page).toHaveURL(new RegExp(`/events/${id}$`));
+  await ctx.close();
 });
