@@ -645,6 +645,8 @@ test("COM-ADM-04: status view shows set-or-not for integrations, never a value, 
     assert.equal(r.body.backup.count, 2, "empty dumps are not counted");
     assert.ok(Array.isArray(r.body.flags));
     assert.equal(r.body.database.dialect, sequelize.getDialect());
+    // Same 12-character commit as GET /health (null with no .git).
+    assert.ok(r.body.app.gitSha === null || /^[0-9a-f]{7,12}$/.test(r.body.app.gitSha), String(r.body.app.gitSha));
   } finally {
     delete process.env.PAYMOB_API_KEY;
     delete process.env.BACKUP_DIR;

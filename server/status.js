@@ -69,7 +69,8 @@ export function registerStatusRoutes(app, deps) {
         checkedAt: new Date().toISOString(),
         app: {
           env: config.env,
-          gitSha: buildSha(),
+          // Same 12 characters as GET /health, so the two can be compared.
+          gitSha: buildSha()?.slice(0, 12) ?? null,
           startedAt: STARTED_AT.toISOString(),
           uptimeSeconds: Math.round(process.uptime()),
         },
