@@ -555,7 +555,7 @@ function Header() {
           <div className="header-actions">
             <button
               className="icon-btn small"
-              aria-label={L("تغيير اللغة", "Change language")}
+              aria-label={`${L("تغيير اللغة", "Change language")} ${lang === "ar" ? "EN" : "ع"}`}
               onClick={() => setLang(lang === "ar" ? "en" : "ar")}
             >
               <Globe2 size={18} />
@@ -623,7 +623,7 @@ function Footer() {
           </p>
         </div>
         <div>
-          <h4>{t.explore}</h4>
+          <h4 aria-level="2">{t.explore}</h4>
           <Link to="/communities">{t.communities}</Link>
           <Link to="/events">{t.events}</Link>
           <Link to="/programs">{L("البرامج", "Programs")}</Link>
@@ -638,7 +638,7 @@ function Footer() {
           <Link to="/resources">{L("الموارد", "Resources")}</Link>
         </div>
         <div>
-          <h4>{L("المنصة", "Platform")}</h4>
+          <h4 aria-level="2">{L("المنصة", "Platform")}</h4>
           <Link to="/how-it-works">{L("كيف تعمل", "How it works")}</Link>
           <Link to="/about">{L("عن المنصة", "About")}</Link>
           <Link to="/guidelines">{L("قواعد المجتمع", "Guidelines")}</Link>
@@ -654,7 +654,7 @@ function Footer() {
           <Link to="/contact">{L("تواصل معنا", "Contact")}</Link>
         </div>
         <div>
-          <h4>{L("منظومة USAM", "USAM ecosystem")}</h4>
+          <h4 aria-level="2">{L("منظومة USAM", "USAM ecosystem")}</h4>
           <a href="https://usamif.com" target="_blank" rel="noreferrer">
             USAM <ExternalLink size={13} />
           </a>
@@ -1169,7 +1169,7 @@ function Empty({ icon: Icon = Layers, title, body, action, href }) {
       <span className="empty-icon">
         <Icon size={30} strokeWidth={1.4} />
       </span>
-      <h3>{title}</h3>
+      <h3 aria-level="2">{title}</h3>
       {body && <p>{body}</p>}
       {action && href && (
         <Link className="button button-outline" to={href}>
@@ -1646,7 +1646,7 @@ function AppShell({ children }) {
       <a className="skip-link" href="#main">
         {L("انتقل إلى المحتوى", "Skip to content")}
       </a>
-      <aside className={`sidebar ${drawer ? "open" : ""}`}>{side}</aside>
+      <aside className={`sidebar ${drawer ? "open" : ""}`} aria-label={L("القائمة الجانبية", "Side menu")}>{side}</aside>
       {drawer && (
         <div className="drawer-scrim" onClick={() => setDrawer(false)} />
       )}
@@ -1663,10 +1663,10 @@ function AppShell({ children }) {
             USAM <span>/</span> {t.communities}
           </div>
           <div className="topbar-actions">
-            <Link to="/search" className="topbar-search" aria-label={t.search}>
+            <Link to="/search" className="topbar-search">
               <Search size={18} />
               <span>{t.search}</span>
-              <kbd>⌘ K</kbd>
+              <kbd aria-hidden="true">⌘ K</kbd>
             </Link>
             <button
               className="icon-btn"
@@ -1855,7 +1855,7 @@ function Auth({ mode = "login", prompt, redirect }) {
     }
   }
   return (
-    <div className="auth-page">
+    <div className="auth-page" role="main">
       <div className="auth-panel">
         <div className="auth-top">
           <Brand />
@@ -9482,7 +9482,7 @@ function ForgotPasswordPage() {
     }
   }
   return (
-    <div className="auth-page">
+    <div className="auth-page" role="main">
       <div className="auth-panel">
         <div className="auth-top">
           <Brand />
@@ -9587,7 +9587,7 @@ function ResetPasswordPage() {
     );
   }
   return (
-    <div className="auth-page">
+    <div className="auth-page" role="main">
       <div className="auth-panel">
         <div className="auth-top">
           <Brand />

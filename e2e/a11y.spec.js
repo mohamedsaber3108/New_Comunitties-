@@ -24,6 +24,8 @@ const GROUPS = {
   },
   admin: { role: "admin", signedIn: true, pages: ["/admin"] },
 };
+// Rules that must pass on every scanned page (issue #16, FE-03), besides any critical issue.
+const MUST_PASS = ["color-contrast", "label-content-name-mismatch", "landmark-one-main", "region", "heading-order", "landmark-unique"];
 const LANGS = ["ar", "en"];
 const WIDTHS = [360, 1280];
 
@@ -35,6 +37,16 @@ async function scan(page, url, lang, width) {
   // :visible so a hidden heading (a closed drawer) cannot pass the wait early.
   await page.locator("h1:visible, h2:visible").first().waitFor();
   await expect(page.locator(".skeleton-grid")).toHaveCount(0);
+  // The page fade (FE-05) blends colours while it runs; measure after it.
+  // Only animations that end: endless ones (the ticker) never finish.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  );
   const [docLang, dir] = await page.evaluate(() => [document.documentElement.lang, document.documentElement.dir]);
   // evaluate() runs through the browser protocol, so the app CSP (script-src
   // self) stays on and is not weakened for the test.
@@ -101,7 +113,7 @@ test.describe("accessibility baseline", () => {
               const wantDir = lang === "ar" ? "rtl" : "ltr";
               if (r.docLang !== lang || r.dir !== wantDir)
                 problems.push(`${url} ${width}px: html lang=${r.docLang} dir=${r.dir}, expected ${lang}/${wantDir}`);
-              for (const v of r.violations.filter((x) => x.impact === "critical"))
+              for (const v of r.violations.filter((x) => x.impact === "critical" || MUST_PASS.includes(x.id)))
                 problems.push(`${url} ${width}px: ${v.id}`);
               if (width === 360 && r.overflow > 0) problems.push(`${url} 360px: sideways scroll ${r.overflow}px`);
             }
