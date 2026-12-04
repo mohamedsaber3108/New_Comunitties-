@@ -91,6 +91,7 @@ const ADMIN = [
   ["GET", "/admin/inbox", "server/status.js (COM-ADM-04)"],
   ["POST", "/admin/inbox/reports_open/ack", "server/status.js (COM-ADM-04)"],
   ["GET", "/admin/analytics", "server/analytics.js:21"],
+  ["GET", "/admin/events/summary?days=7", "server/events.js (COM-SHC-05)"],
   ["GET", "/admin/coupons", "server/coupons.js:252"],
   ["POST", "/admin/coupons", "server/coupons.js:262"],
   ["PATCH", "/admin/coupons/1", "server/coupons.js:275"],

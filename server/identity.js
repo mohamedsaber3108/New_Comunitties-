@@ -35,6 +35,7 @@ import { forgotLimiter } from "./ratelimit.js";
 import { checkSecondFactor } from "./mfa.js";
 import storage from "./storage.js";
 import { destroyAssets } from "./media.js";
+import { track } from "./events.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -68,8 +69,10 @@ export function registerIdentityRoutes(app, deps) {
       if (!row) return fail(res, 400, "invalid_or_expired_token");
       const user = await User.findByPk(row.UserId);
       if (!user || user.isDeleted) return fail(res, 404, "not_found");
-      if (!user.emailVerified)
+      if (!user.emailVerified) {
         await user.update({ emailVerified: true, emailVerifiedAt: new Date() });
+        track("email_verified", user);
+      }
       res.json({ ok: true, verified: true });
     } catch (e) {
       next(e);

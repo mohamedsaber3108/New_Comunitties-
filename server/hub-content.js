@@ -13,6 +13,7 @@
 // 409, so two admins cannot overwrite each other. Text only: no HTML, no
 // images; the page renders it as React text.
 import { programs, rooms, partners } from "../src/hub-content.js";
+import { track } from "./events.js";
 
 const BUILTIN = { programs, rooms, partners };
 const PERSONAS = ["launchpad", "freelancespace", "hrconnect", "studentzone"];
@@ -213,14 +214,17 @@ export function registerHubContentRoutes(app, deps) {
   app.post("/api/v1/admin/hub-content/publish", auth, admin, async (req, res, next) => {
     try {
       const note = clean(req.body?.note, 200);
+      let published = null;
       await write(req, res, async (transaction, next) => {
         const draft = await HubContentVersion.findOne({ where: { status: "draft" }, transaction });
         if (!draft) return bail(404, "no_draft");
+        published = next;
         await HubContentVersion.update({ status: "archived" }, { where: { status: "published" }, transaction });
         await swap(draft, { status: "published", version: next, publishedById: req.user.id, publishedAt: new Date(), note: note || draft.note }, { status: "draft" }, transaction);
         await audit(req, "hub_content_publish", "hub_content", draft.id, `v${next}: ${note || draft.note}`.slice(0, 240), transaction);
         return { item: view(draft, true), latestVersion: next };
       });
+      if (published && res.statusCode === 200) track("hub_content_publish", req.user, { version: published });
     } catch (e) {
       next(e);
     }

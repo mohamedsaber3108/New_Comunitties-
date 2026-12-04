@@ -17,6 +17,7 @@
 
 import { publish } from "./realtime.js";
 import { logger } from "./logger.js";
+import { track } from "./events.js";
 
 const RANK = { member: 0, moderator: 1, admin: 2, super_admin: 3 };
 
@@ -324,6 +325,7 @@ export function registerModerationRoutes(app, deps) {
         await audit(req, "appeal_create", "appeal", row.id, a.kind, transaction);
         return row;
       });
+      track("appeal_create", req.user);
       res.status(201).json({ ok: true, id: ap.id });
     } catch (e) {
       if (e?.name === "SequelizeUniqueConstraintError") return fail(res, 409, "appeal_exists");

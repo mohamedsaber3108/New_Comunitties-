@@ -151,6 +151,8 @@ export const User = sequelize.define("User", {
   mfaLastStep: { type: DataTypes.BIGINT },
   // --- Future SSO (nullable now; no behavior change) -------------------
   googleId: { type: DataTypes.STRING(64) },
+  // "Help improve the hub" (COM-SHC-05). Off until the member turns it on.
+  analyticsConsent: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   authProvider: {
     type: DataTypes.ENUM("password", "google"),
     defaultValue: "password",
@@ -473,6 +475,21 @@ export const AdminInboxAck = sequelize.define(
     fingerprint: { type: DataTypes.STRING(120), allowNull: false },
   },
   { indexes: [{ unique: true, fields: ["UserId", "key"] }] },
+);
+// First-party product events (COM-SHC-05, matrix SHC-11). Written only when
+// EVENTS_ENABLED=true (see server/events.js and docs/EVENTS.md). UserId is
+// null unless the member agreed (consent); props holds ids and enums only.
+export const ProductEvent = sequelize.define(
+  "ProductEvent",
+  {
+    ...common,
+    name: { type: DataTypes.STRING(40), allowNull: false },
+    schemaVersion: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
+    product: { type: DataTypes.STRING(20), allowNull: false, defaultValue: "communities" },
+    consent: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    props: { type: DataTypes.TEXT, allowNull: false, defaultValue: "{}" },
+  },
+  { indexes: [{ fields: ["createdAt"] }, { fields: ["name", "createdAt"] }, { fields: ["UserId"] }] },
 );
 export const ContactRequest = sequelize.define("ContactRequest", {
   ...common,
@@ -922,6 +939,8 @@ Notification.belongsTo(User);
 Report.belongsTo(User);
 AuditLog.belongsTo(User);
 AdminInboxAck.belongsTo(User);
+// Nullable: no UserId without consent.
+ProductEvent.belongsTo(User, { foreignKey: { name: "UserId", allowNull: true }, onDelete: "SET NULL" });
 ModerationAction.belongsTo(User);
 ModerationAction.belongsTo(Community);
 ModerationAction.hasOne(ModerationAppeal);
