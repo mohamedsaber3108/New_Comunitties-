@@ -6,6 +6,7 @@
 // email or phone. Cells that could run as a spreadsheet formula are quoted.
 import { createLimiter } from "./ratelimit.js";
 import { checkSecondFactor } from "./mfa.js";
+import { track } from "./events.js";
 
 // EXPORT_MAX_ROWS lowers the cap in tests; production keeps 10000.
 export const MAX_ROWS = Number(process.env.EXPORT_MAX_ROWS) || 10000;
@@ -87,6 +88,7 @@ export function registerExportRoutes(app, deps) {
       const rows = await KINDS[kind].rows();
       if (rows.length > MAX_ROWS) return fail(res, 409, "export_too_large");
       await audit(req, `export_${kind}`, "export", kind, `rows:${rows.length} via:${factor.via} reason:${reason}`);
+      track("export_create", me, { dataset: kind });
       const day = new Date().toISOString().slice(0, 10);
       res.set("Content-Type", "text/csv; charset=utf-8");
       res.set("Content-Disposition", `attachment; filename="usam-${kind}-${day}.csv"`);
