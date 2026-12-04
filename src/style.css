@@ -3585,17 +3585,6 @@ strong {
 .usam-stagger {
   animation: usam-stagger-in var(--usam-motion-duration-page-fade) var(--usam-motion-easing-standard) calc(var(--i, 0) * 30ms) backwards;
 }
-.persona-grid.listing > :nth-child(-n + 8) {
-  animation: usam-stagger-in var(--usam-motion-duration-page-fade) var(--usam-motion-easing-standard) calc((var(--i, 0)) * 30ms) backwards;
-}
-.persona-grid.listing > :nth-child(1) { --i: 0; }
-.persona-grid.listing > :nth-child(2) { --i: 1; }
-.persona-grid.listing > :nth-child(3) { --i: 2; }
-.persona-grid.listing > :nth-child(4) { --i: 3; }
-.persona-grid.listing > :nth-child(5) { --i: 4; }
-.persona-grid.listing > :nth-child(6) { --i: 5; }
-.persona-grid.listing > :nth-child(7) { --i: 6; }
-.persona-grid.listing > :nth-child(8) { --i: 7; }
 .analytics-bars span {
   transform-origin: bottom;
   animation: usam-bar-grow-y var(--usam-motion-duration-chart-draw) var(--usam-motion-easing-standard) backwards;
@@ -3609,7 +3598,6 @@ strong {
 }
 @media (prefers-reduced-motion: reduce) {
   .usam-stagger,
-  .persona-grid.listing > *,
   .analytics-bars span,
   .analytics-seg-bar i,
   .admin-palette-box,

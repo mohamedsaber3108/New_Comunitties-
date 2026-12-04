@@ -23,6 +23,16 @@ async function contrast(page, url, theme, lang) {
     const name = `contrast-${theme}-${lang}-${url.replace(/\W+/g, "_") || "home"}.png`;
     await page.screenshot({ path: path.join(process.env.E2E_DIR, name), fullPage: true });
   }
+  // Fades and staggers (FE-05) blend colours while they run, so wait until every
+  // finite animation is done. Endless ones (the ticker) never finish.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  );
   await page.evaluate(axeSource);
   return page.evaluate(async () => {
     const r = await window.axe.run(document, { runOnly: ["color-contrast"], resultTypes: ["violations"] });

@@ -670,14 +670,15 @@ function SectionHead({ eyebrow, title, body, action, href }) {
     </div>
   );
 }
-function PersonaCard({ item, large = false }) {
+function PersonaCard({ item, large = false, st }) {
   const { lang } = useApp();
   const [t, L] = useText();
   const Icon = item.icon;
   return (
     <Link
       to={`/communities/${item.slug}`}
-      className={`persona-card ${item.color} ${large ? "large" : ""}`}
+      className={`persona-card ${item.color} ${large ? "large" : ""}${st?.className || ""}`}
+      style={st?.style}
     >
       <div className="persona-card-top">
         <span>{item.num} / 04</span>
@@ -1309,6 +1310,7 @@ function useData(url, refresh = 0, enabled = true) {
 }
 function Communities() {
   const [t, L] = useText();
+  const st = useStagger(personaData.map((p) => ({ id: p.slug })), "communities");
   return (
     <>
       <PageHero
@@ -1322,8 +1324,8 @@ function Communities() {
       />
       <div className="wrap page-content">
         <div className="persona-grid listing">
-          {personaData.map((item) => (
-            <PersonaCard large key={item.slug} item={item} />
+          {personaData.map((item, i) => (
+            <PersonaCard large key={item.slug} item={item} st={st(item.slug, i)} />
           ))}
         </div>
       </div>

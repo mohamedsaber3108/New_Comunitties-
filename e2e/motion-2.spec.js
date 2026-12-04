@@ -76,6 +76,24 @@ test("member results: first 8 stagger 30 ms apart; Load more and the rest do not
   }
 });
 
+test("community list: cards stagger 30 ms apart; none when reduced", async ({ browser }) => {
+  for (const reduce of [false, true]) {
+    const ctx = await browser.newContext(reduce ? { reducedMotion: "reduce" } : {});
+    await useEnglish(ctx);
+    const page = await ctx.newPage();
+    await page.goto("/communities");
+    const cards = page.locator(".persona-grid.listing .persona-card");
+    await expect(cards).toHaveCount(4);
+    const anim = (i) => cards.nth(i).evaluate((c) => ({ name: getComputedStyle(c).animationName, delay: getComputedStyle(c).animationDelay }));
+    if (reduce) expect((await anim(1)).name).toBe("none");
+    else {
+      expect(await anim(0)).toEqual({ name: "usam-stagger-in", delay: "0s" });
+      expect(await anim(3)).toEqual({ name: "usam-stagger-in", delay: "0.09s" });
+    }
+    await ctx.close();
+  }
+});
+
 test("charts: bars draw in over 0.6 s on first view; none when reduced; the table is unchanged", async ({ browser }) => {
   for (const reduce of [false, true]) {
     const ctx = await browser.newContext(reduce ? { reducedMotion: "reduce" } : {});
