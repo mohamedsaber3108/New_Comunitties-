@@ -134,6 +134,46 @@ test.describe("emoji picker accessibility", () => {
   }
 });
 
+// COM-ADM-09: the open admin palette (light and dark) has no axe violation and
+// does not make the page scroll sideways at 320 px.
+test.describe("admin palette accessibility", () => {
+  test.setTimeout(120_000);
+  for (const lang of LANGS) {
+    test(`open palette, ${lang}`, async ({ browser }) => {
+      const { ctx, page } = await openPage(browser, lang, { role: "super_admin", signedIn: true });
+      try {
+        await page.setViewportSize({ width: 320, height: 800 });
+        await page.goto("/admin");
+        await page.locator("h1:visible").first().waitFor();
+        await page.keyboard.press("Control+k");
+        await page.getByRole("dialog").getByRole("combobox").waitFor();
+        await page.evaluate(axeSource);
+        for (const theme of ["light", "dark"]) {
+          await page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
+          // The dialog fades in; measure colours after it ends.
+          await page.evaluate(() =>
+            Promise.all(
+              document
+                .getAnimations()
+                .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+                .map((a) => a.finished.catch(() => {})),
+            ),
+          );
+          const bad = await page.evaluate(async () => {
+            const r = await window.axe.run(document.querySelector(".admin-palette-box"), { resultTypes: ["violations"] });
+            return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+          });
+          expect(bad, theme).toEqual([]);
+        }
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(overflow).toBeLessThanOrEqual(0);
+      } finally {
+        await ctx.close();
+      }
+    });
+  }
+});
+
 test.describe("accessibility baseline", () => {
   test.setTimeout(240_000);
   for (const lang of LANGS) {

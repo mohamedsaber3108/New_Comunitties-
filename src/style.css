@@ -2380,6 +2380,94 @@ strong {
   overflow-x: visible;
   margin-bottom: 0;
 }
+/* COM-ADM-09: admin Cmd+K palette. Existing tokens only. */
+.admin-palette-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--space-3);
+}
+.admin-palette-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.admin-palette-btn kbd {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xs);
+  padding: 1px 6px;
+  font-size: 11px;
+  font-family: inherit;
+}
+.admin-palette {
+  position: fixed;
+  z-index: 500;
+  inset: 0;
+  display: grid;
+  align-items: start;
+  justify-items: center;
+  padding: 12vh var(--space-3) var(--space-3);
+}
+.admin-palette-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(3, 18, 16, 0.58);
+  animation: usam-fade-in var(--usam-motion-duration-dialog) var(--usam-motion-easing-standard) backwards;
+}
+.admin-palette-box {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: var(--space-2);
+  inline-size: min(100%, 520px);
+  max-block-size: 76vh;
+  overflow-y: auto;
+  padding: var(--space-4);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
+  animation: usam-fade-in var(--usam-motion-duration-dialog) var(--usam-motion-easing-standard) backwards;
+}
+.admin-palette-box input {
+  inline-size: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  color: var(--ink);
+  background: var(--bg);
+}
+.admin-palette-box ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+}
+.admin-palette-box li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: 10px var(--space-3);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  cursor: pointer;
+}
+.admin-palette-box li small {
+  color: var(--muted);
+}
+.admin-palette-box li.active {
+  background: #082f2c;
+  color: #fff;
+}
+.admin-palette-box li.active small {
+  color: #fff;
+}
+.admin-palette-box p {
+  margin: 0;
+  font-size: 12px;
+}
 .chart-table {
   margin-block-start: 6px;
   font-size: 12px;

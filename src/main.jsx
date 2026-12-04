@@ -9008,6 +9008,207 @@ function AdminHealthPanel() {
     </div>
   );
 }
+// Admin sections in labelled groups, in the language L/t give (the tab bar and
+// the Cmd+K palette both read this list, COM-ADM-09).
+function adminNavGroups(L, t) {
+  return [
+    [L("نظرة عامة", "Overview"), [["overview", L("نظرة عامة", "Overview")], ["analytics", L("التحليلات", "Analytics")], ["health", L("صحة المجتمع", "Community health")]]],
+    [
+      L("المجتمع", "Community"),
+      [
+        ["reports", L("البلاغات", "Reports")],
+        ["moderation", L("الكتم والحظر", "Moderation")],
+        ["contact", L("التواصل", "Contact")],
+        ["mentors", t.mentors],
+        ["organizations", t.organizations],
+        ["challenges", L("التحديات", "Challenges")],
+        ["content", L("المجموعات والغرف", "Groups & rooms")],
+        ["workflows", L("مسارات التشغيل", "Workflows")],
+      ],
+    ],
+    [
+      L("الفعاليات والعروض", "Events and offers"),
+      [
+        ["events", t.events],
+        ["checkin", L("تسجيل الحضور", "Check-in")],
+        ["offers", t.offers],
+        ["perks", L("مزايا الأعضاء", "Member perks")],
+      ],
+    ],
+    [
+      L("المال", "Money"),
+      [
+        ["subscriptions", L("الاشتراكات", "Subscriptions")],
+        ["payments", L("المدفوعات", "Payments")],
+        ["approvals", L("الموافقات", "Approvals")],
+        ["plans", L("الخطط", "Plans")],
+        ["coupons", L("أكواد الخصم", "Promo codes")],
+      ],
+    ],
+    [
+      L("المنصة", "Platform"),
+      [
+        ["users", L("المستخدمون", "Users")],
+        ["flags", L("الميزات", "Feature flags")],
+        ["cms", L("المحتوى", "CMS")],
+        ["jobs", L("المهام الخلفية", "Background jobs")],
+        ["status", L("حالة النظام", "System status")],
+        ["roles", L("الأدوار", "Roles")],
+        ["audit", L("سجل التدقيق", "Audit log")],
+        ["exports", L("التصدير", "Exports")],
+      ],
+    ],
+  ];
+}
+// Only the tabs this role may open (same rule for the tab bar and the palette).
+function visibleAdminGroups(groups, user) {
+  const isAdminRole = ["admin", "super_admin"].includes(user.role);
+  return groups
+    .map(([label, tabs]) => [label, tabs.filter(([k]) => (k !== "exports" || user.role === "super_admin") && (isAdminRole || k === "reports" || k === "moderation"))])
+    .filter(([, tabs]) => tabs.length);
+}
+// COM-ADM-09 (ADM-09): Cmd+K / Ctrl+K jump to an admin tab. Mounted only in
+// Admin, so Ctrl+K elsewhere still opens search. Names match in Arabic and
+// English whatever the page language; plain substring match, no library.
+function AdminPalette({ user, setTab }) {
+  const [, L] = useText();
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const [active, setActive] = useState(0);
+  const boxRef = React.useRef(null);
+  const firstRef = React.useRef(null);
+  const btnRef = React.useRef(null);
+  const wasOpen = React.useRef(false);
+  const close = React.useCallback(() => {
+    setOpen(false);
+    setQ("");
+    setActive(0);
+  }, []);
+  useDialogFocus(open, boxRef, firstRef, close);
+  const flat = (g) => visibleAdminGroups(g, user).flatMap(([label, tabs]) => tabs.map(([key, name]) => ({ key, name, group: label })));
+  const arItems = flat(adminNavGroups((a) => a, labels.ar));
+  const enItems = flat(adminNavGroups((a, b) => b, labels.en));
+  const items = arItems.map((x, i) => ({ key: x.key, ar: x.name, en: enItems[i].name, name: L(x.name, enItems[i].name), group: L(x.group, enItems[i].group) }));
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? items.filter((x) => x.ar.includes(needle) || x.en.toLowerCase().includes(needle) || x.key.includes(needle)) : items;
+  const current = shown[Math.min(active, shown.length - 1)];
+  const go = (item) => {
+    close();
+    if (item) setTab(item.key);
+  };
+  useEffect(() => {
+    function onKey(e) {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      if (e.key.toLowerCase() !== "k" && e.code !== "KeyK") return;
+      // Another modal (reason dialog) is open: leave the key alone.
+      if (!boxRef.current && document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      // Runs before the app-wide Ctrl+K (open search) listener; stop it here.
+      e.stopPropagation();
+      setOpen((o) => {
+        if (o) {
+          setQ("");
+          setActive(0);
+        }
+        return !o;
+      });
+    }
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, []);
+  useEffect(() => {
+    // After closing, focus is back on the element that had it; if that was
+    // nothing (the page body), put it on the header button.
+    if (wasOpen.current && !open && (!document.activeElement || document.activeElement === document.body)) btnRef.current?.focus();
+    wasOpen.current = open;
+  }, [open]);
+  useEffect(() => {
+    if (open) document.getElementById("admin-palette-opt-active")?.scrollIntoView?.({ block: "nearest" });
+  }, [open, active, q]);
+  const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || "");
+  const onInputKey = (e) => {
+    const n = shown.length;
+    if (e.key === "ArrowDown" && n) {
+      e.preventDefault();
+      setActive((Math.min(active, n - 1) + 1) % n);
+    } else if (e.key === "ArrowUp" && n) {
+      e.preventDefault();
+      setActive((Math.min(active, n - 1) - 1 + n) % n);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      go(current);
+    }
+  };
+  return (
+    <>
+      <button
+        type="button"
+        ref={btnRef}
+        className="button button-outline admin-palette-btn"
+        aria-haspopup="dialog"
+        aria-keyshortcuts="Control+K Meta+K"
+        onClick={() => setOpen(true)}
+      >
+        <Search size={16} aria-hidden="true" />
+        {L("انتقال سريع", "Quick jump")}
+        <kbd aria-hidden="true">{mac ? "⌘K" : "Ctrl K"}</kbd>
+      </button>
+      {open && (
+        <div className="admin-palette">
+          <div className="admin-palette-scrim" onClick={close} aria-hidden="true" />
+          <div className="admin-palette-box" role="dialog" aria-modal="true" aria-label={L("انتقال سريع في الإدارة", "Admin quick jump")} ref={boxRef} tabIndex={-1}>
+            <input
+              ref={firstRef}
+              type="text"
+              role="combobox"
+              aria-label={L("اكتب اسم القسم", "Type a section name")}
+              aria-expanded={shown.length > 0}
+              aria-controls={shown.length ? "admin-palette-list" : undefined}
+              aria-activedescendant={current ? "admin-palette-opt-active" : undefined}
+              aria-autocomplete="list"
+              autoComplete="off"
+              spellCheck={false}
+              dir="auto"
+              value={q}
+              placeholder={L("اكتب اسم القسم…", "Type a section name…")}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setActive(0);
+              }}
+              onKeyDown={onInputKey}
+            />
+            {shown.length > 0 ? (
+              <ul role="listbox" id="admin-palette-list" aria-label={L("أقسام الإدارة", "Admin sections")}>
+                {shown.map((x) => {
+                  const on = x === current;
+                  return (
+                    <li
+                      role="option"
+                      key={x.key}
+                      id={on ? "admin-palette-opt-active" : undefined}
+                      aria-selected={on}
+                      className={on ? "active" : ""}
+                      onMouseMove={() => setActive(shown.indexOf(x))}
+                      onClick={() => go(x)}
+                    >
+                      <span>{x.name}</span>
+                      <small>{x.group}</small>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="muted" role="status">
+                {L("لا يوجد قسم بهذا الاسم", "No section matches")}
+              </p>
+            )}
+            <p className="admin-palette-hint muted">{L("الأسهم للتنقل، Enter للفتح، Esc للإغلاق", "Arrows move, Enter opens, Esc closes")}</p>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
 function AdminPage() {
   const [t, L] = useText();
   const { user, setToast } = useApp();
@@ -9119,57 +9320,11 @@ function AdminPage() {
           before, sorted into labelled groups. Moderators only work the reports
           queue; every other tab calls admin-only endpoints (the server
           enforces this regardless). */}
+      <div className="admin-palette-bar">
+        <AdminPalette user={user} setTab={setTab} />
+      </div>
       <nav className="admin-nav" aria-label={L("أقسام الإدارة", "Admin sections")}>
-        {[
-          [L("نظرة عامة", "Overview"), [["overview", L("نظرة عامة", "Overview")], ["analytics", L("التحليلات", "Analytics")], ["health", L("صحة المجتمع", "Community health")]]],
-          [
-            L("المجتمع", "Community"),
-            [
-              ["reports", L("البلاغات", "Reports")],
-              ["moderation", L("الكتم والحظر", "Moderation")],
-              ["contact", L("التواصل", "Contact")],
-              ["mentors", t.mentors],
-              ["organizations", t.organizations],
-              ["challenges", L("التحديات", "Challenges")],
-              ["content", L("المجموعات والغرف", "Groups & rooms")],
-              ["workflows", L("مسارات التشغيل", "Workflows")],
-            ],
-          ],
-          [
-            L("الفعاليات والعروض", "Events and offers"),
-            [
-              ["events", t.events],
-              ["checkin", L("تسجيل الحضور", "Check-in")],
-              ["offers", t.offers],
-              ["perks", L("مزايا الأعضاء", "Member perks")],
-            ],
-          ],
-          [
-            L("المال", "Money"),
-            [
-              ["subscriptions", L("الاشتراكات", "Subscriptions")],
-              ["payments", L("المدفوعات", "Payments")],
-              ["approvals", L("الموافقات", "Approvals")],
-              ["plans", L("الخطط", "Plans")],
-              ["coupons", L("أكواد الخصم", "Promo codes")],
-            ],
-          ],
-          [
-            L("المنصة", "Platform"),
-            [
-              ["users", L("المستخدمون", "Users")],
-              ["flags", L("الميزات", "Feature flags")],
-              ["cms", L("المحتوى", "CMS")],
-              ["jobs", L("المهام الخلفية", "Background jobs")],
-              ["status", L("حالة النظام", "System status")],
-              ["roles", L("الأدوار", "Roles")],
-              ["audit", L("سجل التدقيق", "Audit log")],
-              ["exports", L("التصدير", "Exports")],
-            ],
-          ],
-        ]
-          .map(([label, tabs]) => [label, tabs.filter(([k]) => (k !== "exports" || user.role === "super_admin") && (isAdminRole || k === "reports" || k === "moderation"))])
-          .filter(([, tabs]) => tabs.length)
+        {visibleAdminGroups(adminNavGroups(L, t), user)
           .map(([label, tabs]) => (
             <div className="admin-nav-group" role="group" aria-label={label} key={label}>
               <span className="admin-nav-label" aria-hidden="true">

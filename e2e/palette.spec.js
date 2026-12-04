@@ -1,0 +1,164 @@
+// COM-ADM-09 (matrix ADM-09): the admin Cmd+K / Ctrl+K jump palette.
+/* global document */ // used only inside page.evaluate() callbacks
+import { test, expect } from "@playwright/test";
+import { uniqueEmail, signUp, verifyEmail, makeAdmin } from "./helpers.js";
+
+async function person(browser, role, lang = "en") {
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(() => {
+    localStorage.setItem("usam-lang", "en");
+    sessionStorage.setItem("usam-intro-seen", "1");
+  });
+  const page = await ctx.newPage();
+  const email = uniqueEmail(`palette-${role}`);
+  await signUp(page, { name: "Palette Tester", email });
+  await verifyEmail(email);
+  await makeAdmin(email, role);
+  // Added last, so it runs last on every navigation and wins.
+  await ctx.addInitScript((l) => localStorage.setItem("usam-lang", l), lang);
+  return { ctx, page };
+}
+
+test("Ctrl+K opens, typing audit then Enter opens the audit tab; Esc returns focus", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { ctx, page } = await person(browser, "super_admin");
+  try {
+    await page.goto("/admin");
+    const button = page.getByRole("button", { name: /Quick jump/ });
+    await expect(button).toBeVisible();
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog", { name: "Admin quick jump" });
+    await expect(dialog).toBeVisible();
+    // Ctrl+K inside Admin opens the palette, not the search page.
+    await expect(page).toHaveURL(/\/admin/);
+    const box = dialog.getByRole("combobox");
+    await expect(box).toBeFocused();
+    await box.fill("audit");
+    await expect(dialog.getByRole("option")).toHaveCount(1);
+    await expect(box).toHaveAttribute("aria-activedescendant", "admin-palette-opt-active");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/tab=audit/);
+    await expect(dialog).toHaveCount(0);
+
+    // Esc closes and focus goes back to where it was (the header button).
+    await button.focus();
+    await page.keyboard.press("Control+k");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(button).toBeFocused();
+    // Opened from the page body: focus still lands on the button.
+    await page.locator("body").click({ position: { x: 2, y: 2 } });
+    await page.keyboard.press("Control+k");
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(button).toBeFocused();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a moderator is not offered Exports; only the tabs the role can open", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { ctx, page } = await person(browser, "moderator");
+  try {
+    await page.goto("/admin");
+    await expect(page.getByRole("button", { name: /Quick jump/ })).toBeVisible();
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog", { name: "Admin quick jump" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("option")).toHaveText([/Reports/, /Moderation/]);
+    await dialog.getByRole("combobox").fill("export");
+    await expect(dialog.getByRole("option")).toHaveCount(0);
+    await expect(dialog.getByRole("status")).toBeVisible();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("arrows move and wrap around", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { ctx, page } = await person(browser, "admin");
+  try {
+    await page.goto("/admin");
+    // An admin (not super admin) has no Exports tab.
+    await expect(page.getByRole("button", { name: /Quick jump/ })).toBeVisible();
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog", { name: "Admin quick jump" });
+    const options = dialog.getByRole("option");
+    await expect(options.first()).toHaveAttribute("aria-selected", "true");
+    const n = await options.count();
+    await page.keyboard.press("ArrowUp");
+    await expect(options.nth(n - 1)).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowDown");
+    await expect(options.first()).toHaveAttribute("aria-selected", "true");
+    await page.keyboard.press("ArrowDown");
+    await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByRole("option", { name: /Exports/ })).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("Arabic name matches while the page is English, and the Arabic page lists Arabic names", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { ctx, page } = await person(browser, "super_admin");
+  try {
+    await page.goto("/admin");
+    await expect(page.getByRole("button", { name: /Quick jump/ })).toBeVisible();
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog", { name: "Admin quick jump" });
+    await dialog.getByRole("combobox").fill("التدقيق");
+    await expect(dialog.getByRole("option")).toHaveCount(1);
+    await expect(dialog.getByRole("option")).toContainText("Audit log");
+  } finally {
+    await ctx.close();
+  }
+  const ar = await person(browser, "super_admin", "ar");
+  try {
+    await ar.page.goto("/admin");
+    await expect(ar.page.locator("html")).toHaveAttribute("dir", "rtl");
+    await expect(ar.page.getByRole("button", { name: /انتقال سريع/ })).toBeVisible();
+    await ar.page.keyboard.press("Control+k");
+    const dialog = ar.page.getByRole("dialog");
+    await dialog.getByRole("combobox").fill("audit");
+    await expect(dialog.getByRole("option")).toContainText("سجل التدقيق");
+    await ar.page.keyboard.press("Enter");
+    await expect(ar.page).toHaveURL(/tab=audit/);
+  } finally {
+    await ar.ctx.close();
+  }
+});
+
+test("the header button opens it at 320 px without sideways scroll", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { ctx, page } = await person(browser, "admin");
+  try {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await page.goto("/admin");
+    await page.getByRole("button", { name: /Quick jump/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Admin quick jump" });
+    await expect(dialog).toBeVisible();
+    const box = await dialog.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(320);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    await dialog.getByRole("option", { name: /Users/ }).click();
+    await expect(page).toHaveURL(/tab=users/);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("Ctrl+K outside Admin still opens search", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { ctx, page } = await person(browser, "admin");
+  try {
+    await page.goto("/home");
+    await page.keyboard.press("Control+k");
+    await expect(page).toHaveURL(/\/search/);
+  } finally {
+    await ctx.close();
+  }
+});
