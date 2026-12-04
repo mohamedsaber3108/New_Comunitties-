@@ -110,10 +110,14 @@ test("Tabs (admin): roles, roving tabindex, arrows, Home and End, ?tab= with Bac
     await checkArrows(page, list, "ArrowRight", "ArrowLeft");
     // Arrows only move focus; Enter opens the focused tab.
     await expect(open).toHaveText("Audit log");
-    await list.getByRole("tab").first().focus();
+    // Read the name before pressing Enter, so the expected tab never depends on
+    // when the page redraws (the URL changes a moment before the selected tab).
+    const firstTab = list.getByRole("tab").first();
+    const first = (await firstTab.textContent()).trim();
+    await firstTab.focus();
     await page.keyboard.press("Enter");
     await expect(page).not.toHaveURL(/tab=audit/);
-    const first = await page.getByRole("tab", { selected: true }).textContent();
+    await expect(page.getByRole("tab", { selected: true })).toHaveText(first);
     await expect(page.getByRole("tab", { selected: true })).toHaveCount(1);
     await page.goBack();
     await expect(page).toHaveURL(/tab=audit/);
