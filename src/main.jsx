@@ -1702,6 +1702,7 @@ function AppShell({ children }) {
         <main id="main" className="app-main" tabIndex="-1" ref={fadeRef}>
           {children}
         </main>
+        <AutoTour />
       </div>
       <nav
         className="bottom-nav"
@@ -9615,8 +9616,106 @@ const helpProducts = [
   { name: "USAM Freelancing", href: "https://freelancing-platform.usamif.com" },
   { name: "USAM Kids", href: null },
 ];
-function HelpPage() {
+// FE-10 first-run tour: 3 steps, shown once per signed-in member. The seen
+// flag lives in this browser only (localStorage), so no server change.
+const tourKey = (id) => `usam-tour-seen-${id}`;
+function tourSeen(id) {
+  try {
+    return localStorage.getItem(tourKey(id)) === "1";
+  } catch {
+    return true; // storage blocked: never nag on every page
+  }
+}
+function markTourSeen(id) {
+  try {
+    localStorage.setItem(tourKey(id), "1");
+  } catch {
+    /* storage blocked: nothing to remember */
+  }
+}
+function FirstRunTour({ userId, onClose }) {
   const [, L] = useText();
+  const [step, setStep] = useState(0);
+  const boxRef = React.useRef(null);
+  const nextRef = React.useRef(null);
+  const close = React.useCallback(() => {
+    markTourSeen(userId);
+    onClose();
+  }, [userId, onClose]);
+  useDialogFocus(true, boxRef, nextRef, close);
+  const steps = [
+    {
+      title: L("انضم إلى مجتمع", "Join a community"),
+      body: L(
+        "افتح المجتمعات واختر مجتمعًا يناسبك ثم اضغط انضمام.",
+        "Open Communities, pick one that fits you and choose Join.",
+      ),
+      to: "/communities",
+      link: L("افتح المجتمعات", "Open Communities"),
+    },
+    {
+      title: L("اكتب منشورًا", "Write a post"),
+      body: L(
+        "شارك فكرة أو سؤالًا مع الآخرين من صفحة المنشورات.",
+        "Share an idea or a question with others in the feed.",
+      ),
+      to: "/feed",
+      link: L("افتح المنشورات", "Open the feed"),
+    },
+    {
+      title: L("سجّل في فعالية", "Find an event"),
+      body: L(
+        "تصفح الفعاليات وسجّل في ما يهمك. تجدها لاحقًا في فعالياتي.",
+        "Browse events and register for what you like. Find them later in My events.",
+      ),
+      to: "/events",
+      link: L("افتح الفعاليات", "Open Events"),
+    },
+  ];
+  const s = steps[step];
+  const last = step === steps.length - 1;
+  return (
+    <div className="tour-overlay" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-body" ref={boxRef} tabIndex={-1}>
+      <div className="tour-card" data-testid="tour">
+        <p className="tour-count" role="status">
+          {L(`الخطوة ${step + 1} من ${steps.length}`, `Step ${step + 1} of ${steps.length}`)}
+        </p>
+        <h2 id="tour-title">{s.title}</h2>
+        <p id="tour-body">{s.body}</p>
+        <Link to={s.to} className="text-link" onClick={close}>
+          {s.link}
+        </Link>
+        <div className="tour-actions">
+          <button type="button" className="button button-outline" onClick={close}>
+            {L("تخطي", "Skip")}
+          </button>
+          {step > 0 && (
+            <button type="button" className="button button-outline" onClick={() => setStep(step - 1)}>
+              {L("السابق", "Back")}
+            </button>
+          )}
+          <button type="button" className="button button-accent" ref={nextRef} onClick={() => (last ? close() : setStep(step + 1))}>
+            {last ? L("تم", "Done") : L("التالي", "Next")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+// Mounted in the signed-in layout. Never on admin pages.
+function AutoTour() {
+  const { user } = useApp();
+  const { pathname } = useLocation();
+  const [closedFor, setClosedFor] = useState(null);
+  const onClose = React.useCallback(() => setClosedFor(user?.id), [user?.id]);
+  if (!user || pathname.startsWith("/admin") || closedFor === user.id || tourSeen(user.id)) return null;
+  return <FirstRunTour userId={user.id} onClose={onClose} />;
+}
+function HelpPage() {
+  const { user } = useApp();
+  const [, L] = useText();
+  const [tourOpen, setTourOpen] = useState(false);
+  const closeTour = React.useCallback(() => setTourOpen(false), []);
   const sections = [
     {
       id: "start",
@@ -9697,6 +9796,14 @@ function HelpPage() {
         icon={Info}
       />
       <div className="wrap help-content">
+        {user && (
+          <p>
+            <button type="button" className="button button-outline" onClick={() => setTourOpen(true)}>
+              {L("أظهر الجولة مرة أخرى", "Show the tour again")}
+            </button>
+          </p>
+        )}
+        {tourOpen && user && <FirstRunTour userId={user.id} onClose={closeTour} />}
         {sections.map((s) => (
           <section key={s.id} className="help-section" aria-labelledby={`help-${s.id}`}>
             <h2 id={`help-${s.id}`}>{s.title}</h2>

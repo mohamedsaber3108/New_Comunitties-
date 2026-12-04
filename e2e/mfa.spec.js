@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { uniqueEmail, useEnglish, signUp } from "./helpers.js";
+import { uniqueEmail, useEnglish, signUp, dismissTour } from "./helpers.js";
 import { totpAt, currentStep } from "../server/mfa.js";
 
 test.beforeEach(async ({ context }) => useEnglish(context));
@@ -42,4 +42,5 @@ test("two-factor: enrol in Settings, then sign-in demands the code", async ({ pa
   await page.getByLabel("Two-factor code").fill(codes[0]);
   await page.locator("button.auth-submit").click();
   await page.waitForURL("**/home");
+  await dismissTour(page);
 });

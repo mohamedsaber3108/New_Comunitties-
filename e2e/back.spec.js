@@ -1,7 +1,7 @@
 // FE-01, TST-06: browser Back returns to the previous page.
 /* global window */ // only inside evaluate() callbacks
 import { test, expect } from "@playwright/test";
-import { uniqueEmail, signUp, verifyEmail, makeAdmin, dbAll } from "./helpers.js";
+import { uniqueEmail, signUp, verifyEmail, makeAdmin, dbAll, dismissTour } from "./helpers.js";
 
 test.beforeEach(async ({ context }) =>
   context.addInitScript(() => {
@@ -41,6 +41,7 @@ test("signed in: Back from a community page returns to the list; Back after sign
   await page.getByLabel("Password").fill("abcdef1234");
   await page.locator("button.auth-submit").click();
   await page.waitForURL("**/home");
+  await dismissTour(page);
   await page.goBack();
   await expect(page).toHaveURL(/\/pricing$/);
 });
@@ -128,6 +129,7 @@ test("FE-01b: a signed-out visitor who taps Register signs in inside the app and
   await page.getByLabel("Password").fill("abcdef1234");
   await page.locator("button.auth-submit").click();
   await expect(page).toHaveURL(new RegExp(`/events/${id}$`));
+  await dismissTour(page);
   await ctx.close();
 });
 
@@ -162,6 +164,7 @@ test("FE-01b: after sign-in only a same-site path is used; //host and /\\host fa
     await page.getByLabel("Password").fill("abcdef1234");
     await page.locator("button.auth-submit").click();
     await expect(page, from).toHaveURL(landing);
+    await dismissTour(page);
     expect(new URL(page.url()).host).toBe(new URL(test.info().project.use.baseURL || page.url()).host);
     await ctx.close();
   }
