@@ -136,7 +136,8 @@ test("consent off stores no UserId; consent on stores it; the value is kept on t
     // Switch off again: new rows have no UserId.
     await req("/me", "PATCH", { analyticsConsent: false }, cookies.member);
     await track("login", await User.findOne({ where: { email: "member@evt.test" } }), { method: "password" });
-    assert.equal((await rows("login")).filter((r) => r.UserId === null).length, 1);
+    // The earlier row was unlinked on withdrawal, the new one has no UserId.
+    assert.equal((await rows("login")).filter((r) => r.UserId === null).length, 2);
   } finally {
     config.events.enabled = false;
   }
@@ -268,6 +269,126 @@ test("a failing insert does not break the user action", async () => {
     ProductEvent.create = real;
     config.events.enabled = false;
   }
+});
+
+// ---- COM-SHC-05b: rate limit, unlink on withdrawal, deletion ----------------
+const { resetLimiters } = await import("./ratelimit.js");
+const { AuditLog } = await import("./db.js");
+
+test("tour_done: the 11th call in an hour gets 429 and writes no row", async () => {
+  config.events.enabled = true;
+  process.env.RATE_LIMIT_DISABLED = "false";
+  resetLimiters();
+  try {
+    await reset();
+    await req("/me", "PATCH", { analyticsConsent: true }, cookies.member);
+    for (let i = 0; i < 10; i++) assert.equal((await req("/me/analytics/tour-done", "POST", {}, cookies.member)).status, 200);
+    const before = (await rows("tour_done")).length;
+    const r = await req("/me/analytics/tour-done", "POST", {}, cookies.member);
+    assert.equal(r.status, 429);
+    assert.equal((await rows("tour_done")).length, before);
+  } finally {
+    process.env.RATE_LIMIT_DISABLED = "true";
+    resetLimiters();
+    config.events.enabled = false;
+  }
+});
+
+test("tour_done: a second call on the same day writes no second row", async () => {
+  config.events.enabled = true;
+  try {
+    await reset();
+    await req("/me", "PATCH", { analyticsConsent: true }, cookies.member);
+    assert.equal((await req("/me/analytics/tour-done", "POST", {}, cookies.member)).status, 200);
+    assert.equal((await req("/me/analytics/tour-done", "POST", {}, cookies.member)).status, 200);
+    assert.equal((await rows("tour_done")).length, 1);
+    await ProductEvent.update({ createdAt: new Date(Date.now() - 2 * 86400_000) }, { where: {}, silent: true });
+    await req("/me/analytics/tour-done", "POST", {}, cookies.member);
+    assert.equal((await rows("tour_done")).length, 2, "a new day writes a new row");
+  } finally {
+    config.events.enabled = false;
+  }
+});
+
+test("consent withdrawal unlinks only that member's rows, audits it, and the export is empty", async () => {
+  config.events.enabled = true;
+  try {
+    const other = await signup("other");
+    await reset();
+    await req("/me", "PATCH", { analyticsConsent: true }, cookies.other);
+    await req("/me", "PATCH", { analyticsConsent: true }, cookies.member);
+    const me = await User.findOne({ where: { email: "member@evt.test" } });
+    const o = await User.findByPk(other.id);
+    await track("login", me, { method: "password" });
+    await track("login", me, { method: "password" });
+    await track("login", o, { method: "password" });
+    const audits = () => AuditLog.count({ where: { action: "analytics_consent_withdrawn", UserId: me.id } });
+    const auditBefore = await audits();
+    const p = await req("/me", "PATCH", { analyticsConsent: false }, cookies.member);
+    assert.equal(p.status, 200);
+    const all = await rows("login");
+    assert.equal(all.filter((r) => r.UserId === me.id).length, 0);
+    assert.equal(all.filter((r) => r.UserId === other.id).length, 1);
+    assert.ok(all.filter((r) => r.UserId === null).length >= 2, "rows stay as anonymous counts");
+    assert.ok(all.filter((r) => r.UserId === null).every((r) => !r.consent));
+    assert.equal(await audits(), auditBefore + 1);
+    const last = await AuditLog.findOne({ where: { action: "analytics_consent_withdrawn", UserId: me.id }, order: [["createdAt", "DESC"]], raw: true });
+    assert.equal(last.details, "consent withdrawn");
+    const exp = await req("/users/me/export", "GET", null, cookies.member);
+    assert.deepEqual(exp.body.events, []);
+    // Turning it off again (already off) writes no second audit row.
+    await req("/me", "PATCH", { analyticsConsent: false }, cookies.member);
+    assert.equal(await audits(), auditBefore + 1);
+  } finally {
+    config.events.enabled = false;
+  }
+});
+
+test("withdrawal is atomic: if the unlink fails, consent stays on and no audit row is written", async () => {
+  await req("/me", "PATCH", { analyticsConsent: true }, cookies.member);
+  const me = await User.findOne({ where: { email: "member@evt.test" } });
+  const count = () => AuditLog.count({ where: { action: "analytics_consent_withdrawn", UserId: me.id } });
+  const before = await count();
+  const real = ProductEvent.update;
+  ProductEvent.update = async () => {
+    throw new Error("unlink failed");
+  };
+  try {
+    const r = await req("/me", "PATCH", { analyticsConsent: false }, cookies.member);
+    assert.equal(r.status, 500);
+  } finally {
+    ProductEvent.update = real;
+  }
+  assert.equal((await User.findByPk(me.id)).analyticsConsent, true);
+  assert.equal(await count(), before);
+});
+
+test("account deletion unlinks the member's rows and leaves other members' rows", async () => {
+  config.events.enabled = true;
+  try {
+    const gone = await signup("leaver");
+    await reset();
+    await req("/me", "PATCH", { analyticsConsent: true }, cookies.leaver);
+    const keep = await User.findOne({ where: { email: "other@evt.test" } });
+    await track("login", await User.findByPk(gone.id), { method: "password" });
+    await track("login", await User.findByPk(keep.id), { method: "password" });
+    const d = await req("/users/me", "DELETE", { confirm: "DELETE", password: "abcdef1234" }, cookies.leaver);
+    assert.equal(d.status, 200);
+    const all = await rows("login");
+    assert.equal(all.filter((r) => r.UserId === gone.id).length, 0);
+    assert.equal(all.filter((r) => r.UserId === keep.id).length, 1);
+    assert.ok(all.filter((r) => r.UserId === null).length >= 1, "the leaver's row stays as an anonymous count");
+  } finally {
+    config.events.enabled = false;
+  }
+});
+
+test("with EVENTS_ENABLED off, the tour route writes no row", async () => {
+  await reset();
+  await req("/me", "PATCH", { analyticsConsent: true }, cookies.member);
+  assert.equal((await req("/me/analytics/tour-done", "POST", {}, cookies.member)).status, 200);
+  assert.equal((await rows()).length, 0);
+  await req("/me", "PATCH", { analyticsConsent: false }, cookies.member);
 });
 
 test("migration 0012: up, down, up on this database", async () => {

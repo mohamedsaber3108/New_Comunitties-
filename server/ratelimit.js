@@ -167,4 +167,12 @@ export const appealLimiter = createLimiter({
   key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
 });
 
-export default { createLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, hubContentLimiter, appealLimiter, resetLimiters };
+// The browser's tour_done event (COM-SHC-05b): 10 per member per hour.
+export const eventsLimiter = createLimiter({
+  name: "events",
+  windowMs: 60 * MIN,
+  max: num(process.env.RATE_LIMIT_EVENTS_PER_HOUR, 10),
+  key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
+});
+
+export default { createLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, hubContentLimiter, appealLimiter, resetLimiters };

@@ -106,7 +106,7 @@ import { registerStatusRoutes } from "./status.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
 import { registerHubContentRoutes } from "./hub-content.js";
 import { registerExportRoutes } from "./exports.js";
-import { registerEventRoutes, track } from "./events.js";
+import { registerEventRoutes, track, unlinkUserEvents } from "./events.js";
 import { migrateUp } from "./migrate.js";
 
 // The signed-in user's own view: public profile + private security flags.
@@ -1481,7 +1481,15 @@ app.patch("/api/v1/me", auth, async (req, res, next) => {
           .map((x) => clean(x, 40))
           .filter(Boolean),
       );
-    await req.user.update(updates);
+    if (req.user.analyticsConsent && updates.analyticsConsent === false) {
+      // Consent withdrawn: the change, the unlink of past events and the audit
+      // row commit together, or none of them do. The audit row holds no counts.
+      await sequelize.transaction(async (t) => {
+        await req.user.update(updates, { transaction: t });
+        await unlinkUserEvents(req.user.id, t);
+        await audit(req, "analytics_consent_withdrawn", "user", req.user.id, "consent withdrawn", t);
+      });
+    } else await req.user.update(updates);
     res.json({ user: selfUser(req.user) });
   } catch (e) {
     next(e);

@@ -35,7 +35,7 @@ import { forgotLimiter } from "./ratelimit.js";
 import { checkSecondFactor } from "./mfa.js";
 import storage from "./storage.js";
 import { destroyAssets } from "./media.js";
-import { track } from "./events.js";
+import { track, unlinkUserEvents } from "./events.js";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -290,6 +290,7 @@ export function registerIdentityRoutes(app, deps) {
             avatarUrl: "",
             discoverable: false,
             messagesEnabled: false,
+            analyticsConsent: false,
             googleId: null,
             mfaSecretEnc: null,
             mfaEnabledAt: null,
@@ -298,6 +299,8 @@ export function registerIdentityRoutes(app, deps) {
           { transaction: t },
         );
         await Session.destroy({ where: { UserId: u.id }, transaction: t });
+        // Past product events lose the member link (same transaction).
+        await unlinkUserEvents(u.id, t);
         // Social graph and personal settings go immediately.
         await M.Follow.destroy({ where: { [Op.or]: [{ FollowerId: u.id }, { FollowingId: u.id }] }, transaction: t });
         await M.Block.destroy({ where: { [Op.or]: [{ UserId: u.id }, { BlockedUserId: u.id }] }, transaction: t });

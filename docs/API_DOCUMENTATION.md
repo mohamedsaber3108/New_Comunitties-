@@ -116,7 +116,7 @@ Legend - **Access**: minimum role · **Verified**: needs a verified email · **F
 |---|---|---|---|---|---|
 | GET | `/me` | public |  |  |  |
 | PATCH | `/me` | signed-in |  |  |  |
-| POST | `/me/analytics/tour-done` | signed-in |  |  |  |
+| POST | `/me/analytics/tour-done` | signed-in |  |  | eventsLimiter |
 | GET | `/me/blocks` | signed-in |  |  |  |
 | GET | `/me/groups` | signed-in |  |  |  |
 | GET | `/me/moderation` | signed-in |  |  |  |

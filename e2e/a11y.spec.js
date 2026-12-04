@@ -16,7 +16,7 @@ const require = createRequire(import.meta.url);
 const axeSource = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 
 const GROUPS = {
-  public: { role: null, signedIn: false, pages: ["/", "/pricing", "/help", "/login", "/signup"] },
+  public: { role: null, signedIn: false, pages: ["/", "/pricing", "/help", "/login", "/signup", "/privacy"] },
   member: {
     role: null,
     signedIn: true,

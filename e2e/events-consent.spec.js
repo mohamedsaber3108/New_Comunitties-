@@ -10,6 +10,28 @@ import { uniqueEmail, signUp } from "./helpers.js";
 const require = createRequire(import.meta.url);
 const axeSource = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 
+// COM-SHC-05b: the privacy page has the event logging section, and the
+// Settings switch links to it.
+for (const [lang, title, link] of [
+  ["en", "Usage logging", "Read the details"],
+  ["ar", "تسجيل الاستخدام", "اقرأ التفاصيل"],
+]) {
+  test(`privacy page: event section and the Settings link (${lang})`, async ({ browser }) => {
+    const ctx = await browser.newContext();
+    await ctx.addInitScript((l) => localStorage.setItem("usam-lang", l), lang);
+    const page = await ctx.newPage();
+    await page.goto("/privacy");
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await expect(page.getByTestId("event-logging")).toContainText(lang === "en" ? "180 days" : "١٨٠");
+    await signUp(page, { name: "Privacy Reader", email: uniqueEmail("privacy") });
+    await page.goto("/settings");
+    await page.getByRole("link", { name: link }).click();
+    await expect(page).toHaveURL(/\/privacy#event-logging$/);
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+    await ctx.close();
+  });
+}
+
 for (const [lang, label] of [
   ["en", "Help improve the hub"],
   ["ar", "ساعد في تحسين المنصة"],
