@@ -6,9 +6,11 @@ import { uniqueEmail, signUp, logIn, makeAdmin, verifyEmail, useEnglish } from "
 
 const tour = (page) => page.getByTestId("tour");
 
-async function newMember(browser, { lang = "en", ...opts } = {}) {
+async function newMember(browser, { lang = "en", theme = "", ...opts } = {}) {
   const ctx = await browser.newContext(opts);
   await ctx.addInitScript((l) => localStorage.setItem("usam-lang", l), lang);
+  // Set before the first page load, so the app starts in that theme.
+  if (theme) await ctx.addInitScript((th) => localStorage.setItem("usam-theme", th), theme);
   const page = await ctx.newPage();
   const email = uniqueEmail("tour");
   await signUp(page, { name: "Tour Member", email, keepTour: true });
@@ -42,10 +44,16 @@ test("new member sees step 1, goes Next, Next, Done, and reload shows no tour", 
   await ctx.close();
 });
 
-test("Skip on a second user, then reload shows no tour; Tab stays inside", async ({ browser }) => {
+test("Skip closes the tour and reload shows none; Tab stays inside; the page behind is inert; the seen key holds the user id", async ({ browser }) => {
   const { ctx, page } = await newMember(browser);
   // The tour opens after the member loads; wait for it, or Tab hits the page.
   await expect(tour(page)).toBeVisible();
+  // The page behind cannot be reached while the tour is open.
+  await expect(page.locator("main")).toHaveJSProperty("inert", true);
+  await expect(page.locator("header").first()).toHaveJSProperty("inert", true);
+  const me = await page.request.fetch("/api/v1/me");
+  const id = (await me.json()).user.id;
+  expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
   const skip = tour(page).getByRole("button", { name: "Skip" });
   // Tab many times: focus never leaves the dialog.
   for (let i = 0; i < 8; i++) {
@@ -54,6 +62,8 @@ test("Skip on a second user, then reload shows no tour; Tab stays inside", async
   }
   await skip.click();
   await expect(tour(page)).toHaveCount(0);
+  await expect(page.locator("main")).toHaveJSProperty("inert", false);
+  expect(await page.evaluate((k) => localStorage.getItem(k), `usam-tour-seen-${id}`)).toBe("1");
   await page.reload();
   await page.locator("main").waitFor();
   await expect(tour(page)).toHaveCount(0);
@@ -103,9 +113,9 @@ test("never on admin pages", async ({ browser }) => {
 });
 
 test("Arabic text and RTL, at 320 px, dark theme", async ({ browser }) => {
-  const { ctx, page } = await newMember(browser, { lang: "ar", viewport: { width: 320, height: 640 } });
-  await page.evaluate(() => localStorage.setItem("usam-theme", "dark"));
+  const { ctx, page } = await newMember(browser, { lang: "ar", theme: "dark", viewport: { width: 320, height: 640 } });
   await expect(tour(page)).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.getByRole("dialog", { name: "انضم إلى مجتمع" })).toBeVisible();
   await expect(tour(page)).toContainText("الخطوة 1 من 3");
