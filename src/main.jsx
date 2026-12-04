@@ -11,6 +11,7 @@ import {
   useNavigate,
   useLocation,
   useParams,
+  useSearchParams,
 } from "react-router-dom";
 import {
   ArrowUpLeft,
@@ -2941,13 +2942,26 @@ function Directory({ kind }) {
   const registering = React.useRef(new Set());
   const [busyIds, setBusyIds] = useState(() => new Set());
   // Members directory: server-side search, persona filter and paging.
-  const [memberQ, setMemberQ] = useState(""),
-    [memberFilter, setMemberFilter] = useState({ q: "", persona: "", page: 1 });
-  const memberUrl = `/members?${new URLSearchParams({
-    ...(memberFilter.q ? { q: memberFilter.q } : {}),
-    ...(memberFilter.persona ? { persona: memberFilter.persona } : {}),
-    page: String(memberFilter.page),
-  })}`;
+  // COM-NF-02: the filters live in the address (?q=&community=&persona=&sort=)
+  // so Back, reload and sharing work. Typing is applied on Search.
+  const [params, setParams] = useSearchParams();
+  const memberFilter = {
+    q: params.get("q") || "",
+    community: params.get("community") || "",
+    persona: params.get("persona") || "",
+    sort: params.get("sort") || "",
+  };
+  const [memberQ, setMemberQ] = useState(memberFilter.q);
+  useEffect(() => setMemberQ(memberFilter.q), [memberFilter.q]);
+  const setFilter = (patch) => {
+    const next = new URLSearchParams();
+    for (const [k, v] of Object.entries({ ...memberFilter, ...patch })) if (v) next.set(k, v);
+    setParams(next);
+  };
+  const hasFilter = Object.values(memberFilter).some(Boolean);
+  const memberUrl = `/members?${new URLSearchParams(
+    Object.entries(memberFilter).filter(([, v]) => v),
+  )}`;
   const endpoints = {
     events: "/events",
     offers: "/offers",
@@ -2956,6 +2970,7 @@ function Directory({ kind }) {
     mentors: "/mentors",
   };
   const { data, loading, error } = useData(endpoints[kind], refresh);
+  const memberPages = useMorePages(memberUrl, kind === "members" ? data : null, refresh);
   const meta = {
     events: [
       CalendarDays,
@@ -3010,6 +3025,7 @@ function Directory({ kind }) {
     ],
   }[kind];
   const Icon = meta[0];
+  const items = kind === "members" ? memberPages.items : data?.items || [];
   async function register(e) {
     if (!user) {
       askSignIn();
@@ -3046,7 +3062,7 @@ function Directory({ kind }) {
           className="search-form directory-search"
           onSubmit={(e) => {
             e.preventDefault();
-            setMemberFilter((f) => ({ ...f, q: memberQ.trim(), page: 1 }));
+            setFilter({ q: memberQ.trim().slice(0, 80) });
           }}
         >
           <Search size={20} />
@@ -3054,15 +3070,13 @@ function Directory({ kind }) {
             value={memberQ}
             onChange={(e) => setMemberQ(e.target.value)}
             maxLength="80"
-            aria-label={L("ابحث في الأعضاء", "Search members")}
-            placeholder={L("اسم، مدينة، أو مهارة...", "Name, city or skill...")}
+            aria-label={L("ابحث بالاسم أو اسم المستخدم", "Search by name or username")}
+            placeholder={L("الاسم أو اسم المستخدم...", "Name or username...")}
           />
           <select
             aria-label={L("المجتمع", "Community")}
-            value={memberFilter.persona}
-            onChange={(e) =>
-              setMemberFilter((f) => ({ ...f, persona: e.target.value, page: 1 }))
-            }
+            value={memberFilter.community}
+            onChange={(e) => setFilter({ community: e.target.value })}
           >
             <option value="">{L("كل المجتمعات", "All communities")}</option>
             {personaData.map((p) => (
@@ -3071,13 +3085,39 @@ function Directory({ kind }) {
               </option>
             ))}
           </select>
+          <select
+            aria-label={L("نوع العضو", "Member type")}
+            value={memberFilter.persona}
+            onChange={(e) => setFilter({ persona: e.target.value })}
+          >
+            <option value="">{L("كل الأنواع", "All types")}</option>
+            {personaData.map((p) => (
+              <option key={p.slug} value={p.slug}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label={L("الترتيب", "Sort")}
+            value={memberFilter.sort || "newest"}
+            onChange={(e) => setFilter({ sort: e.target.value === "newest" ? "" : e.target.value })}
+          >
+            <option value="newest">{L("الأحدث", "Newest")}</option>
+            <option value="name">{L("الاسم", "Name")}</option>
+          </select>
           <button className="button button-accent">{t.search}</button>
+          {hasFilter && (
+            <button type="button" className="button button-outline" onClick={() => setParams(new URLSearchParams())}>
+              {L("مسح الفلاتر", "Clear")}
+            </button>
+          )}
         </form>
       )}
       <Loadable loading={loading} error={error}>
-        {data?.items?.length ? (
+        {items.length ? (
+          <>
           <div className="directory-grid">
-            {data.items.map((item) => (
+            {items.map((item) => (
               <article className="directory-card" key={item.id}>
                 <div className="directory-card-top">
                   <span className="directory-icon">
@@ -3198,6 +3238,21 @@ function Directory({ kind }) {
               </article>
             ))}
           </div>
+          {kind === "members" && loadMoreRow(memberPages, L)}
+          </>
+        ) : kind === "members" && hasFilter ? (
+          <>
+            <Empty
+              icon={Icon}
+              title={L("لا يوجد أعضاء مطابقون", "No members match")}
+              body={L("جرّب تغيير الفلاتر أو امسحها.", "Try other filters, or clear them.")}
+            />
+            <div className="pagination-row">
+              <button className="button button-outline" onClick={() => setParams(new URLSearchParams())}>
+                {L("مسح الفلاتر", "Clear")}
+              </button>
+            </div>
+          </>
         ) : (
           <Empty
             icon={Icon}

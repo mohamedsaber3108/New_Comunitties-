@@ -8,7 +8,7 @@
   --bg: #f7f8f6;
   --surface: #ffffff;
   --ink: #092522;
-  --muted: #536b65;
+  --muted: #455d57;
   --line: #d9e1dc;
   --soft: #ebf2ed;
   --accent: #16736d;
@@ -2282,6 +2282,22 @@ strong {
   background: transparent;
   border: 0;
   min-width: 0;
+}
+.directory-search {
+  flex-wrap: wrap;
+}
+.directory-search input {
+  flex: 1 1 160px;
+}
+.directory-search select {
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 47px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0 10px;
 }
 .search-results {
   max-width: 820px;

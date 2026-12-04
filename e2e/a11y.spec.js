@@ -20,7 +20,7 @@ const GROUPS = {
   member: {
     role: null,
     signedIn: true,
-    pages: ["/home", "/feed", "/events", "/checkout/plus?cycle=monthly", "/settings", "/messages", "/search"],
+    pages: ["/home", "/feed", "/events", "/checkout/plus?cycle=monthly", "/settings", "/messages", "/search", "/members?q=a&community=launchpad&sort=name"],
   },
   admin: { role: "admin", signedIn: true, pages: ["/admin"] },
 };

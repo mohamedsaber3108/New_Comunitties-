@@ -243,11 +243,11 @@ test("members directory: server-side search finds an opted-in member", async ({ 
     headers: { Origin: new URL(m.page.url()).origin },
   });
   await m.page.goto("/members");
-  await m.page.getByLabel("Search members").fill("Alexandria");
+  await m.page.getByLabel("Search by name or username").fill("Zeinab");
   await m.page.getByRole("button", { name: "Search" }).click();
   await expect(m.page.locator(".directory-card", { hasText: "Zeinab" })).toBeVisible();
-  await m.page.getByLabel("Search members").fill("no-such-person-xyz");
+  await m.page.getByLabel("Search by name or username").fill("no-such-person-xyz");
   await m.page.getByRole("button", { name: "Search" }).click();
-  await expect(m.page.getByText("Nothing published yet")).toBeVisible();
+  await expect(m.page.getByText("No members match")).toBeVisible();
   await m.ctx.close();
 });
