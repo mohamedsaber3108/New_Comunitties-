@@ -22,7 +22,7 @@ const GROUPS = {
     signedIn: true,
     pages: ["/home", "/feed", "/events", "/checkout/plus?cycle=monthly", "/settings", "/messages", "/search", "/members?q=a&community=launchpad&sort=name"],
   },
-  admin: { role: "admin", signedIn: true, pages: ["/admin"] },
+  admin: { role: "admin", signedIn: true, pages: ["/admin", "/admin?tab=hubcontent"] },
 };
 // Rules that must pass on every scanned page (issue #16, FE-03), besides any critical issue.
 const MUST_PASS = ["color-contrast", "label-content-name-mismatch", "landmark-one-main", "region", "heading-order", "landmark-unique"];
