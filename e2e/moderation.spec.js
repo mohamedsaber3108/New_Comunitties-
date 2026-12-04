@@ -29,7 +29,7 @@ test("mute from Admin > Moderation, member sees why, appeals, another moderator 
 
   const mod = await person(browser, "Moderator", "moderator");
   await mod.page.goto("/admin?tab=moderation");
-  await expect(mod.page.getByRole("button", { name: "Moderation", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(mod.page.getByRole("tab", { name: "Moderation", exact: true })).toHaveAttribute("aria-selected", "true");
   await mod.page.getByLabel("Username").fill("@" + member.username);
   await mod.page.locator(".admin-moderation select[name=community]").selectOption("launchpad");
   await mod.page.getByLabel("Days (blank for the default)").fill("3");

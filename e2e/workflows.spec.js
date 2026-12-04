@@ -42,7 +42,7 @@ test("groups and curated rooms: admin creates, member requests, admin decides, a
 
   // Admin -> Groups & rooms: create a private group and a curated room.
   await admin.page.goto("/admin");
-  await admin.page.getByRole("button", { name: "Groups & rooms", exact: true }).click();
+  await admin.page.getByRole("tab", { name: "Groups & rooms", exact: true }).click();
   await admin.page.getByLabel("Slug").fill(slug);
   await admin.page.getByLabel("Name (Arabic)").fill("مجموعة اختبار");
   await admin.page.getByLabel("Name (English)").fill("E2E Private Circle");
@@ -62,7 +62,7 @@ test("groups and curated rooms: admin creates, member requests, admin decides, a
   const card = member.page.locator(".directory-card", { hasText: "E2E Private Circle" });
   await card.getByRole("button", { name: "Join" }).click();
   await expect(card.getByText("Status: pending")).toBeVisible();
-  await member.page.getByRole("button", { name: "Room applications" }).click();
+  await member.page.getByRole("tab", { name: "Room applications" }).click();
   const room = member.page.locator(".directory-card", { hasText: roomTitle });
   await room.locator("textarea").fill("I am building a startup and want structured peer feedback.");
   await room.getByRole("button", { name: "Apply" }).click();
@@ -70,7 +70,7 @@ test("groups and curated rooms: admin creates, member requests, admin decides, a
 
   // Admin -> Workflows: approve the group request, accept the room application, check in.
   await admin.page.goto("/admin");
-  await admin.page.getByRole("button", { name: "Workflows", exact: true }).click();
+  await admin.page.getByRole("tab", { name: "Workflows", exact: true }).click();
   const groupReq = admin.page.locator(".admin-row", { hasText: "Private group request" }).filter({ hasText: "Rania" });
   await groupReq.getByRole("button", { name: "Approve" }).click();
   await expect(admin.page.getByText("Decision saved")).toBeVisible();
@@ -83,7 +83,7 @@ test("groups and curated rooms: admin creates, member requests, admin decides, a
   // Member sees the outcomes and leaves feedback.
   await member.page.goto("/participation");
   await expect(member.page.locator(".directory-card", { hasText: "E2E Private Circle" }).getByText("Status: active")).toBeVisible();
-  await member.page.getByRole("button", { name: "Room applications" }).click();
+  await member.page.getByRole("tab", { name: "Room applications" }).click();
   const mine = member.page.locator(".directory-card", { hasText: roomTitle });
   await expect(mine.getByText("Accepted")).toBeVisible();
   await mine.getByPlaceholder("How was the session?").fill("Useful, focused and well facilitated.");
@@ -116,12 +116,12 @@ test("organization: submit, admin approval, team management, promotion and analy
   await expect(owner.page.getByText("Organization submitted for review")).toBeVisible();
 
   await admin.page.goto("/admin");
-  await admin.page.getByRole("button", { name: "Organizations", exact: true }).click();
+  await admin.page.getByRole("tab", { name: "Organizations", exact: true }).click();
   await admin.page.locator(".admin-row", { hasText: orgName }).getByRole("button", { name: "Approve" }).click();
   await expect(admin.page.getByText("Decision saved")).toBeVisible();
 
   await owner.page.goto("/participation");
-  await owner.page.getByRole("button", { name: "Organization teams" }).click();
+  await owner.page.getByRole("tab", { name: "Organization teams" }).click();
   const team = owner.page.locator(".admin-content-grid", { hasText: orgName });
   await expect(team.getByText("Your role: Owner")).toBeVisible();
   await team.getByLabel("Username").fill(mate.username);
@@ -137,7 +137,7 @@ test("organization: submit, admin approval, team management, promotion and analy
 
   // The teammate sees the org with their role and can leave it.
   await mate.page.goto("/participation");
-  await mate.page.getByRole("button", { name: "Organization teams" }).click();
+  await mate.page.getByRole("tab", { name: "Organization teams" }).click();
   const mateTeam = mate.page.locator(".admin-content-grid", { hasText: orgName });
   await expect(mateTeam.getByText("Your role: Admin")).toBeVisible();
   mate.page.once("dialog", (d) => d.accept());
@@ -162,7 +162,7 @@ test("events: admin publishes free + paid events; registration, waitlist, ticket
   const local = new Date(when.getTime() - when.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 
   await admin.page.goto("/admin");
-  await admin.page.getByRole("button", { name: "Events", exact: true }).click();
+  await admin.page.getByRole("tab", { name: "Events", exact: true }).click();
   const form = admin.page.locator("form", { hasText: "Publish an event" });
   await form.getByLabel("Title").fill(free);
   await form.getByLabel("Starts at").fill(local);

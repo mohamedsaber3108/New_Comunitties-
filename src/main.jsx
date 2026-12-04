@@ -79,6 +79,7 @@ import {
 } from "lucide-react";
 import { EMOJI_GROUPS, emojiMatches } from "./emoji.js";
 import { normalizeAr } from "./normalizeAr.js";
+import { Dialog, TabPanel, Tabs } from "./ui.jsx";
 // Self-hosted fonts (FE-07): no request to Google Fonts.
 import "./styles/fonts.css";
 // Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
@@ -5331,18 +5332,15 @@ function ParticipationPage() {
           "Groups, curated rooms, saved searches and partnership requests in one place.",
         )}
       />
-      <div className="admin-tabs participation-tabs">
-        {tabs.map(([key, label]) => (
-          <button
-            key={key}
-            className={tab === key ? "active" : ""}
-            aria-current={tab === key ? "page" : undefined}
-            onClick={() => setTab(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <Tabs
+        id="participation"
+        label={L("مسارات المشاركة", "Participation sections")}
+        className="admin-tabs participation-tabs"
+        tabs={tabs}
+        value={tab}
+        onChange={setTab}
+      />
+      <TabPanel id="participation" value={tab}>
       {tab === "groups" && (
         <Loadable loading={groups.loading} error={groups.error}>
           <div className="directory-grid">
@@ -5646,6 +5644,7 @@ function ParticipationPage() {
           )}
         </Loadable>
       )}
+      </TabPanel>
     </>
   );
 }
@@ -6354,11 +6353,10 @@ function PerksPage() {
       </p>
 
       {selected && (
-        <div
+        <Dialog
           className="perk-apply-panel"
-          role="dialog"
-          aria-modal="true"
           aria-labelledby="perk-apply-title"
+          onClose={() => setSelected(null)}
         >
           <button
             className="perk-panel-scrim"
@@ -6459,7 +6457,7 @@ function PerksPage() {
               <ArrowUpLeft size={17} />
             </button>
           </form>
-        </div>
+        </Dialog>
       )}
     </div>
   );
@@ -7556,52 +7554,14 @@ function approvalErrorText(L, code) {
 // open({ title, reasonLabel, amountLabel?, amountDefault?, submitLabel, onSubmit(reason, amount) }).
 // Focus goes into the first field, Esc closes, text fields use dir="auto" so
 // Arabic and English both work.
-// Modal focus rules shared by the admin dialogs: focus goes to `firstRef`
-// (or the dialog), Tab and Shift+Tab stay inside the dialog, Esc calls
-// setClosed(null), and focus returns to the element that opened it.
-// `setClosed` must be a stable state setter.
-const FOCUSABLE =
-  "button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex=\"-1\"])";
-function useDialogFocus(isOpen, boxRef, firstRef, setClosed) {
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const opener = document.activeElement;
-    (firstRef.current || boxRef.current)?.focus();
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        setClosed(null);
-        return;
-      }
-      if (e.key !== "Tab" || !boxRef.current) return;
-      const items = [...boxRef.current.querySelectorAll(FOCUSABLE)];
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      } else if (!boxRef.current.contains(document.activeElement)) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      if (opener && typeof opener.focus === "function" && document.contains(opener)) opener.focus();
-    };
-  }, [isOpen, boxRef, firstRef, setClosed]);
-}
+// The modal rules (focus in and back, Tab trap, Esc, inert page, scroll lock)
+// live in the shared Dialog in ./ui.jsx.
 function useReasonDialog(L) {
   const [cfg, setCfg] = useState(null);
   const [reason, setReason] = useState("");
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
   const firstRef = React.useRef(null);
-  const boxRef = React.useRef(null);
   const close = () => setCfg(null);
   const open = (c) => {
     setReason("");
@@ -7609,11 +7569,10 @@ function useReasonDialog(L) {
     setBusy(false);
     setCfg(c);
   };
-  useDialogFocus(!!cfg, boxRef, firstRef, setCfg);
   if (!cfg) return [null, open];
   const ok = reason.trim().length >= 10 && (cfg.amountLabel ? Number(amount) > 0 : true);
   const element = (
-    <div className="perk-apply-panel" role="dialog" aria-modal="true" aria-labelledby="reason-dialog-title" ref={boxRef} tabIndex={-1}>
+    <Dialog className="perk-apply-panel" aria-labelledby="reason-dialog-title" initialFocusRef={firstRef} onClose={close}>
       <button type="button" className="perk-panel-scrim" aria-label={L("إغلاق", "Close")} onClick={close} />
       <form
         onSubmit={async (e) => {
@@ -7661,7 +7620,7 @@ function useReasonDialog(L) {
           <button type="button" onClick={close}>{L("إلغاء", "Cancel")}</button>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
   return [element, open];
 }
@@ -7670,12 +7629,11 @@ function useReasonDialog(L) {
 // as the reason dialog; Esc or Cancel does nothing.
 function useConfirmDialog(L) {
   const [cfg, setCfg] = useState(null);
-  const boxRef = React.useRef(null);
   const cancelRef = React.useRef(null);
-  useDialogFocus(!!cfg, boxRef, cancelRef, setCfg);
+  const closeConfirm = React.useCallback(() => setCfg(null), []);
   if (!cfg) return [null, setCfg];
   const element = (
-    <div className="perk-apply-panel" role="alertdialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-body" ref={boxRef} tabIndex={-1}>
+    <Dialog className="perk-apply-panel" role="alertdialog" aria-labelledby="confirm-dialog-title" aria-describedby="confirm-dialog-body" initialFocusRef={cancelRef} onClose={closeConfirm}>
       <button type="button" className="perk-panel-scrim" aria-label={L("إغلاق", "Close")} onClick={() => setCfg(null)} />
       <form
         onSubmit={(e) => {
@@ -7696,7 +7654,7 @@ function useConfirmDialog(L) {
           <button type="button" ref={cancelRef} onClick={() => setCfg(null)}>{L("إلغاء", "Cancel")}</button>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
   return [element, setCfg];
 }
@@ -9408,7 +9366,6 @@ function AdminPalette({ user, setTab }) {
     setQ("");
     setActive(0);
   }, []);
-  useDialogFocus(open, boxRef, firstRef, close);
   // Both language lists only change with the signed-in user, so build them once.
   const base = React.useMemo(() => {
     const flat = (g) => visibleAdminGroups(g, user).flatMap(([label, tabs]) => tabs.map(([key, name]) => ({ key, name, group: label })));
@@ -9481,8 +9438,8 @@ function AdminPalette({ user, setTab }) {
       </button>
       {open && (
         <div className="admin-palette">
-          <div className="admin-palette-scrim" onClick={close} aria-hidden="true" />
-          <div className="admin-palette-box" role="dialog" aria-modal="true" aria-label={L("انتقال سريع في الإدارة", "Admin quick jump")} ref={boxRef} tabIndex={-1}>
+          <div className="admin-palette-scrim" data-dialog-keep onClick={close} aria-hidden="true" />
+          <Dialog className="admin-palette-box" aria-label={L("انتقال سريع في الإدارة", "Admin quick jump")} boxRef={boxRef} initialFocusRef={firstRef} onClose={close}>
             <input
               ref={firstRef}
               type="text"
@@ -9529,7 +9486,7 @@ function AdminPalette({ user, setTab }) {
               </p>
             )}
             <p className="admin-palette-hint muted">{L("الأسهم للتنقل، Enter للفتح، Esc للإغلاق", "Arrows move, Enter opens, Esc closes")}</p>
-          </div>
+          </Dialog>
         </div>
       )}
     </>
@@ -9656,21 +9613,11 @@ function AdminPage() {
               <span className="admin-nav-label" aria-hidden="true">
                 {label}
               </span>
-              <div className="admin-tabs">
-                {tabs.map(([k, v]) => (
-                  <button
-                    className={tab === k ? "active" : ""}
-                    aria-current={tab === k ? "page" : undefined}
-                    onClick={() => setTab(k)}
-                    key={k}
-                  >
-                    {v}
-                  </button>
-                ))}
-              </div>
+              <Tabs id="admin" label={label} className="admin-tabs" tabs={tabs} value={tab} onChange={setTab} />
             </div>
           ))}
       </nav>
+      <TabPanel id="admin" value={tab}>
       {tab === "health" && isAdminRole && <AdminHealthPanel />}
       {tab === "overview" && isAdminRole && <AdminInboxPanel onOpen={setTab} />}
       {tab === "status" && <AdminStatusPanel />}
@@ -10114,6 +10061,7 @@ function AdminPage() {
           )}
         </div>
       )}
+      </TabPanel>
     </>
   );
 }
@@ -10374,28 +10322,11 @@ function markTourSeen(id) {
 function FirstRunTour({ userId, onClose }) {
   const [, L] = useText();
   const [step, setStep] = useState(0);
-  const boxRef = React.useRef(null);
   const nextRef = React.useRef(null);
   const close = React.useCallback(() => {
     markTourSeen(userId);
     onClose();
   }, [userId, onClose]);
-  // The page behind is inert while the tour is open (declared before useDialogFocus so it is
-  // undone first on close and focus can return to the opener; applied a tick later so the
-  // opener is read before it loses focus).
-  useEffect(() => {
-    const box = boxRef.current;
-    const scope = box?.parentElement;
-    if (!scope) return undefined;
-    const others = [...scope.children, ...(scope.parentElement?.children || [])].filter((el) => el !== box && el !== scope && !el.inert);
-    let live = true;
-    queueMicrotask(() => live && others.forEach((el) => (el.inert = true)));
-    return () => {
-      live = false;
-      others.forEach((el) => (el.inert = false));
-    };
-  }, []);
-  useDialogFocus(true, boxRef, nextRef, close);
   const steps = [
     {
       title: L("انضم إلى مجتمع", "Join a community"),
@@ -10428,7 +10359,7 @@ function FirstRunTour({ userId, onClose }) {
   const s = steps[step];
   const last = step === steps.length - 1;
   return (
-    <div className="tour-overlay" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-body" ref={boxRef} tabIndex={-1}>
+    <Dialog className="tour-overlay" aria-labelledby="tour-title" aria-describedby="tour-body" initialFocusRef={nextRef} onClose={close}>
       <div className="tour-card" data-testid="tour">
         <p className="tour-count" role="status">
           {L(`الخطوة ${step + 1} من ${steps.length}`, `Step ${step + 1} of ${steps.length}`)}
@@ -10452,7 +10383,7 @@ function FirstRunTour({ userId, onClose }) {
           </button>
         </div>
       </div>
-    </div>
+    </Dialog>
   );
 }
 // Mounted in the signed-in layout. Never on admin pages.

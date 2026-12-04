@@ -16,12 +16,12 @@ test("an admin has no Exports tab; a super admin sees the form and a plain refus
   await verifyEmail(email);
   await makeAdmin(email, "admin");
   await page.goto("/admin");
-  await expect(page.getByRole("button", { name: "Audit log", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Exports", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Audit log", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "Exports", exact: true })).toHaveCount(0);
 
   await makeAdmin(email, "super_admin");
   await page.goto("/admin?tab=exports");
-  await expect(page.getByRole("button", { name: "Exports", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("tab", { name: "Exports", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.getByLabel("What to export").selectOption("members");
   await page.getByLabel("Reason (saved in the audit log)").fill("Quarterly membership review");
   await page.getByLabel("Two-step or recovery code").fill("123456");

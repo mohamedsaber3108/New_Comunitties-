@@ -20,9 +20,11 @@ const GROUPS = {
   member: {
     role: null,
     signedIn: true,
-    pages: ["/home", "/feed", "/events", "/checkout/plus?cycle=monthly", "/settings", "/messages", "/search", "/members?q=a&community=launchpad&sort=name"],
+    // /participation: the shared Tabs (COM-SHC-02).
+    pages: ["/home", "/feed", "/events", "/checkout/plus?cycle=monthly", "/settings", "/messages", "/search", "/members?q=a&community=launchpad&sort=name", "/participation"],
   },
-  admin: { role: "admin", signedIn: true, pages: ["/admin", "/admin?tab=hubcontent"] },
+  // ?tab=audit: the shared Tabs with a tab other than the first open (COM-SHC-02).
+  admin: { role: "admin", signedIn: true, pages: ["/admin", "/admin?tab=hubcontent", "/admin?tab=audit"] },
 };
 // Rules that must pass on every scanned page (issue #16, FE-03), besides any critical issue.
 const MUST_PASS = ["color-contrast", "label-content-name-mismatch", "landmark-one-main", "region", "heading-order", "landmark-unique"];

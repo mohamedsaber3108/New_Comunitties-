@@ -16,7 +16,7 @@ test("an admin sees the community health baseline with definitions and a weekly 
   await verifyEmail(email);
   await makeAdmin(email, "admin");
   await page.goto("/admin");
-  await page.getByRole("button", { name: "Community health", exact: true }).click();
+  await page.getByRole("tab", { name: "Community health", exact: true }).click();
   await expect(page).toHaveURL(/tab=health/);
   const panel = page.locator(".health-panel");
   await expect(panel.getByText("Weekly active members")).toBeVisible();

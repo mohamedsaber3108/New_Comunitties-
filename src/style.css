@@ -1830,6 +1830,9 @@ strong {
   margin-bottom: 15px;
   padding-bottom: 5px;
 }
+.tab-panel {
+  display: contents;
+}
 .feed-filters button,
 .admin-tabs button {
   background: var(--surface);
