@@ -1,6 +1,6 @@
 // SHC-05: the emoji picker on the post and comment boxes. Mouse, keyboard only,
 // search by name, Arabic arrow order, and a post with an emoji that saves.
-/* global document */ // used only inside page.evaluate() callbacks
+/* global document, KeyboardEvent */ // used only inside page.evaluate() callbacks
 import { test, expect } from "@playwright/test";
 import { uniqueEmail, signUp, verifyEmail } from "./helpers.js";
 
@@ -156,6 +156,27 @@ test("search: result count is announced, Arabic letters are folded, neutral job 
   await search.fill("طلاب");
   await expect(page.getByRole("option", { name: "student" })).toHaveCount(1);
   await expect(page.getByRole("status").filter({ hasText: "No emoji found" })).toHaveCount(0);
+  // The singular finds them too.
+  await search.fill("طالب");
+  await expect(page.getByRole("option", { name: "student" })).toHaveCount(1);
+  await ctx.close();
+});
+
+test("IME: Enter that confirms a composition does not pick an emoji", async ({ browser }) => {
+  const { ctx, page } = await memberInFeed(browser);
+  await page.getByRole("button", { name: "Add emoji" }).click();
+  const search = page.getByRole("combobox", { name: "Search emoji" });
+  await search.fill("rocket");
+  // Enter while composing (isComposing, or Safari's keyCode 229 after compositionend): nothing happens.
+  await search.evaluate((el) => {
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true }));
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, keyCode: 229 }));
+  });
+  await expect(page.getByRole("dialog", { name: "Choose an emoji" })).toBeVisible();
+  await expect(box(page)).toHaveValue("");
+  // A real Enter still picks.
+  await page.keyboard.press("Enter");
+  await expect(box(page)).toHaveValue("🚀");
   await ctx.close();
 });
 

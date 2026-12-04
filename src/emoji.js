@@ -1,5 +1,6 @@
+import { normalizeAr } from "./normalizeAr.js";
 // Emoji data for the composer picker (SHC-05). Plain Unicode text only: no
-// images, no emoji font, no network. Each row is [emoji, Arabic name, English name].
+// images, no emoji font, no network. Each row is [emoji, Arabic name, English name, optional hidden search words (singular forms)].
 export const EMOJI_GROUPS = [
   {
     id: "smileys",
@@ -44,11 +45,11 @@ export const EMOJI_GROUPS = [
       ["🧑", "شخص بالغ", "adult"],
       ["👴", "رجل كبير", "old man"],
       ["👵", "امرأة كبيرة", "old woman"],
-      ["🧑‍💻", "مبرمجون", "technologist"],
-      ["🧑‍🏫", "معلمون", "teacher"],
-      ["🧑‍🎓", "طلاب", "student"],
-      ["🧑‍⚕️", "عاملون في الصحة", "health worker"],
-      ["🧑‍🔧", "فنيون", "mechanic"],
+      ["🧑‍💻", "مبرمجون", "technologist", "مبرمج مبرمجة"],
+      ["🧑‍🏫", "معلمون", "teacher", "معلم معلمة"],
+      ["🧑‍🎓", "طلاب", "student", "طالب طالبة"],
+      ["🧑‍⚕️", "عاملون في الصحة", "health worker", "عامل في الصحة عاملة"],
+      ["🧑‍🔧", "فنيون", "mechanic", "فني فنية"],
       ["💃", "راقصة", "dancer"],
       ["🕺", "راقص", "man dancing"],
       ["🏃", "شخص يركض", "runner"],
@@ -164,3 +165,9 @@ export const EMOJI_GROUPS = [
     ],
   },
 ];
+
+// Search match for one row. needle is already folded with normalizeAr. A row matches on its
+// English name, its Arabic name, or its hidden singular words (so طالب finds طلاب).
+export function emojiMatches(item, needle) {
+  return item[2].includes(needle) || normalizeAr(item[1]).includes(needle) || normalizeAr(item[3] || "").includes(needle);
+}

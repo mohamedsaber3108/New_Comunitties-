@@ -77,7 +77,7 @@ import {
   ReceiptText,
   Smile,
 } from "lucide-react";
-import { EMOJI_GROUPS } from "./emoji.js";
+import { EMOJI_GROUPS, emojiMatches } from "./emoji.js";
 import { normalizeAr } from "./normalizeAr.js";
 // Self-hosted fonts (FE-07): no request to Google Fonts.
 import "./styles/fonts.css";
@@ -2494,7 +2494,7 @@ function EmojiPicker({ inputRef, value, onChange, maxLength }) {
   const [tooLong, setTooLong] = useState(false);
   const needle = normalizeAr(q.trim());
   const list = needle
-    ? EMOJI_ALL.filter((x) => x[2].includes(needle) || normalizeAr(x[1]).includes(needle))
+    ? EMOJI_ALL.filter((x) => emojiMatches(x, needle))
     : group === "recent"
       ? recent.map((c) => EMOJI_ALL.find((x) => x[0] === c)).filter(Boolean)
       : EMOJI_GROUPS.find((g) => g.id === group).items;
@@ -2564,6 +2564,8 @@ function EmojiPicker({ inputRef, value, onChange, maxLength }) {
       e.preventDefault();
       setActive((i) => Math.max(0, Math.min(list.length - 1, i + step)));
     } else if (e.key === "Enter" && e.target === searchRef.current) {
+      // Enter that confirms an IME composition must not pick (Safari sends keyCode 229 after compositionend).
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       e.preventDefault();
       insert(list[active]);
     }
@@ -9026,11 +9028,11 @@ function AdminHubContentPanel() {
           dir={ar ? "rtl" : "ltr"}
           lang={ar ? "ar" : "en"}
           value={val}
-          maxLength={max}
           rows={Tag === "textarea" ? 3 : undefined}
           aria-invalid={bad.includes(path) ? "true" : undefined}
           aria-describedby={`${id}-count`}
-          onChange={(e) => setField(section, i, key, e.target.value)}
+          // One length rule, as on the server: count code points (no native maxLength, which counts UTF-16 units).
+          onChange={(e) => setField(section, i, key, Array.from(e.target.value).slice(0, max).join(""))}
         />
         <small id={`${id}-count`} className="char-count" dir="ltr">
           {Array.from(val).length}/{max}
@@ -9193,6 +9195,7 @@ function AdminHubContentPanel() {
                       type="button"
                       className="button button-outline"
                       disabled={busy || dirty}
+                      title={dirty ? L("احفظ المسودة أولًا", "Save the draft first") : undefined}
                       aria-label={L(`استرجاع النسخة ${v.version}`, `Roll back to version ${v.version}`)}
                       onClick={() => send("rollback", { versionId: v.id, note }, L("تم الاسترجاع", "Rolled back"))}
                     >
@@ -9202,6 +9205,11 @@ function AdminHubContentPanel() {
                 </li>
               ))}
             </ul>
+            {dirty && (data?.items || []).some((v) => v.status === "archived") && (
+              <p className="muted" role="note" data-testid="rollback-why">
+                {L("الاسترجاع معطّل لأن لديك تغييرات غير محفوظة. احفظ المسودة أولًا.", "Roll back is off because you have unsaved changes. Save the draft first.")}
+              </p>
+            )}
             {!data?.items?.length && <p className="muted">{L("لا توجد نسخ منشورة بعد. الصفحات تعرض النص الأصلي.", "Nothing is published yet. The pages show the original text.")}</p>}
           </>
         )}
@@ -9434,7 +9442,7 @@ function AdminPalette({ user, setTab }) {
       setActive((Math.min(active, n - 1) - 1 + n) % n);
     } else if (e.key === "Enter") {
       // Enter that confirms an IME composition must not pick an item.
-      if (e.nativeEvent.isComposing) return;
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       e.preventDefault();
       go(current);
     }
@@ -12593,12 +12601,13 @@ function ContactPage() {
   );
 }
 
-// The programs, rooms and partners text (COM-ADM-11). The built-in text is
-// shown at once and stays if the request fails, so the page never goes empty.
+// The programs, rooms and partners text (COM-ADM-11). The public page shows
+// nothing until the request ends (no flash from built-in to published text),
+// and the built-in text is used with no swap if the request fails.
 // `url` is the draft preview for staff; there a failure is shown, not hidden.
 function useHubContent(url = "/hub-content") {
   const builtIn = { programs, rooms, partners };
-  const [state, setState] = useState({ content: builtIn, loading: url !== "/hub-content", error: "" });
+  const [state, setState] = useState({ content: builtIn, loading: true, error: "" });
   useEffect(() => {
     let active = true;
     api(url)
@@ -12643,6 +12652,7 @@ function ExperienceCatalog({ type, preview = false }) {
       </nav>
     </div>
   );
+  if (!preview && hub.loading) return <div className="wrap" aria-busy="true" data-testid="hub-loading" />;
   if (preview && (hub.loading || hub.error))
     return (
       <div className="wrap">

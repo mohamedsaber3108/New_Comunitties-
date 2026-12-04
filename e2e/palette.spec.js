@@ -1,5 +1,5 @@
 // COM-ADM-09 (matrix ADM-09): the admin Cmd+K / Ctrl+K jump palette.
-/* global document */ // used only inside page.evaluate() callbacks
+/* global document, KeyboardEvent */ // used only inside page.evaluate() callbacks
 import { test, expect } from "@playwright/test";
 import { uniqueEmail, signUp, verifyEmail, makeAdmin } from "./helpers.js";
 
@@ -53,6 +53,31 @@ test("Ctrl+K opens, typing audit then Enter opens the audit tab; Esc returns foc
     await expect(dialog).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(button).toBeFocused();
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("IME: Enter that confirms a composition does not open a section", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { ctx, page } = await person(browser, "super_admin");
+  try {
+    await page.goto("/admin");
+    await expect(page.getByRole("button", { name: /Quick jump/ })).toBeVisible();
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog", { name: "Admin quick jump" });
+    const box = dialog.getByRole("combobox");
+    await box.fill("audit");
+    // isComposing, or Safari's keyCode 229 after compositionend: nothing happens.
+    await box.evaluate((el) => {
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, isComposing: true }));
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, keyCode: 229 }));
+    });
+    await expect(dialog).toBeVisible();
+    await expect(page).not.toHaveURL(/tab=audit/);
+    // A real Enter still opens it.
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/tab=audit/);
   } finally {
     await ctx.close();
   }
