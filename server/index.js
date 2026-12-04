@@ -3632,6 +3632,8 @@ app.get("/api/v1/platform-config", async (req, res, next) => {
     res.json({
       flags: Object.fromEntries(flags.map((x) => [x.key, x.enabled])),
       content: Object.fromEntries(entries.map((x) => [x.key, x.value])),
+      // Public, read-only: the privacy page says whether usage logging is on.
+      eventsEnabled: !!config.events.enabled,
     });
   } catch (e) {
     next(e);

@@ -150,7 +150,9 @@ export function TabPanel({ id, value, children }) {
 // show("text") or show({ text, kind, node?, className?, sticky? }); kind is
 // "success", "error" or "info" (the default). success and info are role=status
 // (polite); error is role=alert and stays until closed. Others close after 5 s;
-// hover or focus pauses that timer. At most 3 show at once (the oldest goes).
+// hover or focus pauses that timer. pinned: true (a notice the member must act
+// on) never closes by itself and is the last to be pushed out. show() returns
+// the toast id. At most 3 show at once (the oldest unpinned one goes).
 // Esc or the close button closes a toast that has focus; focus then goes back to
 // where it was. The region carries data-dialog-keep, so an open Dialog does not
 // make it inert and a toast fired over a Dialog is still read out.
@@ -192,7 +194,7 @@ function ToastItem({ item, lang, dismiss }) {
   const [paused, setPaused] = useState(false);
   const box = useRef(null);
   const back = useRef(null);
-  const sticky = kind === "error" || !!item.sticky;
+  const sticky = kind === "error" || !!item.sticky || !!item.pinned;
   useEffect(() => {
     if (sticky || paused) return undefined;
     const timer = setTimeout(() => dismiss(id), TOAST_MS);
@@ -252,7 +254,17 @@ export function ToastProvider({ lang = "en", children }) {
     if (!item || (!item.text && !item.node)) return;
     seq.current += 1;
     const next = { kind: "info", ...item, id: seq.current };
-    setItems((xs) => [...xs, next].slice(-MAX_TOASTS));
+    setItems((xs) => {
+      const all = [...xs, next];
+      // Over the limit: the oldest unpinned toast goes first; a pinned one
+      // goes only when every toast is pinned.
+      while (all.length > MAX_TOASTS) {
+        const i = all.findIndex((x) => !x.pinned);
+        all.splice(i === -1 ? 0 : i, 1);
+      }
+      return all;
+    });
+    return seq.current;
   }, []);
   const api = useMemo(() => ({ show, dismiss }), [show, dismiss]);
   return (

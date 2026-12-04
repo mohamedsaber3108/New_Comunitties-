@@ -307,7 +307,8 @@ function AppProvider({ children }) {
 }
 // eslint-disable-next-line react/prop-types -- internal component
 function AppState({ lang, setLang, children }) {
-  const { show } = useToast();
+  const { show, dismiss } = useToast();
+  const shownIds = React.useRef([]);
   const [theme, setTheme] = useState(
     localStorage.getItem("usam-theme") ||
       (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
@@ -320,11 +321,18 @@ function AppState({ lang, setLang, children }) {
     // Callers pass e.message on failure; for a mute or ban the restriction
     // notice (below) already explains it, so the bare code is not shown.
     if (v === "muted" || v === "banned_from_community") return;
+    // Old callers clear with setToast(""): close what setToast showed, add nothing.
+    if (v === "" || v == null) {
+      shownIds.current.forEach(dismiss);
+      shownIds.current = [];
+      return;
+    }
     // Many callers pass e.message straight through; a rate limit then shows
     // plain words in the reader's language instead of the bare code.
     if (v === "too_many_requests") v = { kind: "error", text: tooManyText((ar, en) => (lang === "ar" ? ar : en)) };
-    show(v);
-  }, [lang, show]);
+    const id = show(v);
+    if (id) shownIds.current = [...shownIds.current.slice(-9), id];
+  }, [lang, show, dismiss]);
   useEffect(() => {
     // A mute or ban notice stays until closed: it carries a reason and a link a
     // keyboard or screen-reader user must be able to reach.
@@ -340,7 +348,7 @@ function AppState({ lang, setLang, children }) {
   useEffect(() => {
     if (PREVIEW_MODE) return;
     api(`/platform-config?locale=${lang}`)
-      .then((x) => setPlatform({ flags: x.flags || {}, content: x.content || {} }))
+      .then((x) => setPlatform({ flags: x.flags || {}, content: x.content || {}, eventsEnabled: x.eventsEnabled === true }))
       .catch(() => {});
   }, [lang]);
   useEffect(() => {
@@ -368,11 +376,14 @@ function AppState({ lang, setLang, children }) {
     const onEnded = () => {
       if (!userRef.current) return;
       setUser(null);
-      setToast(
-        lang === "ar"
-          ? "انتهت جلستك. سجّل الدخول مرة أخرى للمتابعة."
-          : "Your session ended. Sign in again to continue.",
-      );
+      // Pinned: the member has to act (sign in again), so it stays until closed.
+      setToast({
+        pinned: true,
+        text:
+          lang === "ar"
+            ? "انتهت جلستك. سجّل الدخول مرة أخرى للمتابعة."
+            : "Your session ended. Sign in again to continue.",
+      });
     };
     window.addEventListener("usam:session-ended", onEnded);
     return () => window.removeEventListener("usam:session-ended", onEnded);
@@ -2067,7 +2078,7 @@ function Dashboard() {
   const [t, L] = useText();
   const persona =
     personaData.find((x) => x.slug === user.persona) || personaData[0];
-  const { data: posts, loading, error } = useData("/posts");
+  const { data: posts, loading, error, stale, updatedAt, reload } = useData("/posts");
   const { data: events } = useData("/events");
   const { data: summary } = useData("/me/summary");
   const guide = {
@@ -2185,7 +2196,7 @@ function Dashboard() {
               <ArrowUpLeft size={16} />
             </Link>
           </div>
-          <Loadable loading={loading} error={error}>
+          <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
             {posts?.items?.length ? (
               <PostList posts={posts.items.slice(0, 3)} />
             ) : (
@@ -2652,7 +2663,7 @@ function Feed({ savedOnly = false }) {
   }
   // "Show more" grows the window instead of stitching pages, so a refresh
   // after a reaction/comment keeps every visible post consistent.
-  const { data, loading, error } = useData(
+  const { data, loading, error, stale, updatedAt, reload } = useData(
     savedOnly
       ? "/saved"
       : `/posts?${community ? "community=" + community + "&" : ""}${mode === "following" ? "mode=following&" : ""}limit=${limit}`,
@@ -2863,7 +2874,7 @@ function Feed({ savedOnly = false }) {
               )}
             </>
           )}
-          <Loadable loading={loading} error={error}>
+          <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
             {data?.items?.length ? (
               <>
                 <PostList
@@ -2941,7 +2952,7 @@ function PostDetail() {
     [refresh, setRefresh] = useState(0),
     [editing, setEditing] = useState(false),
     [editBody, setEditBody] = useState("");
-  const { data, loading, error } = useData(`/posts/${id}`, refresh);
+  const { data, loading, error, stale, updatedAt, reload } = useData(`/posts/${id}`, refresh);
   async function comment(e) {
     e.preventDefault();
     try {
@@ -2960,7 +2971,7 @@ function PostDetail() {
     <>
       <AppHeading eyebrow={t.feed} title={L("المحادثة", "Conversation")} />
       <div className="narrow-content">
-        <Loadable loading={loading} error={error}>
+        <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
           {p ? (
             <>
               <PostList posts={[p]} onChange={() => setRefresh((x) => x + 1)} />
@@ -3132,7 +3143,7 @@ function Directory({ kind }) {
     organizations: "/organizations",
     mentors: "/mentors",
   };
-  const { data, loading, error } = useData(endpoints[kind], refresh);
+  const { data, loading, error, stale, updatedAt, reload } = useData(endpoints[kind], refresh);
   const memberPages = useMorePages(memberUrl, kind === "members" ? data : null, refresh);
   const meta = {
     events: [
@@ -3281,7 +3292,7 @@ function Directory({ kind }) {
               : L("المعروض: 0 عضو", "0 members shown")}
         </p>
       )}
-      <Loadable loading={loading} error={error}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {items.length ? (
           <>
           <div className="directory-grid">
@@ -3449,7 +3460,7 @@ function EventDetail() {
   const [t, L] = useText();
   const askSignIn = useAskSignIn();
   const [refresh, setRefresh] = useState(0);
-  const { data, loading, error } = useData(`/events/${id}`, refresh);
+  const { data, loading, error, stale, updatedAt, reload } = useData(`/events/${id}`, refresh);
   const e = data?.item;
   const mine = e?.myRegistration;
   const own = mine && !["cancelled", "expired"].includes(mine.status) ? mine : null;
@@ -3538,7 +3549,7 @@ function EventDetail() {
     <>
       <AppHeading eyebrow={t.events} title={e?.title || t.events} />
       <div className="narrow-content">
-        <Loadable loading={loading} error={error}>
+        <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
           {e ? (
             <div className="event-detail">
               <div className="event-date-card">
@@ -3662,13 +3673,13 @@ function MemberProfile() {
   const navigate = useNavigate();
   const [t, L] = useText();
   const [refresh, setRefresh] = useState(0);
-  const { data, loading, error } = useData(`/members/${username}`, refresh);
+  const { data, loading, error, stale, updatedAt, reload } = useData(`/members/${username}`, refresh);
   const person = data?.item;
   if (user?.username === username) return <Profile />;
   return (
     <>
       <AppHeading eyebrow={t.members} title={person?.name || t.profile} />
-      <Loadable loading={loading} error={error}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {person ? (
           <div className="profile-card">
             <AvatarImage person={person} />
@@ -4040,13 +4051,15 @@ function SettingsPage() {
               {L(
                 "عند التفعيل نربط عدّ استخدامك البسيط (مثل الانضمام أو النشر) بحسابك. عند الإيقاف يُعدّ دون ربطه بك. لا نحفظ نصوصك.",
                 "When on, simple usage counts (like joining or posting) are linked to your account. When off, they are counted without your name. Your text is never stored.",
-              )}{" "}
-              <Link to="/privacy#event-logging" data-testid="event-logging-link">
-                {L("اقرأ التفاصيل", "Read the details")}
-              </Link>
+              )}
             </small>
           </span>
         </label>
+        <small>
+          <Link to="/privacy#event-logging" data-testid="event-logging-link">
+            {L("اقرأ التفاصيل عن تسجيل الاستخدام", "Read the details about usage logging")}
+          </Link>
+        </small>
         <button className="button button-accent" disabled={busy}>
           {busy ? t.loading : L("حفظ التغييرات", "Save changes")}
           <Check size={17} />
@@ -4564,7 +4577,7 @@ function SessionsCard() {
   const [, L] = useText();
   const { setToast } = useApp();
   const [refresh, setRefresh] = useState(0);
-  const { data, loading, error } = useData("/users/me/sessions", refresh);
+  const { data, loading, error, stale, updatedAt } = useData("/users/me/sessions", refresh);
   async function revoke(id) {
     try {
       await api(`/users/me/sessions/${id}`, { method: "DELETE" });
@@ -4577,7 +4590,7 @@ function SessionsCard() {
   return (
     <div className="settings-form security-box">
       <h2>{L("الجلسات والأجهزة", "Sessions & devices")}</h2>
-      <Loadable loading={loading} error={error} onRetry={() => setRefresh((x) => x + 1)}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={() => setRefresh((x) => x + 1)}>
         <div className="sessions-list">
           {data?.items?.map((s) => (
             <div className="session-row" key={s.id}>
@@ -4757,7 +4770,7 @@ function BlockedMembersCard() {
   const { setToast } = useApp();
   const [refresh, setRefresh] = useState(0);
   const blocks = useData("/me/blocks", refresh);
-  const { loading, error } = blocks;
+  const { loading, error, stale, updatedAt } = blocks;
   const list = useMorePages("/me/blocks", blocks.data, refresh);
   async function unblock(id) {
     try {
@@ -4771,7 +4784,7 @@ function BlockedMembersCard() {
   return (
     <div className="settings-form security-box">
       <h2>{L("الأعضاء المحظورون", "Blocked members")}</h2>
-      <Loadable loading={loading} error={error} onRetry={() => setRefresh((x) => x + 1)}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={() => setRefresh((x) => x + 1)}>
         {list.items.length ? (
           <>
           <div className="sessions-list">
@@ -4950,7 +4963,7 @@ function Notifications() {
   const [t, L] = useText();
   const { setToast, liveTick } = useApp();
   const [refresh, setRefresh] = useState(0);
-  const { data, loading, error } = useData("/notifications", refresh + liveTick);
+  const { data, loading, error, stale, updatedAt, reload } = useData("/notifications", refresh + liveTick);
   const [older, setOlder] = useState([]),
     [olderCursor, setOlderCursor] = useState(undefined),
     [loadingOlder, setLoadingOlder] = useState(false);
@@ -4996,7 +5009,7 @@ function Notifications() {
             </button>
           </div>
         )}
-        <Loadable loading={loading} error={error}>
+        <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
           {data?.items?.length ? (
             <div className="notifications-list">
               {[...data.items, ...older.filter((o) => !data.items.some((n) => n.id === o.id))].map((n) => (
@@ -5053,7 +5066,7 @@ function SearchPage() {
       new URLSearchParams(useLocation().search).get("q") || "",
     ),
     [submitted, setSubmitted] = useState("");
-  const { data, loading, error } = useData(
+  const { data, loading, error, stale, updatedAt, reload } = useData(
     `/search?q=${encodeURIComponent(submitted)}`,
   );
   return (
@@ -5087,7 +5100,7 @@ function SearchPage() {
         <button className="button button-accent">{t.search}</button>
       </form>
       {submitted.length >= 2 && (
-        <Loadable loading={loading} error={error}>
+        <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
           <div className="search-results">
             <h2>
               {t.members} <span>{data?.members?.length || 0}</span>
@@ -5691,10 +5704,10 @@ function RoomApplicationStatus({ application, onChanged }) {
 // previously had models + API but no UI control).
 function OrganizationAnalytics({ orgId }) {
   const [, L] = useText();
-  const { data, loading, error } = useData(`/organizations/${orgId}/analytics`);
+  const { data, loading, error, stale, updatedAt, reload } = useData(`/organizations/${orgId}/analytics`);
   const max = Math.max(1, ...(data?.team?.growthByMonth || []).map((m) => m.joined));
   return (
-    <Loadable loading={loading} error={error}>
+    <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
       {data && (
         <div className="org-analytics">
           <div className="stat-grid">
@@ -10136,6 +10149,9 @@ function Explore() {
 }
 function InfoPage({ type }) {
   const [t, L] = useText();
+  const { platform } = useApp();
+  // From /platform-config (server EVENTS_ENABLED); unknown counts as off.
+  const eventsOn = platform.eventsEnabled === true;
   const map = {
     about: [
       L("عن USAM Communities", "About USAM Communities"),
@@ -10243,10 +10259,15 @@ function InfoPage({ type }) {
               )}
             </p>
             <p>
-              {L(
-                "تُحذف السجلات بعد ١٨٠ يومًا. التسجيل متوقف حتى يشغّله المالك.",
-                "Records are deleted after 180 days. Logging stays off until the owner turns it on.",
-              )}
+              {eventsOn
+                ? L(
+                    "تُحذف السجلات بعد ١٨٠ يومًا. التسجيل مفعّل الآن.",
+                    "Records are deleted after 180 days. Logging is on now.",
+                  )
+                : L(
+                    "تُحذف السجلات بعد ١٨٠ يومًا. التسجيل متوقف حتى يشغّله المالك.",
+                    "Records are deleted after 180 days. Logging stays off until the owner turns it on.",
+                  )}
             </p>
           </section>
         )}
@@ -11515,12 +11536,12 @@ function ChallengeReview({ id }) {
   const [t, L] = useText();
   const { setToast } = useApp();
   const [refresh, setRefresh] = useState(0);
-  const { data, loading, error } = useData(
+  const { data, loading, error, stale, updatedAt, reload } = useData(
     `/admin/challenges/${id}/submissions`,
     refresh,
   );
   return (
-    <Loadable loading={loading} error={error}>
+    <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
       {data?.items?.length ? (
         data.items.map((s) => (
           <div className="admin-row" key={s.id}>
@@ -11568,7 +11589,7 @@ function ChallengeReview({ id }) {
 }
 function ChallengesPage() {
   const [t, L] = useText();
-  const { data, loading, error } = useData("/challenges");
+  const { data, loading, error, stale, updatedAt, reload } = useData("/challenges");
   return (
     <>
       <AppHeading
@@ -11579,7 +11600,7 @@ function ChallengesPage() {
           "Challenges published by the platform. Contribute a solution and track feedback.",
         )}
       />
-      <Loadable loading={loading} error={error}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {data?.items?.length ? (
           <div className="directory-grid">
             {data.items.map((c) => (
@@ -11631,7 +11652,7 @@ function ChallengeDetail() {
   const [t, L] = useText();
   const [refresh, setRefresh] = useState(0),
     [body, setBody] = useState("");
-  const { data, loading, error } = useData(`/challenges/${id}`, refresh);
+  const { data, loading, error, stale, updatedAt, reload } = useData(`/challenges/${id}`, refresh);
   async function submit(e) {
     e.preventDefault();
     try {
@@ -11652,7 +11673,7 @@ function ChallengeDetail() {
         title={data?.item?.title || L("تحدي المجتمع", "Community challenge")}
       />
       <div className="narrow-content">
-        <Loadable loading={loading} error={error}>
+        <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
           {data?.item ? (
             <div className="event-detail">
               <p dir="auto">{data.item.description}</p>
@@ -11725,14 +11746,14 @@ function ChallengeDetail() {
 }
 function MySubmissions() {
   const [t, L] = useText();
-  const { data, loading, error } = useData("/my-submissions");
+  const { data, loading, error, stale, updatedAt, reload } = useData("/my-submissions");
   return (
     <>
       <AppHeading
         eyebrow={L("مساهماتك", "YOUR CONTRIBUTIONS")}
         title={L("مشاركاتي", "My submissions")}
       />
-      <Loadable loading={loading} error={error}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {data?.items?.length ? (
           data.items.map((s) => (
             <Link
@@ -11767,7 +11788,7 @@ function MentorshipPage() {
   const { setToast } = useApp();
   const [refresh, setRefresh] = useState(0),
     [form, setForm] = useState({ expertise: "", availability: "" });
-  const { data, loading, error } = useData("/mentorship", refresh);
+  const { data, loading, error, stale, updatedAt, reload } = useData("/mentorship", refresh);
   async function save(e) {
     e.preventDefault();
     try {
@@ -11797,7 +11818,7 @@ function MentorshipPage() {
           "Your requests and your space to share expertise.",
         )}
       />
-      <Loadable loading={loading} error={error}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         <div className="mentorship-grid">
           <div>
             <h2>{L("طلبات واردة", "Incoming requests")}</h2>
@@ -12189,7 +12210,7 @@ function FAQPage() {
 }
 function ActivityPage() {
   const [t, L] = useText();
-  const { data, loading, error } = useData("/activity");
+  const { data, loading, error, stale, updatedAt, reload } = useData("/activity");
   const labels = {
     join: [L("انضممت إلى مجتمع", "Joined a community"), Users],
     post: [L("نشرت فكرة أو سؤالًا", "Published a post"), MessageCircle],
@@ -12208,7 +12229,7 @@ function ActivityPage() {
         )}
       />
       <div className="narrow-content">
-        <Loadable loading={loading} error={error}>
+        <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
           {data?.items?.length ? (
             <div className="activity-list">
               {data.items.map((x) => {
@@ -12257,7 +12278,7 @@ function ActivityPage() {
 function MyEventsPage() {
   const [t, L] = useText();
   const { setToast } = useApp();
-  const { data, loading, error } = useData("/my-events");
+  const { data, loading, error, stale, updatedAt, reload } = useData("/my-events");
   return (
     <>
       <AppHeading
@@ -12269,7 +12290,7 @@ function MyEventsPage() {
         )}
       />
       <div className="narrow-content">
-        <Loadable loading={loading} error={error}>
+        <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
           {data?.items?.length ? (
             <div className="activity-list">
               {data.items.map((x) => (
@@ -12729,7 +12750,7 @@ function formatEgp(value, lang) {
 function PricingPage() {
   const { lang } = useApp(),
     [t, L] = useText(),
-    { data, loading, error } = useData("/plans"),
+    { data, loading, error, stale, updatedAt, reload } = useData("/plans"),
     [cycle, setCycle] = useState("yearly");
   return (
     <>
@@ -12765,7 +12786,7 @@ function PricingPage() {
         </button>
       </div>
       <div className="wrap">
-        <Loadable loading={loading} error={error}>
+        <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
           <div className="pricing-grid">
             {(data?.items || []).map((plan) => {
               const amount =
@@ -13156,7 +13177,7 @@ function BillingPage() {
   const { lang, setToast } = useApp(),
     [t, L] = useText(),
     [refresh, setRefresh] = useState(0),
-    { data, loading, error } = useData("/billing", refresh),
+    { data, loading, error, stale, updatedAt, reload } = useData("/billing", refresh),
     history = useData("/payments/mine", refresh),
     [busy, setBusy] = useState(false),
     [resuming, setResuming] = useState(false),
@@ -13236,7 +13257,7 @@ function BillingPage() {
           </Link>
         }
       />
-      <Loadable loading={loading} error={error}>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {!data?.subscription ? (
           <Empty
             icon={CreditCard}

@@ -209,6 +209,57 @@ test("a failed refresh keeps the old posts under a stale note; Try again clears 
   }
 });
 
+// COM-LOWS-3: a notice the member must act on is pinned.
+const endSession = (page) => page.evaluate(() => window.dispatchEvent(new Event("usam:session-ended")));
+
+test("a pinned toast stays after 10 s, closes on its button, and 3 later toasts do not push it out", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { ctx, page } = await person(browser, "member");
+  try {
+    await page.goto("/communities/launchpad");
+    await page.locator("h1").first().waitFor();
+    await endSession(page);
+    const pinned = page.locator(".toast", { hasText: "Your session ended" });
+    await expect(pinned).toBeVisible();
+    await page.waitForTimeout(10_000);
+    await expect(pinned).toBeVisible();
+    // Three newer notices: the pinned one stays, the oldest unpinned one goes.
+    for (let i = 0; i < 3; i++) await fireNotice(page);
+    await expect(page.locator(".toast-region .toast")).toHaveCount(3);
+    await expect(pinned).toBeVisible();
+    await pinned.getByRole("button", { name: "Close" }).click();
+    await expect(pinned).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("a screen that destructures useData shows the stale note when its refresh fails", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { ctx, page } = await person(browser, "member");
+  try {
+    let fail = false;
+    await page.route(/\/api\/v1\/notifications(\?|$)/, (route) =>
+      fail
+        ? route.fulfill(json(500, { error: "server_error" }))
+        : route.fulfill(json(200, { items: [{ id: "n1", text: "Kept notice", href: "/home", readAt: null, createdAt: new Date().toISOString() }], unreadCount: 1 })),
+    );
+    await page.route("**/api/v1/notifications/read-all", (route) => route.fulfill(json(200, { ok: true })));
+    await page.goto("/notifications");
+    await expect(page.getByText("Kept notice")).toBeVisible();
+    fail = true;
+    await page.getByRole("button", { name: "Mark all read" }).click();
+    const note = page.locator(".stale-banner");
+    await expect(note).toContainText("Could not refresh");
+    await expect(page.getByText("Kept notice")).toBeVisible();
+    fail = false;
+    await note.getByRole("button", { name: "Try again" }).click();
+    await expect(note).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
 test("an open Dialog closes when the route changes (Back), and focus is not left on a removed node", async ({ browser }) => {
   test.setTimeout(90_000);
   const { ctx, page } = await person(browser, "super_admin");
