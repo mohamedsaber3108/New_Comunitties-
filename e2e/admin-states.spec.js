@@ -94,7 +94,7 @@ test("a failed refresh keeps the old numbers under a dated warning; a later 403 
   await ctx.close();
 });
 
-test("a moderator sees only the Reports tab", async ({ browser }) => {
+test("a moderator sees only the Reports and Moderation tabs", async ({ browser }) => {
   const ctx = await browser.newContext();
   await ctx.addInitScript(() => localStorage.setItem("usam-lang", "en"));
   const page = await ctx.newPage();
@@ -104,8 +104,11 @@ test("a moderator sees only the Reports tab", async ({ browser }) => {
   await makeAdmin(email, "moderator");
   await page.goto("/admin");
   const nav = page.getByRole("navigation", { name: "Admin sections" });
-  await expect(nav.getByRole("button")).toHaveCount(1);
+  // Moderators work the reports queue and Moderation (PR 34); nothing else, no Exports.
+  await expect(nav.getByRole("button")).toHaveCount(2);
   await expect(nav.getByRole("button", { name: "Reports", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Moderation", exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Exports", exact: true })).toHaveCount(0);
   await ctx.close();
 });
 

@@ -94,6 +94,15 @@ export const PERMISSIONS = [
     checkedBy: "super_admin_required on approve: server/payments.test.js",
   },
   {
+    key: "exports",
+    minRole: "super_admin",
+    en: "Export members or the audit log as CSV",
+    ar: "تصدير الأعضاء أو سجل التدقيق كملف CSV",
+    noteEn: "Asks for the two-step code again and a reason; each export is in the audit log. No emails in the file",
+    noteAr: "يطلب رمز التحقق بخطوتين مرة أخرى وسببًا، وكل تصدير يُسجَّل في سجل التدقيق. لا بريد إلكتروني في الملف",
+    checkedBy: "super admin only, step-up, reason, audit: server/exports.test.js",
+  },
+  {
     key: "grant_roles",
     minRole: "super_admin",
     en: "Grant admin or super admin; change an admin\u2019s role",

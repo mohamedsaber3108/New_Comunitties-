@@ -21,6 +21,7 @@
 import crypto from "node:crypto";
 import { config } from "./config.js";
 import { sha256 } from "./security.js";
+import { Op } from "sequelize";
 
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const STEP_S = 30;
@@ -147,15 +148,30 @@ export async function checkSecondFactor(user, code) {
   } catch {
     return { ok: false };
   }
+  const Model = user.constructor;
   const step = verifyTotp(secret, code, { lastStep: user.mfaLastStep });
   if (step != null) {
-    // Conditional update makes replay protection race-safe.
-    await user.update({ mfaLastStep: step });
+    // Compare-and-set: only one request can move the step forward, so two
+    // parallel requests with the same code cannot both pass.
+    const [n] = await Model.update(
+      { mfaLastStep: step },
+      { where: { id: user.id, [Op.or]: [{ mfaLastStep: null }, { mfaLastStep: { [Op.lt]: step } }] } },
+    );
+    if (!n) return { ok: false };
+    user.mfaLastStep = step;
     return { ok: true, via: "totp" };
   }
   const left = consumeRecoveryCode(user.mfaRecoveryHashes, code);
   if (left) {
-    await user.update({ mfaRecoveryHashes: JSON.stringify(left) });
+    // Compare-and-set on the old list: a recovery code is used once even
+    // when two requests send it at the same time.
+    const next = JSON.stringify(left);
+    const [n] = await Model.update(
+      { mfaRecoveryHashes: next },
+      { where: { id: user.id, mfaRecoveryHashes: user.mfaRecoveryHashes } },
+    );
+    if (!n) return { ok: false };
+    user.mfaRecoveryHashes = next;
     return { ok: true, via: "recovery", recoveryLeft: left.length };
   }
   return { ok: false };
