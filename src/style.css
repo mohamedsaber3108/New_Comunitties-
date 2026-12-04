@@ -2283,6 +2283,22 @@ strong {
   border: 0;
   min-width: 0;
 }
+.directory-search {
+  flex-wrap: wrap;
+}
+.directory-search input {
+  flex: 1 1 160px;
+}
+.directory-search select {
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 47px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  padding: 0 10px;
+}
 .search-results {
   max-width: 820px;
 }

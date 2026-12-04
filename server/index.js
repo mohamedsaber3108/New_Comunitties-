@@ -2806,26 +2806,61 @@ app.get("/api/v1/members/:username", async (req, res, next) => {
 });
 app.get("/api/v1/members", async (req, res, next) => {
   try {
-    // Directory: only opted-in, active accounts. Optional server-side search
-    // (`q` on name/username/location/bio), `persona` filter and pages.
-    const where = { discoverable: true, isDeleted: false, status: "active" };
-    const q = clean(req.query.q, 80);
-    if (q.length >= 2)
-      where[Op.or] = [
-        { name: contains(q) },
-        { username: contains(q) },
-        { location: contains(q) },
-        { bio: contains(q) },
-      ];
-    const persona = clean(req.query.persona, 30);
-    if (["launchpad", "freelancespace", "hrconnect", "studentzone"].includes(persona))
-      where.persona = persona;
-    const pageSize = 48;
-    const page = Math.max(1, Math.min(1000, Number.parseInt(req.query.page, 10) || 1));
+    // Directory: only opted-in, active accounts. Filters (COM-NF-02), all
+    // ANDed: q (name or username), community (slug), persona, sort
+    // (newest | name). Every value is checked; anything unknown is a 400.
+    // Keyset paging: ?cursor= from nextCursor, ?limit=1..100 (default 48).
+    const bad = () => fail(res, 400, "invalid_filter");
+    const one = (k) => (req.query[k] === undefined ? "" : req.query[k]);
+    for (const k of ["q", "community", "persona", "sort"])
+      if (typeof one(k) !== "string") return bad();
+    const q = clean(one("q"), 1000);
+    if (q.length > 80) return bad();
+    const persona = one("persona");
+    if (persona && !["launchpad", "freelancespace", "hrconnect", "studentzone"].includes(persona)) return bad();
+    const sort = one("sort") || "newest";
+    if (!["newest", "name"].includes(sort)) return bad();
+    const slug = one("community");
+    const and = [{ discoverable: true, isDeleted: false, status: "active" }];
+    // contains() drops % and _ so they are never wildcards; a q made only of them matches nothing.
+    if (q && !q.replace(/[%_]/g, "")) return res.json({ items: [], hasMore: false, nextCursor: null });
+    if (q) and.push({ [Op.or]: [{ name: contains(q) }, { username: contains(q) }] });
+    if (persona) and.push({ persona });
+    if (slug) {
+      const c = /^[a-z0-9-]{1,64}$/.test(slug) && (await Community.findOne({ where: { slug } }));
+      if (!c) return bad();
+      // shortcut: ids are loaded into memory, switch to a subquery if a community grows past tens of thousands.
+      const ids = (await Membership.findAll({ where: { CommunityId: c.id }, attributes: ["UserId"], raw: true })).map((m) => m.UserId);
+      and.push({ id: { [Op.in]: ids } });
+    }
+    // People you blocked, or who blocked you, are excluded in SQL so pages stay full.
+    if (req.user) {
+      const blocks = await Block.findAll({
+        where: { [Op.or]: [{ UserId: req.user.id }, { BlockedUserId: req.user.id }] },
+      });
+      const ids = blocks.flatMap((b) => [b.UserId, b.BlockedUserId]);
+      if (ids.length) and.push({ id: { [Op.notIn]: ids } });
+    }
+    const byName = sort === "name";
+    const col = byName ? "name" : "createdAt";
+    if (req.query.cursor) {
+      let cur;
+      try {
+        cur = JSON.parse(Buffer.from(String(req.query.cursor), "base64url").toString());
+      } catch {
+        cur = null;
+      }
+      const at = byName ? cur?.[0] : new Date(cur?.[0]);
+      if (!Array.isArray(cur) || !UUID_RE.test(String(cur[1])) || (byName ? typeof at !== "string" : Number.isNaN(at.getTime())))
+        return fail(res, 400, "invalid_cursor");
+      const past = byName ? Op.gt : Op.lt;
+      and.push({ [Op.or]: [{ [col]: { [past]: at } }, { [col]: at, id: { [past]: cur[1] } }] });
+    }
+    const dir = byName ? "ASC" : "DESC";
+    const pageSize = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 48));
     const rows = await User.findAll({
-      where,
-      order: [["createdAt", "DESC"]],
-      offset: (page - 1) * pageSize,
+      where: { [Op.and]: and },
+      order: [[col, dir], ["id", dir]],
       attributes: [
         "id",
         "name",
@@ -2841,23 +2876,11 @@ app.get("/api/v1/members", async (req, res, next) => {
     });
     const hasMore = rows.length > pageSize;
     rows.splice(pageSize);
-    const blockedIds = req.user
-      ? (
-          await Block.findAll({
-            where: {
-              [Op.or]: [
-                { UserId: req.user.id },
-                { BlockedUserId: req.user.id },
-              ],
-            },
-          })
-        ).flatMap((b) => [b.UserId, b.BlockedUserId])
-      : [];
-    res.json({
-      items: rows.filter((u) => !blockedIds.includes(u.id)).map(publicUser),
-      page,
-      hasMore,
-    });
+    const last = rows.at(-1);
+    const nextCursor = hasMore
+      ? Buffer.from(JSON.stringify([byName ? last.name : new Date(last.createdAt).toISOString(), last.id])).toString("base64url")
+      : null;
+    res.json({ items: rows.map(publicUser), hasMore, nextCursor });
   } catch (e) {
     next(e);
   }
