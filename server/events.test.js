@@ -302,12 +302,49 @@ test("tour_done: a second call on the same day writes no second row", async () =
     assert.equal((await req("/me/analytics/tour-done", "POST", {}, cookies.member)).status, 200);
     assert.equal((await req("/me/analytics/tour-done", "POST", {}, cookies.member)).status, 200);
     assert.equal((await rows("tour_done")).length, 1);
-    await ProductEvent.update({ createdAt: new Date(Date.now() - 2 * 86400_000) }, { where: {}, silent: true });
+    const old = new Date(Date.now() - 2 * 86400_000);
+    await ProductEvent.update({ createdAt: old, dayKey: old.toISOString().slice(0, 10) }, { where: {}, silent: true });
     await req("/me/analytics/tour-done", "POST", {}, cookies.member);
     assert.equal((await rows("tour_done")).length, 2, "a new day writes a new row");
   } finally {
     config.events.enabled = false;
   }
+});
+
+test("tour_done: 5 posts at once leave exactly 1 row (unique day key)", async () => {
+  config.events.enabled = true;
+  try {
+    await reset();
+    await req("/me", "PATCH", { analyticsConsent: true }, cookies.member);
+    const rs = await Promise.all(Array.from({ length: 5 }, () => req("/me/analytics/tour-done", "POST", {}, cookies.member)));
+    assert.ok(rs.every((r) => r.status === 200));
+    assert.equal((await rows("tour_done")).length, 1);
+    // Direct calls race the same way.
+    await reset();
+    const me = await User.findOne({ where: { email: "member@evt.test" } });
+    const out = await Promise.all(Array.from({ length: 5 }, () => track("tour_done", me, {}, { consentOnly: true })));
+    assert.equal(out.filter(Boolean).length, 1);
+    assert.equal((await rows("tour_done")).length, 1);
+  } finally {
+    config.events.enabled = false;
+  }
+});
+
+test("migration 0013: up, down, up; the unique key is enforced", async () => {
+  const qi = sequelize.getQueryInterface();
+  const m13 = await import("./migrations/0013_product_events_day_key.js");
+  const state = async () => ({
+    column: !!(await qi.describeTable("ProductEvents")).dayKey,
+    index: (await qi.showIndex("ProductEvents")).some((i) => i.name === "product_events_user_day" && i.unique),
+  });
+  assert.equal(m13.name, "0013_product_events_day_key");
+  assert.deepEqual(await state(), { column: true, index: true });
+  await m13.up(qi, Sequelize); // safe to run again
+  assert.deepEqual(await state(), { column: true, index: true });
+  await m13.down(qi, Sequelize);
+  assert.deepEqual(await state(), { column: false, index: false });
+  await m13.up(qi, Sequelize);
+  assert.deepEqual(await state(), { column: true, index: true });
 });
 
 test("consent withdrawal unlinks only that member's rows, audits it, and the export is empty", async () => {
@@ -361,6 +398,42 @@ test("withdrawal is atomic: if the unlink fails, consent stays on and no audit r
   }
   assert.equal((await User.findByPk(me.id)).analyticsConsent, true);
   assert.equal(await count(), before);
+});
+
+test("withdrawal is atomic: if the audit write fails, the unlink and the consent change roll back too", async () => {
+  config.events.enabled = true;
+  const real = AuditLog.create;
+  try {
+    await reset();
+    await req("/me", "PATCH", { analyticsConsent: true }, cookies.member);
+    const me = await User.findOne({ where: { email: "member@evt.test" } });
+    await track("login", me, { method: "password" });
+    assert.equal((await rows("login")).filter((r) => r.UserId === me.id).length, 1);
+    AuditLog.create = async () => {
+      throw new Error("audit failed");
+    };
+    const r = await req("/me", "PATCH", { analyticsConsent: false }, cookies.member);
+    assert.equal(r.status, 500);
+    AuditLog.create = real;
+    assert.equal((await User.findByPk(me.id)).analyticsConsent, true);
+    const linked = (await rows("login")).filter((x) => x.UserId === me.id);
+    assert.equal(linked.length, 1, "the row is still linked");
+    assert.ok(linked[0].consent, "consent value on the row is kept");
+  } finally {
+    AuditLog.create = real;
+    config.events.enabled = false;
+  }
+});
+
+test("platform-config says whether logging is on, for both values", async () => {
+  try {
+    config.events.enabled = false;
+    assert.equal((await req("/platform-config")).body.eventsEnabled, false);
+    config.events.enabled = true;
+    assert.equal((await req("/platform-config")).body.eventsEnabled, true);
+  } finally {
+    config.events.enabled = false;
+  }
 });
 
 test("account deletion unlinks the member's rows and leaves other members' rows", async () => {

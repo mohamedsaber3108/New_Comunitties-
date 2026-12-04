@@ -17,7 +17,7 @@ Settings has a "Help improve the hub" switch (Arabic and English), off by defaul
 - Off: the row is a count only. `UserId` is empty.
 - On: `UserId` is kept.
 - The value at write time is stored on the row (`consent`).
-- `tour_done` is written only when consent is on. It is limited to `RATE_LIMIT_EVENTS_PER_HOUR` calls per member per hour (default `10`, then 429 and no row) and one row per member per day.
+- `tour_done` is written only when consent is on. It is limited to `RATE_LIMIT_EVENTS_PER_HOUR` calls per member per hour (default `10`, then 429 and no row) and one row per member per UTC day. The day limit is a unique key on `(UserId, dayKey)` (migration 0013), so parallel calls cannot write two rows.
 - Withdrawal: when consent goes from on to off, in the same transaction the member's past rows get `UserId` empty and `consent` false, and one audit row `analytics_consent_withdrawn` is written (who and when, no counts). Account deletion unlinks the same way. An export after that holds no events.
 - The privacy page (`/privacy#event-logging`, Arabic and English) explains all of this and is linked from the Settings switch.
 - For `event_checkin` the attendee's consent counts, not the admin's.

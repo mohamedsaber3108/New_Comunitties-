@@ -66,23 +66,22 @@ export async function track(name, user, props = {}, { consentOnly = false } = {}
     if (!Object.hasOwn(EVENTS, name)) return false;
     const consent = !!user?.analyticsConsent;
     if (consentOnly && !consent) return false;
-    // At most one tour_done row per member per day.
-    // shortcut: check-then-insert, so two parallel calls could write two rows;
-    // add a unique day key only if that ever matters.
-    if (name === "tour_done" && consent) {
-      const recent = await ProductEvent.count({ where: { name, UserId: user.id, createdAt: { [Op.gte]: new Date(Date.now() - DAY) } } });
-      if (recent > 0) return false;
-    }
+    // At most one tour_done row per member per UTC day. The unique index on
+    // (UserId, dayKey) (migration 0013) refuses a second insert, so parallel
+    // calls cannot both write. Rows from before 0013 have no dayKey.
+    const dayKey = name === "tour_done" && consent ? new Date().toISOString().slice(0, 10) : null;
     await ProductEvent.create({
       name,
       schemaVersion: SCHEMA_VERSION,
       product: "communities",
       UserId: consent ? user.id : null,
       consent,
+      dayKey,
       props: JSON.stringify(cleanProps(name, props)),
     });
     return true;
-  } catch {
+  } catch (e) {
+    if (e?.name === "SequelizeUniqueConstraintError") return false; // the daily cap, not a failure
     logger.warn("events.write_failed", { code: "event_write_failed" });
     return false;
   }

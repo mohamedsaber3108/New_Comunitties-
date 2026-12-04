@@ -488,8 +488,17 @@ export const ProductEvent = sequelize.define(
     product: { type: DataTypes.STRING(20), allowNull: false, defaultValue: "communities" },
     consent: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     props: { type: DataTypes.TEXT, allowNull: false, defaultValue: "{}" },
+    // UTC date, set only on tour_done rows; with UserId it is unique (0013).
+    dayKey: { type: DataTypes.STRING(10), allowNull: true },
   },
-  { indexes: [{ fields: ["createdAt"] }, { fields: ["name", "createdAt"] }, { fields: ["UserId"] }] },
+  {
+    indexes: [
+      { fields: ["createdAt"] },
+      { fields: ["name", "createdAt"] },
+      { fields: ["UserId"] },
+      { name: "product_events_user_day", unique: true, fields: ["UserId", "dayKey"] },
+    ],
+  },
 );
 export const ContactRequest = sequelize.define("ContactRequest", {
   ...common,
