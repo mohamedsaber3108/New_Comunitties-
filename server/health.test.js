@@ -77,11 +77,13 @@ after(async () => {
 });
 
 test("COM-ADM-10: health is for admins only", async () => {
+  assert.equal((await req("/admin/health")).status, 401, "signed out");
   assert.equal((await req("/admin/health", "GET", null, c.mem)).status, 403);
   assert.equal((await req("/admin/health", "GET", null, c.mod)).status, 403);
   const r = await req("/admin/health", "GET", null, c.adm);
   assert.equal(r.status, 200);
   assert.equal(r.body.target, null, "baseline only, no target");
+  assert.equal(r.body.timezone, "UTC");
   for (const k of ["weeklyActive", "week4Return", "reportsPer100Posts"]) assert.ok(r.body.definitions[k], "definition for " + k);
 });
 
@@ -113,4 +115,27 @@ test("COM-ADM-10: reports per 100 posts uses the last 28 days", async () => {
   const old = await Report.create({ PostId: postId, reason: "old" });
   await backdate("Reports", old.id, 40);
   assert.equal((await req("/admin/health", "GET", null, c.adm)).body.reportsPer100Posts.reports, r.reports);
+});
+
+// Set a row's createdAt to an exact time.
+const setAt = (table, rowId, when) =>
+  sequelize.query(`UPDATE "${table}" SET "createdAt" = :d WHERE "id" = :id`, { replacements: { d: when, id: rowId } });
+
+test("COM-ADM-10: the week-4 window includes day 21 and leaves out day 28; a small cohort is flagged", async () => {
+  const before = (await req("/admin/health", "GET", null, c.adm)).body.week4Return;
+  for (const k of ["eve", "fay"]) {
+    await signup(k);
+    await req("/communities/launchpad/join", "POST", null, c[k]);
+  }
+  await backdate("Users", id.eve, 33);
+  await backdate("Users", id.fay, 32);
+  const joined = async (k) => new Date((await User.findByPk(id[k])).createdAt).getTime();
+  // Eve posts exactly 28 days after joining: outside her 4th week.
+  await setAt("Posts", await post("eve", "Day 28"), new Date((await joined("eve")) + 28 * DAY));
+  // Fay posts exactly 21 days after joining: inside her 4th week.
+  await setAt("Posts", await post("fay", "Day 21"), new Date((await joined("fay")) + 21 * DAY));
+  const after = (await req("/admin/health", "GET", null, c.adm)).body.week4Return;
+  assert.equal(after.cohortSize, before.cohortSize + 2);
+  assert.equal(after.returned, before.returned + 1, "day 21 counts, day 28 does not");
+  assert.equal(after.smallCohort, true);
 });

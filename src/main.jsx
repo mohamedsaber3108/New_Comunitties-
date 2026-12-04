@@ -8667,7 +8667,8 @@ function AdminHealthPanel() {
     <div className="settings-form analytics-panel health-panel">
       <h2>{L("صحة المجتمع", "Community health")}</h2>
       <p className="muted" role="note">
-        {L("خط أساس فقط: لا يوجد هدف محدد.", "Baseline only: no target is set.")}
+        {L("خط أساس فقط: لا يوجد هدف محدد.", "Baseline only: no target is set.")}{" "}
+        {L("التواريخ بتوقيت UTC.", "Dates are in UTC.")}
       </p>
       <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {data && (
@@ -8687,6 +8688,14 @@ function AdminHealthPanel() {
                     {key === "week4Return" && (
                       <small className="muted">
                         {data.week4Return.returned} / {data.week4Return.cohortSize}
+                      </small>
+                    )}
+                    {key === "week4Return" && data.week4Return.smallCohort && (
+                      <small className="muted health-small-cohort">
+                        {L(
+                          "مجموعة صغيرة: أقل من 20 عضوًا انضموا ذلك الأسبوع، فقد تتغير النسبة كثيرًا.",
+                          "Small group: fewer than 20 members joined that week, so this share can change a lot.",
+                        )}
                       </small>
                     )}
                     {key === "reportsPer100Posts" && (
@@ -8714,7 +8723,7 @@ function AdminHealthPanel() {
                   <caption className="sr-only">{L("أعضاء نشطون لكل أسبوع", "Active members per week")}</caption>
                   <thead>
                     <tr>
-                      <th scope="col">{L("الأسبوع", "Week")}</th>
+                      <th scope="col">{L("الأسبوع (UTC)", "Week (UTC)")}</th>
                       <th scope="col">{L("أعضاء نشطون", "Active members")}</th>
                     </tr>
                   </thead>

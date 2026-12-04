@@ -23,6 +23,8 @@ test("an admin sees the community health baseline with definitions and a weekly 
   await expect(panel.getByText("Week-4 return")).toBeVisible();
   await expect(panel.getByText("Reports per 100 posts")).toBeVisible();
   await expect(panel.getByText("Baseline only: no target is set.")).toBeVisible();
+  await expect(panel.getByText("Dates are in UTC.")).toBeVisible();
+  await expect(panel.locator("th", { hasText: "Week (UTC)" })).toHaveCount(1);
   await expect(panel.locator(".kpi-def")).toHaveCount(3);
   await panel.getByText("Show weekly table").click();
   await expect(panel.locator("table tbody tr")).toHaveCount(8);

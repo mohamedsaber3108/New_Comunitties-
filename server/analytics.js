@@ -185,11 +185,29 @@ export function registerAnalyticsRoutes(app, deps) {
       const now = Date.now();
       const at = (daysAgo) => new Date(now - daysAgo * DAY);
       const inLast = (d) => ({ createdAt: { [Op.gte]: at(d) } });
-      const [posts, comments, messages, registrations, cohort, reports, recentPosts] = await Promise.all([
-        Post.findAll({ where: { ...inLast(56), status: "published" }, attributes: ["UserId", "createdAt"], raw: true }),
-        Comment.findAll({ where: inLast(56), attributes: ["UserId", "createdAt"], raw: true }),
-        Message.findAll({ where: inLast(56), attributes: ["SenderId", "createdAt"], raw: true }),
-        Registration.findAll({ where: { ...inLast(56), status: "registered" }, attributes: ["UserId", "createdAt"], raw: true }),
+      // What counts as activity: [model, member column, extra filter].
+      const SOURCES = [
+        [Post, "UserId", { status: "published" }],
+        [Comment, "UserId", {}],
+        [Message, "SenderId", {}],
+        [Registration, "UserId", { status: "registered" }],
+      ];
+      // Distinct members active in [from, to): one GROUP BY query per table,
+      // so only member ids come back, never every activity row.
+      const activeBetween = async (from, to) => {
+        const who = new Set();
+        for (const [Model, col, extra] of SOURCES) {
+          const rows = await Model.findAll({
+            where: { ...extra, createdAt: { [Op.gte]: from, [Op.lt]: to } },
+            attributes: [col],
+            group: [col],
+            raw: true,
+          });
+          for (const r of rows) who.add(r[col]);
+        }
+        return who;
+      };
+      const [cohort, reports, recentPosts] = await Promise.all([
         User.findAll({
           where: { isDeleted: false, createdAt: { [Op.gte]: at(35), [Op.lt]: at(28) } },
           attributes: ["id", "createdAt"],
@@ -198,23 +216,27 @@ export function registerAnalyticsRoutes(app, deps) {
         Report.count({ where: inLast(28) }),
         Post.count({ where: { ...inLast(28), status: "published" } }),
       ]);
-      const acts = [
-        ...posts.map((r) => [r.UserId, r.createdAt]),
-        ...comments.map((r) => [r.UserId, r.createdAt]),
-        ...messages.map((r) => [r.SenderId, r.createdAt]),
-        ...registrations.map((r) => [r.UserId, r.createdAt]),
-      ].map(([u, t]) => [u, new Date(t).getTime()]);
-      // Eight 7-day weeks ending now, oldest first.
+      // Eight 7-day weeks ending now, oldest first (UTC dates).
       const weeks = [];
       for (let i = 7; i >= 0; i--) {
         const end = now - i * 7 * DAY;
         const start = end - 7 * DAY;
-        const who = new Set();
-        for (const [u, t] of acts) if (t >= start && t < end) who.add(u);
+        const who = await activeBetween(new Date(start), new Date(end));
         weeks.push({ from: new Date(start).toISOString().slice(0, 10), to: new Date(end).toISOString().slice(0, 10), value: who.size });
       }
+      // Week-4 return: the cohort joined 28 to 35 days ago, so their days 21 to
+      // 28 fall in the last 14 days. Read activity for cohort members only.
+      const ids = cohort.map((m) => m.id);
       const byUser = new Map();
-      for (const [u, t] of acts) (byUser.get(u) || byUser.set(u, []).get(u)).push(t);
+      if (ids.length)
+        for (const [Model, col, extra] of SOURCES) {
+          const rows = await Model.findAll({
+            where: { ...extra, [col]: { [Op.in]: ids }, createdAt: { [Op.gte]: at(14) } },
+            attributes: [col, "createdAt"],
+            raw: true,
+          });
+          for (const r of rows) (byUser.get(r[col]) || byUser.set(r[col], []).get(r[col])).push(new Date(r.createdAt).getTime());
+        }
       let returned = 0;
       for (const m of cohort) {
         const joined = new Date(m.createdAt).getTime();
@@ -222,6 +244,7 @@ export function registerAnalyticsRoutes(app, deps) {
       }
       res.json({
         generatedAt: new Date(now).toISOString(),
+        timezone: "UTC",
         definitions: HEALTH_METRICS,
         target: null,
         weeklyActive: weeks.at(-1).value,
@@ -232,6 +255,8 @@ export function registerAnalyticsRoutes(app, deps) {
           cohortSize: cohort.length,
           returned,
           ratePct: cohort.length ? Math.round((returned / cohort.length) * 1000) / 10 : null,
+          // Fewer than 20 members: one person moves the share a lot.
+          smallCohort: cohort.length < 20,
         },
         reportsPer100Posts: {
           periodDays: 28,
