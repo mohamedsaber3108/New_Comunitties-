@@ -101,6 +101,7 @@ import { registerMediaRoutes, destroyAssets } from "./media.js";
 import { registerAccountRoutes } from "./account.js";
 import { registerStatusRoutes } from "./status.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
+import { registerExportRoutes } from "./exports.js";
 import { migrateUp } from "./migrate.js";
 
 // The signed-in user's own view: public profile + private security flags.
@@ -4444,6 +4445,7 @@ registerMediaRoutes(app, routeDeps);
 registerAccountRoutes(app, routeDeps);
 registerStatusRoutes(app, routeDeps);
 registerModerationRoutes(app, routeDeps);
+registerExportRoutes(app, { ...routeDeps, superAdmin });
 
 app.use("/api", (req, res) => fail(res, 404, "not_found"));
 const dist = path.resolve(

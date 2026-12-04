@@ -8544,11 +8544,97 @@ function AdminRolesPanel() {
     </div>
   );
 }
+// COM-ADM-08 (ADM-13, SEC-04): export centre. Super admin only; asks for
+// the two-step code again and a reason. The server writes the audit row.
+function AdminExportsPanel() {
+  const [, L] = useText();
+  const { user, setToast } = useApp();
+  const [form, setForm] = useState({ kind: "members", reason: "", mfaCode: "" });
+  const [busy, setBusy] = useState(false);
+  if (user.role !== "super_admin")
+    return <Empty icon={Shield} title={L("التصدير للمدير العام فقط", "Only a super admin can export")} />;
+  const errors = {
+    reason_required: L("اكتب سببًا من 10 أحرف على الأقل.", "Write a reason of at least 10 characters."),
+    mfa_setup_required: L("فعّل التحقق بخطوتين أولًا من الإعدادات.", "Turn on two-step sign-in first, in Settings."),
+    mfa_code_required: L("اكتب رمز التحقق بخطوتين.", "Enter your two-step code."),
+    invalid_mfa_code: L("رمز التحقق غير صحيح أو مستخدم من قبل.", "The code is wrong or already used."),
+    export_too_large: L("الملف أكبر من 10000 صف.", "The file would be over 10,000 rows."),
+    too_many_requests: tooManyText(L),
+  };
+  async function submit(e) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    try {
+      const r = await fetch(API + "/admin/exports", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}));
+        throw new Error(j.error || "request_failed");
+      }
+      const name = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") || "")?.[1] || `usam-${form.kind}.csv`;
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setForm((f) => ({ ...f, mfaCode: "" }));
+      setToast(L("تم التنزيل. التصدير مسجَّل في سجل التدقيق.", "Downloaded. The export is in the audit log."));
+    } catch (err) {
+      setToast({ kind: "error", text: errors[err.message] || L("تعذّر التصدير. حاول مرة أخرى.", "Could not export. Try again.") });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <form className="settings-form admin-exports" onSubmit={submit}>
+      <h2>{L("التصدير", "Exports")}</h2>
+      <p className="muted">
+        {L(
+          "ملف CSV بلا بريد إلكتروني. كل تصدير يُسجَّل في سجل التدقيق مع السبب.",
+          "A CSV file with no email addresses. Each export is saved in the audit log with your reason.",
+        )}
+      </p>
+      <label>
+        {L("ماذا تصدّر", "What to export")}
+        <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+          <option value="members">{L("الأعضاء", "Members")}</option>
+          <option value="audit">{L("سجل التدقيق (آخر 90 يومًا)", "Audit log (last 90 days)")}</option>
+        </select>
+      </label>
+      <label>
+        {L("السبب (يُحفظ في سجل التدقيق)", "Reason (saved in the audit log)")}
+        <textarea value={form.reason} maxLength={300} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
+      </label>
+      <label>
+        {L("رمز التحقق بخطوتين", "Two-step code")}
+        <input
+          value={form.mfaCode}
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          dir="ltr"
+          maxLength={32}
+          onChange={(e) => setForm({ ...form, mfaCode: e.target.value })}
+        />
+      </label>
+      <button className="button button-accent" disabled={busy} aria-disabled={busy} aria-busy={busy}>
+        {L("تنزيل CSV", "Download CSV")}
+      </button>
+    </form>
+  );
+}
 // Every admin tab key (the grouped nav below shows the same list).
 const ADMIN_TAB_KEYS = [
   "overview", "analytics", "reports", "moderation", "contact", "mentors", "organizations", "challenges", "content", "workflows",
   "events", "checkin", "offers", "perks", "subscriptions", "payments", "approvals", "plans", "coupons",
-  "users", "flags", "cms", "jobs", "status", "roles", "audit",
+  "users", "flags", "cms", "jobs", "status", "roles", "audit", "exports",
 ];
 // The admin tab lives in the address (?tab=, FE-01), so each tab is a history
 // entry: Back and Forward move between tabs and a tab link can be shared.
@@ -8725,10 +8811,11 @@ function AdminPage() {
               ["status", L("حالة النظام", "System status")],
               ["roles", L("الأدوار", "Roles")],
               ["audit", L("سجل التدقيق", "Audit log")],
+              ["exports", L("التصدير", "Exports")],
             ],
           ],
         ]
-          .map(([label, tabs]) => [label, tabs.filter(([k]) => isAdminRole || k === "reports" || k === "moderation")])
+          .map(([label, tabs]) => [label, tabs.filter(([k]) => (k !== "exports" || user.role === "super_admin") && (isAdminRole || k === "reports" || k === "moderation"))])
           .filter(([, tabs]) => tabs.length)
           .map(([label, tabs]) => (
             <div className="admin-nav-group" role="group" aria-label={label} key={label}>
@@ -8752,6 +8839,7 @@ function AdminPage() {
       </nav>
       {tab === "overview" && isAdminRole && <AdminInboxPanel onOpen={setTab} />}
       {tab === "status" && <AdminStatusPanel />}
+      {tab === "exports" && <AdminExportsPanel />}
       {tab === "moderation" && <AdminModerationPanel />}
       {tab === "overview" && (
         <Loadable {...stateOf(overview)}>
