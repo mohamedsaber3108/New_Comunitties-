@@ -97,6 +97,44 @@ async function openPage(browser, lang, group) {
   return { ctx, page };
 }
 
+// FE-10: the open first-run tour passes the same axe checks.
+for (const lang of LANGS) {
+  test(`open first-run tour, ${lang}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const ctx = await browser.newContext();
+    const page = await ctx.newPage();
+    await ctx.addInitScript((l) => localStorage.setItem("usam-lang", l), lang);
+    const email = uniqueEmail("a11y-tour");
+    await signUp(page, { name: "Axe Tour", email, keepTour: true });
+    const problems = [];
+    try {
+      for (const width of WIDTHS) {
+        await page.setViewportSize({ width, height: 800 });
+        await page.goto("/home");
+        await page.getByTestId("tour").waitFor();
+        await page.evaluate(() =>
+          Promise.all(
+            document
+              .getAnimations()
+              .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+              .map((a) => a.finished.catch(() => {})),
+          ),
+        );
+        await page.evaluate(axeSource);
+        const found = await page.evaluate(async () => {
+          const r = await window.axe.run(document, { resultTypes: ["violations"] });
+          return r.violations.map((v) => ({ id: v.id, impact: v.impact }));
+        });
+        for (const v of found.filter((x) => x.impact === "critical" || MUST_PASS.includes(x.id)))
+          problems.push(`tour ${width}px: ${v.id}`);
+      }
+    } finally {
+      await ctx.close();
+    }
+    expect(problems).toEqual([]);
+  });
+}
+
 // SHC-05: the open emoji picker (light and dark) has no axe violation and does
 // not make the page scroll sideways at 320 px.
 test.describe("emoji picker accessibility", () => {
