@@ -1831,6 +1831,9 @@ strong {
   padding-bottom: 5px;
 }
 .feed-filters button,
+.tab-panel {
+  display: contents;
+}
 .admin-tabs button {
   background: var(--surface);
   border: 1px solid var(--line);

@@ -49,11 +49,11 @@ test("admin tabs are grouped and keep their names", async ({ browser }) => {
   for (const group of ["Community", "Events and offers", "Money", "Platform"]) {
     await expect(nav.getByRole("group", { name: group })).toBeVisible();
   }
-  await expect(nav.getByRole("group", { name: "Money" }).getByRole("button", { name: "Payments", exact: true })).toBeVisible();
-  await nav.getByRole("button", { name: "Users", exact: true }).click();
-  await expect(nav.getByRole("button", { name: "Users", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("group", { name: "Money" }).getByRole("tab", { name: "Payments", exact: true })).toBeVisible();
+  await nav.getByRole("tab", { name: "Users", exact: true }).click();
+  await expect(nav.getByRole("tab", { name: "Users", exact: true })).toHaveAttribute("aria-selected", "true");
   // Charts have the same numbers as a table.
-  await nav.getByRole("button", { name: "Analytics", exact: true }).click();
+  await nav.getByRole("tab", { name: "Analytics", exact: true }).click();
   await page.getByText("Show as table").first().click();
   await expect(page.locator(".chart-table table").first()).toBeVisible();
   await ctx.close();
@@ -76,12 +76,12 @@ test("a failed refresh keeps the old numbers under a dated warning; a later 403 
   const nav = page.getByRole("navigation", { name: "Admin sections" });
   // Toggling a flag (and back) refreshes every admin load, the overview too.
   const flip = async () => {
-    await nav.getByRole("button", { name: "Feature flags", exact: true }).click();
+    await nav.getByRole("tab", { name: "Feature flags", exact: true }).click();
     const box = page.locator(".toggle-row input[type=checkbox]").first();
     await box.click();
     await expect(page.getByText("Feature flag updated").first()).toBeVisible();
     await box.click();
-    await nav.getByRole("button", { name: "Overview", exact: true }).click();
+    await nav.getByRole("tab", { name: "Overview", exact: true }).click();
   };
   mode = "500";
   await flip();
@@ -105,17 +105,17 @@ test("a moderator sees only the Reports and Moderation tabs", async ({ browser }
   await page.goto("/admin");
   const nav = page.getByRole("navigation", { name: "Admin sections" });
   // Moderators work the reports queue and Moderation (PR 34); nothing else, no Exports.
-  await expect(nav.getByRole("button")).toHaveCount(2);
-  await expect(nav.getByRole("button", { name: "Reports", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Moderation", exact: true })).toBeVisible();
-  await expect(nav.getByRole("button", { name: "Exports", exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("tab")).toHaveCount(2);
+  await expect(nav.getByRole("tab", { name: "Reports", exact: true })).toBeVisible();
+  await expect(nav.getByRole("tab", { name: "Moderation", exact: true })).toBeVisible();
+  await expect(nav.getByRole("tab", { name: "Exports", exact: true })).toHaveCount(0);
   await ctx.close();
 });
 
 test("COM-ADM-05: analytics shows period, last update and a definition for each number", async ({ browser }) => {
   const { ctx, page } = await admin(browser);
   await page.goto("/admin");
-  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Analytics", exact: true }).click();
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("tab", { name: "Analytics", exact: true }).click();
   await expect(page.locator(".kpi-meta")).toContainText("Period: last 30 days");
   await expect(page.locator(".kpi-meta")).toContainText("Last update");
   const card = page.locator(".stat-card", { hasText: "Total members" });

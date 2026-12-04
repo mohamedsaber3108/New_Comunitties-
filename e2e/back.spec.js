@@ -52,17 +52,17 @@ test("admin tabs: each tab is in the address, Back returns to the previous tab",
   await verifyEmail(email);
   await makeAdmin(email, "admin");
   await page.goto("/admin");
-  await page.getByRole("button", { name: "Analytics", exact: true }).click();
+  await page.getByRole("tab", { name: "Analytics", exact: true }).click();
   await expect(page).toHaveURL(/tab=analytics/);
-  await page.getByRole("button", { name: "Audit log", exact: true }).click();
+  await page.getByRole("tab", { name: "Audit log", exact: true }).click();
   await expect(page).toHaveURL(/tab=audit/);
   await page.goBack();
   await expect(page).toHaveURL(/tab=analytics/);
-  await expect(page.getByRole("button", { name: "Analytics", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("tab", { name: "Analytics", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.goBack();
   // /admin with no ?tab= opens the default tab, Overview.
   await expect(page).not.toHaveURL(/tab=/);
-  await expect(page.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
 test("FE-01b: participation tabs are in the address; Back returns to the previous tab", async ({ page }) => {
@@ -70,16 +70,16 @@ test("FE-01b: participation tabs are in the address; Back returns to the previou
   await signUp(page, { name: "Back Member", email });
   await verifyEmail(email);
   await page.goto("/participation");
-  await page.getByRole("button", { name: "Notification preferences", exact: true }).click();
+  await page.getByRole("tab", { name: "Notification preferences", exact: true }).click();
   await expect(page).toHaveURL(/tab=preferences/);
-  await page.getByRole("button", { name: "Organization teams", exact: true }).click();
+  await page.getByRole("tab", { name: "Organization teams", exact: true }).click();
   await expect(page).toHaveURL(/tab=teams/);
   await page.goBack();
   await expect(page).toHaveURL(/tab=preferences/);
-  await expect(page.getByRole("button", { name: "Notification preferences", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("tab", { name: "Notification preferences", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.goBack();
   await expect(page).not.toHaveURL(/tab=/);
-  await expect(page.getByRole("button", { name: "Groups & chapters", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("tab", { name: "Groups & chapters", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
 test("FE-01b: a signed-out visitor who taps Register signs in inside the app and comes back to the event", async ({ browser }) => {

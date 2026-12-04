@@ -26,15 +26,15 @@ test("inbox shows an open contact request; Open goes to the tab; Mark as seen hi
   const row = inbox.locator(".inbox-row", { hasText: "Open contact requests" });
   await expect(row).toBeVisible();
   await row.getByRole("button", { name: "Open: Open contact requests", exact: true }).click();
-  await expect(page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Contact", exact: true })).toHaveAttribute("aria-current", "page");
-  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Overview", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Admin sections" }).getByRole("tab", { name: "Contact", exact: true })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("tab", { name: "Overview", exact: true }).click();
   await inbox.locator(".inbox-row", { hasText: "Open contact requests" }).getByRole("button", { name: "Mark as seen: Open contact requests", exact: true }).click();
   await expect(inbox.locator(".inbox-row", { hasText: "Open contact requests" })).toHaveCount(0);
   // Focus stays on the section heading after the row goes away.
   await expect(inbox.getByRole("heading", { name: /Needs your attention/ })).toBeFocused();
   // An unknown ?tab= value falls back to Overview.
   await page.goto("/admin?tab=nope");
-  await expect(page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "Overview", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("navigation", { name: "Admin sections" }).getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
   // A deep link opens a tab directly.
   await page.goto("/admin?tab=status");
   await expect(page.getByRole("heading", { name: "System status", level: 2 })).toBeVisible();
@@ -44,7 +44,7 @@ test("inbox shows an open contact request; Open goes to the tab; Mark as seen hi
 test("system status shows integrations as set or not, with env names, never values", async ({ browser }) => {
   const { ctx, page } = await admin(browser);
   await page.goto("/admin");
-  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("button", { name: "System status", exact: true }).click();
+  await page.getByRole("navigation", { name: "Admin sections" }).getByRole("tab", { name: "System status", exact: true }).click();
   const table = page.locator(".admin-status table");
   await expect(table).toBeVisible();
   const paymob = table.getByRole("row", { name: /Payments \(Paymob\)/ });

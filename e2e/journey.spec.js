@@ -227,9 +227,9 @@ test.describe.serial("roles in the real UI", () => {
     await makeAdmin(adminEmail, "super_admin");
     await page.goto("/admin");
     for (const tab of ["Overview", "Plans", "Payments", "Users", "Feature flags", "CMS", "Background jobs", "Audit log", "Check-in", "Groups & rooms"]) {
-      await expect(page.getByRole("button", { name: tab, exact: true })).toBeVisible();
+      await expect(page.getByRole("tab", { name: tab, exact: true })).toBeVisible();
     }
-    await page.getByRole("button", { name: "Plans", exact: true }).click();
+    await page.getByRole("tab", { name: "Plans", exact: true }).click();
     await expect(page.getByText("Plans & pricing")).toBeVisible();
     await expect(page.getByText("Prices and benefits are stored in the database")).toBeVisible();
   });
@@ -238,15 +238,15 @@ test.describe.serial("roles in the real UI", () => {
     await signUp(page, { name: "Mod", email: modEmail });
     await makeAdmin(modEmail, "moderator");
     await page.goto("/admin");
-    await expect(page.getByRole("button", { name: "Reports", exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Plans", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Users", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Reports", exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: "Plans", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Users", exact: true })).toHaveCount(0);
   });
 
   test("an admin-published CMS announcement appears site-wide and a flag hides a tab", async ({ page }) => {
     await logIn(page, { email: adminEmail });
     await page.goto("/admin");
-    await page.getByRole("button", { name: "CMS", exact: true }).click();
+    await page.getByRole("tab", { name: "CMS", exact: true }).click();
     await page.getByLabel("Key").fill("site_announcement");
     await page.getByLabel("Value").fill("Scheduled maintenance tonight at 2am");
     await page.getByLabel("Status").selectOption("published");
@@ -259,12 +259,12 @@ test.describe.serial("roles in the real UI", () => {
 
     // Turn the saved-searches flag off -> its tab disappears from Participation.
     await page.goto("/admin");
-    await page.getByRole("button", { name: "Feature flags", exact: true }).click();
+    await page.getByRole("tab", { name: "Feature flags", exact: true }).click();
     // Controlled input: it flips only after the server round-trip, so click
     // (not uncheck(), which requires an instant state change) and wait for the toast.
     await page.getByLabel(/saved_searches/).click();
     await expect(page.getByText("Feature flag updated")).toBeVisible();
     await page.goto("/participation");
-    await expect(page.getByRole("button", { name: "Saved searches" })).toHaveCount(0);
+    await expect(page.getByRole("tab", { name: "Saved searches" })).toHaveCount(0);
   });
 });

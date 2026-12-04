@@ -24,7 +24,7 @@ test.describe.serial("admin operations", () => {
     const root = await person(browser, "Root", "super_admin");
     const target = await person(browser, "Tamer");
     await root.page.goto("/admin");
-    await root.page.getByRole("button", { name: "Users", exact: true }).click();
+    await root.page.getByRole("tab", { name: "Users", exact: true }).click();
     await root.page.getByPlaceholder("Search name or email").fill(target.email);
     await root.page.getByRole("button", { name: "Search", exact: true }).click();
     const row = root.page.locator(".admin-row", { hasText: target.email });
@@ -59,7 +59,7 @@ test.describe.serial("admin operations", () => {
     await expect(target.page.getByRole("link", { name: /^admin$/i })).toBeVisible();
 
     // The audit log records each action.
-    await root.page.getByRole("button", { name: "Audit log", exact: true }).click();
+    await root.page.getByRole("tab", { name: "Audit log", exact: true }).click();
     await expect(root.page.getByText(/suspend/i).first()).toBeVisible();
     const actions = (await dbAll("SELECT action FROM AuditLogs ORDER BY createdAt")).map((r) => r.action);
     expect(actions).toEqual(expect.arrayContaining(["user_suspend", "user_reinstate", "user_set_role"]));
@@ -70,7 +70,7 @@ test.describe.serial("admin operations", () => {
   test("an admin changes a plan price and the public pricing page shows it", async ({ browser }) => {
     const admin = await person(browser, "Pricing Admin", "admin");
     await admin.page.goto("/admin");
-    await admin.page.getByRole("button", { name: "Plans", exact: true }).click();
+    await admin.page.getByRole("tab", { name: "Plans", exact: true }).click();
     const plus = admin.page.locator(".admin-plan-row", { hasText: "(plus)" });
     const monthly = plus.getByLabel("Monthly (EGP)");
     const original = await monthly.inputValue();
@@ -85,7 +85,7 @@ test.describe.serial("admin operations", () => {
     await expect(admin.page.getByText(/179/).first()).toBeVisible();
     // Restore so other suites see the seeded price.
     await admin.page.goto("/admin");
-    await admin.page.getByRole("button", { name: "Plans", exact: true }).click();
+    await admin.page.getByRole("tab", { name: "Plans", exact: true }).click();
     const again = admin.page.locator(".admin-plan-row", { hasText: "(plus)" }).getByLabel("Monthly (EGP)");
     await again.fill(original);
     await again.blur();
@@ -100,7 +100,7 @@ test.describe.serial("admin operations", () => {
     const when = new Date(Date.now() + 3 * 86400_000);
     const local = new Date(when.getTime() - when.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
     await admin.page.goto("/admin");
-    await admin.page.getByRole("button", { name: "Events", exact: true }).click();
+    await admin.page.getByRole("tab", { name: "Events", exact: true }).click();
     const form = admin.page.locator("form", { hasText: "Publish an event" });
     await form.getByLabel("Title").fill(title);
     await form.getByLabel("Starts at").fill(local);
@@ -112,7 +112,7 @@ test.describe.serial("admin operations", () => {
     await guest.page.getByRole("button", { name: "Register now" }).click();
     await expect(guest.page.getByText("You are registered")).toBeVisible();
     await admin.page.reload();
-    await admin.page.getByRole("button", { name: "Events", exact: true }).click();
+    await admin.page.getByRole("tab", { name: "Events", exact: true }).click();
     await expect(admin.page.locator(".admin-row", { hasText: title }).getByText(/1\/30 seats/)).toBeVisible();
     admin.page.once("dialog", (d) => d.accept());
     await admin.page.locator(".admin-row", { hasText: title }).getByRole("button", { name: "Cancel event" }).click();
@@ -136,7 +136,7 @@ test.describe.serial("admin operations", () => {
     expect(res.status()).toBe(403);
 
     await admin.page.goto("/admin");
-    await admin.page.getByRole("button", { name: "Roles", exact: true }).click();
+    await admin.page.getByRole("tab", { name: "Roles", exact: true }).click();
     const table = admin.page.locator("table.roles-table");
     await expect(table).toBeVisible();
     await expect(table.getByRole("columnheader", { name: /Super admin/ })).toBeVisible();
@@ -145,7 +145,7 @@ test.describe.serial("admin operations", () => {
     // Nothing on the page can change a role.
     await expect(admin.page.locator(".settings-form").getByRole("button")).toHaveCount(0);
 
-    await admin.page.getByRole("button", { name: "Audit log", exact: true }).click();
+    await admin.page.getByRole("tab", { name: "Audit log", exact: true }).click();
     await admin.page.getByLabel("Refused attempts only").check();
     await admin.page.getByRole("button", { name: "Filter", exact: true }).click();
     const row = admin.page.locator(".audit-row", { hasText: "GET /api/v1/admin/users" }).first();

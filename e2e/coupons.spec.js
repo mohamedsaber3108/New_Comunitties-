@@ -23,7 +23,7 @@ test("admin creates a promo code; member redeems it at checkout; admin sees usag
   const code = `E2EFREE${Date.now().toString().slice(-6)}`;
 
   await admin.page.goto("/admin");
-  await admin.page.getByRole("button", { name: "Promo codes", exact: true }).click();
+  await admin.page.getByRole("tab", { name: "Promo codes", exact: true }).click();
   const form = admin.page.locator("form", { hasText: "New promo code" });
   await form.getByLabel("Code").fill(code);
   await form.getByLabel("Description").fill("Founding member gift");
@@ -58,12 +58,12 @@ test("admin creates a promo code; member redeems it at checkout; admin sees usag
 
   // Admin sees the redemption, then the analytics tab renders real numbers.
   await admin.page.reload();
-  await admin.page.getByRole("button", { name: "Promo codes", exact: true }).click();
+  await admin.page.getByRole("tab", { name: "Promo codes", exact: true }).click();
   const used = admin.page.locator(".admin-row", { hasText: code });
   await expect(used.getByText(/Uses 1/)).toBeVisible();
   await used.getByRole("button", { name: "Redemptions" }).click();
   await expect(used.getByText(buyer.email)).toBeVisible();
-  await admin.page.getByRole("button", { name: "Analytics", exact: true }).click();
+  await admin.page.getByRole("tab", { name: "Analytics", exact: true }).click();
   await expect(admin.page.locator(".stat-card", { hasText: "Total members" }).locator("strong")).not.toHaveText("0");
   await expect(admin.page.locator(".analytics-bars").first()).toBeVisible();
   await admin.page.getByRole("button", { name: "7 days" }).click();
