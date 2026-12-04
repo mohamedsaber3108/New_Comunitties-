@@ -110,9 +110,10 @@ export async function useEnglish(context) {
 
 export async function signUp(page, { name, email, password = "abcdef1234", keepTour = false }) {
   await page.goto("/signup");
-  await page.getByLabel("Full name").fill(name);
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill(password);
+  // Labels are bilingual: the UI may be in Arabic (tour and a11y specs).
+  await page.getByLabel(/Full name|الاسم الكامل/).fill(name);
+  await page.getByLabel(/Email address|البريد الإلكتروني/).fill(email);
+  await page.getByLabel(/Password|كلمة المرور/).fill(password);
   await page.locator("button.auth-submit").click();
   // Sign-up is neutral: it shows "check your email" and starts no session.
   await page.getByTestId("signup-check-email").waitFor();
@@ -121,8 +122,8 @@ export async function signUp(page, { name, email, password = "abcdef1234", keepT
 
 export async function logIn(page, { email, password = "abcdef1234", keepTour = false }) {
   await page.goto("/login");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await page.getByLabel(/Email address|البريد الإلكتروني/).fill(email);
+  await page.getByLabel(/Password|كلمة المرور/).fill(password);
   await page.locator("button.auth-submit").click();
   await page.waitForURL("**/home");
   if (!keepTour) await dismissTour(page);

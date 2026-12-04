@@ -1752,6 +1752,7 @@ strong {
 }
 .post-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 .post-card {
@@ -1795,6 +1796,7 @@ strong {
 }
 .post-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 5px;
   border-top: 1px solid var(--line);
   padding-top: 11px;

@@ -44,6 +44,8 @@ test("new member sees step 1, goes Next, Next, Done, and reload shows no tour", 
 
 test("Skip on a second user, then reload shows no tour; Tab stays inside", async ({ browser }) => {
   const { ctx, page } = await newMember(browser);
+  // The tour opens after the member loads; wait for it, or Tab hits the page.
+  await expect(tour(page)).toBeVisible();
   const skip = tour(page).getByRole("button", { name: "Skip" });
   // Tab many times: focus never leaves the dialog.
   for (let i = 0; i < 8; i++) {
@@ -130,7 +132,10 @@ test("reduced motion: the tour does not animate", async ({ browser }) => {
 
 test("a returning member who already saw it gets no tour", async ({ browser }) => {
   const { ctx, page, email } = await newMember(browser);
+  // Escape only counts once the tour is open; otherwise nothing is marked seen.
+  await expect(tour(page)).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(tour(page)).toHaveCount(0);
   await page.context().clearCookies();
   await logIn(page, { email, keepTour: true });
   await expect(tour(page)).toHaveCount(0);
