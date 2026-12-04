@@ -7,15 +7,22 @@
 import { createLimiter } from "./ratelimit.js";
 import { checkSecondFactor } from "./mfa.js";
 
-export const MAX_ROWS = 10000;
+// EXPORT_MAX_ROWS lowers the cap in tests; production keeps 10000.
+export const MAX_ROWS = Number(process.env.EXPORT_MAX_ROWS) || 10000;
 const AUDIT_DAYS = 90;
 
-// A cell starting with = + - @ (or a tab or carriage return) can run as a
-// formula when the file is opened in a spreadsheet: prefix it with a quote.
+// Invisible marks a name can start with (bidi controls, zero-width,
+// word joiner, BOM, soft hyphen). A spreadsheet may skip them and still read
+// a formula behind them.
+const INVISIBLE_START = /^[\u200B-\u200F\u202A-\u202E\u2060-\u206F\u061C\uFEFF\u00AD]+/;
+// Formula starts: ASCII = + - @, their full-width forms, the minus sign, tab, CR.
+const FORMULA_START = /^[=+\-@\uFF1D\uFF0B\uFF0D\uFF20\u2212\t\r]/;
+// A cell that could run as a formula when the file is opened in a spreadsheet
+// is prefixed with a quote.
 export function csvCell(v) {
   if (v === null || v === undefined) return "";
   let s = v instanceof Date ? v.toISOString() : String(v);
-  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+  if (FORMULA_START.test(s.replace(INVISIBLE_START, ""))) s = "'" + s;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 export const toCsv = (header, rows) => [header, ...rows].map((r) => r.map(csvCell).join(",")).join("\r\n") + "\r\n";
@@ -44,7 +51,9 @@ export function registerExportRoutes(app, deps) {
       },
     },
     audit: {
-      header: ["createdAt", "action", "actorId", "actorUsername", "subjectType", "subjectId", "details"],
+      // No free-text details column: other features write reasons and
+      // notes there. Action, actor and subject say what happened.
+      header: ["createdAt", "action", "actorId", "actorUsername", "subjectType", "subjectId"],
       async rows() {
         const since = new Date(Date.now() - AUDIT_DAYS * 86400_000);
         const items = await AuditLog.findAll({
@@ -53,7 +62,7 @@ export function registerExportRoutes(app, deps) {
           order: [["createdAt", "DESC"], ["id", "DESC"]],
           limit: MAX_ROWS + 1,
         });
-        return items.map((r) => [r.createdAt, r.action, r.UserId, r.User?.username || "", r.subjectType, r.subjectId, r.details]);
+        return items.map((r) => [r.createdAt, r.action, r.UserId, r.User?.username || "", r.subjectType, r.subjectId]);
       },
     },
   };
@@ -70,7 +79,11 @@ export function registerExportRoutes(app, deps) {
       const code = String(req.body?.mfaCode || "").slice(0, 32);
       if (!code.trim()) return fail(res, 401, "mfa_code_required");
       const factor = await checkSecondFactor(me, code);
-      if (!factor.ok) return fail(res, 401, "invalid_mfa_code");
+      if (!factor.ok) {
+        // Visible guessing: one row per wrong code (the code itself is not stored).
+        await audit(req, "export_denied", "export", kind, "invalid_mfa_code");
+        return fail(res, 401, "invalid_mfa_code");
+      }
       const rows = await KINDS[kind].rows();
       if (rows.length > MAX_ROWS) return fail(res, 409, "export_too_large");
       await audit(req, `export_${kind}`, "export", kind, `rows:${rows.length} via:${factor.via} reason:${reason}`);

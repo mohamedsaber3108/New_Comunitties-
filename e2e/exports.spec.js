@@ -24,7 +24,7 @@ test("an admin has no Exports tab; a super admin sees the form and a plain refus
   await expect(page.getByRole("button", { name: "Exports", exact: true })).toHaveAttribute("aria-current", "page");
   await page.getByLabel("What to export").selectOption("members");
   await page.getByLabel("Reason (saved in the audit log)").fill("Quarterly membership review");
-  await page.getByLabel("Two-step code").fill("123456");
+  await page.getByLabel("Two-step or recovery code").fill("123456");
   await page.getByRole("button", { name: "Download CSV" }).click();
   const toast = page.locator(".toast.toast-error");
   await expect(toast).toHaveAttribute("role", "alert");

@@ -8611,13 +8611,14 @@ function AdminExportsPanel() {
       </label>
       <label>
         {L("السبب (يُحفظ في سجل التدقيق)", "Reason (saved in the audit log)")}
-        <textarea value={form.reason} maxLength={300} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
+        <textarea value={form.reason} minLength={10} maxLength={300} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
+        <small className="muted">{L("10 أحرف على الأقل.", "At least 10 characters.")}</small>
       </label>
       <label>
-        {L("رمز التحقق بخطوتين", "Two-step code")}
+        {L("رمز التحقق بخطوتين أو رمز استرداد", "Two-step or recovery code")}
         <input
           value={form.mfaCode}
-          inputMode="numeric"
+          inputMode="text"
           autoComplete="one-time-code"
           dir="ltr"
           maxLength={32}
