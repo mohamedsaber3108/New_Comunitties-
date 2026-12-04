@@ -1830,10 +1830,10 @@ strong {
   margin-bottom: 15px;
   padding-bottom: 5px;
 }
-.feed-filters button,
 .tab-panel {
   display: contents;
 }
+.feed-filters button,
 .admin-tabs button {
   background: var(--surface);
   border: 1px solid var(--line);
