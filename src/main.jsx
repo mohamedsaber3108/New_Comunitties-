@@ -551,6 +551,7 @@ function Header() {
             <NavLink to="/pricing">{L("الاشتراكات", "Pricing")}</NavLink>
             <NavLink to="/perks">{L("المزايا", "Perks")}</NavLink>
             <NavLink to="/resources">{L("الموارد", "Resources")}</NavLink>
+            <NavLink to="/help">{L("المساعدة", "Help")}</NavLink>
           </nav>
           <div className="header-actions">
             <button
@@ -600,6 +601,7 @@ function Header() {
           <Link to="/pricing">{L("الاشتراكات", "Pricing")}</Link>
           <Link to="/perks">{L("المزايا", "Perks")}</Link>
           <Link to="/resources">{L("الموارد", "Resources")}</Link>
+          <Link to="/help">{L("المساعدة", "Help")}</Link>
           <Link to={user ? "/home" : "/signup"}>
             {user ? t.dashboard : t.signup}
           </Link>
@@ -650,6 +652,7 @@ function Footer() {
           <Link to="/accessibility">
             {L("إمكانية الوصول", "Accessibility")}
           </Link>
+          <Link to="/help">{L("المساعدة", "Help")}</Link>
           <Link to="/faq">{L("الأسئلة الشائعة", "FAQ")}</Link>
           <Link to="/contact">{L("تواصل معنا", "Contact")}</Link>
         </div>
@@ -9603,6 +9606,143 @@ function InfoPage({ type }) {
     </>
   );
 }
+// NF-15 help and NF-16 product links. Only features that exist on main are
+// named. A product without a confirmed URL has no href and says Coming soon.
+const helpProducts = [
+  { name: "USAM", href: "https://usamif.com" },
+  { name: "USAM Education", href: "https://edu.usamif.com" },
+  { name: "USAM Career & Jobs", href: "https://jobs.usamif.com" },
+  { name: "USAM Freelancing", href: "https://freelancing-platform.usamif.com" },
+  { name: "USAM Kids", href: null },
+];
+function HelpPage() {
+  const [, L] = useText();
+  const sections = [
+    {
+      id: "start",
+      title: L("البدء", "Getting started"),
+      items: [
+        L(
+          "أنشئ حسابًا من صفحة التسجيل ثم أكّد بريدك الإلكتروني. التأكيد مطلوب قبل النشر والانضمام والتسجيل.",
+          "Create an account from the sign-up page, then verify your email. Verification is needed before you post, join or register.",
+        ),
+        L(
+          "بعد الدخول تجد صفحتك الرئيسية والأعضاء والبحث والرسائل في القائمة.",
+          "After you sign in, your home page, members, search and messages are in the menu.",
+        ),
+      ],
+    },
+    {
+      id: "groups",
+      title: L("المجتمعات والمنشورات", "Groups and posts"),
+      items: [
+        L(
+          "افتح صفحة المجتمعات واختر مجتمعًا ثم اضغط انضمام.",
+          "Open Communities, pick one and choose Join.",
+        ),
+        L(
+          "اكتب منشورًا من صفحة المنشورات. يمكنك الإبلاغ عن أي منشور من زر الإبلاغ عليه.",
+          "Write a post in the feed. You can report any post with the report button on it.",
+        ),
+      ],
+    },
+    {
+      id: "events",
+      title: L("الفعاليات", "Events"),
+      items: [
+        L(
+          "تصفح الفعاليات وسجّل في أي فعالية من صفحتها. تجد تسجيلاتك في فعالياتي.",
+          "Browse events and register from an event page. Your registrations are under My events.",
+        ),
+      ],
+    },
+    {
+      id: "account",
+      title: L("الحساب والتحقق بخطوتين", "Account and two-step sign-in"),
+      items: [
+        L(
+          "من الإعدادات يمكنك تفعيل التحقق بخطوتين بتطبيق مصادقة، وتنزيل نسخة من بياناتك، أو حذف حسابك.",
+          "In Settings you can turn on two-step sign-in with an authenticator app, download a copy of your data, or delete your account.",
+        ),
+        L(
+          "عند الدخول اكتب رمز التطبيق، أو رمز استرداد إن فقدت هاتفك.",
+          "When you sign in, enter the app code, or a recovery code if you lose your phone.",
+        ),
+      ],
+    },
+    {
+      id: "privacy",
+      title: L("الخصوصية والإبلاغ", "Privacy and reporting"),
+      items: [
+        L(
+          "ملفك لا يظهر في دليل الأعضاء إلا إذا اخترت ذلك.",
+          "Your profile shows in the member directory only if you opt in.",
+        ),
+        L(
+          "لا ترسل رسائل مزعجة ولا عروضًا مضللة. المنشورات المبلغ عنها تراجعها الإدارة.",
+          "Do not send spam or misleading offers. Moderators review reported posts.",
+        ),
+      ],
+    },
+  ];
+  return (
+    <>
+      <PageHero
+        eyebrow="USAM / HELP"
+        title={L("المساعدة", "Help")}
+        body={L(
+          "خطوات قصيرة لما هو متاح في المنصة اليوم.",
+          "Short steps for what the platform offers today.",
+        )}
+        icon={Info}
+      />
+      <div className="wrap help-content">
+        {sections.map((s) => (
+          <section key={s.id} className="help-section" aria-labelledby={`help-${s.id}`}>
+            <h2 id={`help-${s.id}`}>{s.title}</h2>
+            <ul>
+              {s.items.map((x) => (
+                <li key={x}>{x}</li>
+              ))}
+            </ul>
+          </section>
+        ))}
+        <section className="help-section" aria-labelledby="help-products">
+          <h2 id="help-products">{L("منتجات USAM الأخرى", "Other USAM products")}</h2>
+          <p>
+            {L(
+              "روابط خارجية تفتح في تبويب جديد. لا يتم ربط الحساب ولا تُرسل أي بيانات.",
+              "External links that open in a new tab. Accounts are not linked and no data is sent.",
+            )}
+          </p>
+          <ul className="help-products">
+            {helpProducts.map((p) => (
+              <li key={p.name}>
+                {p.href ? (
+                  <a href={p.href} target="_blank" rel="noopener noreferrer">
+                    {p.name}
+                    <ExternalLink size={14} aria-hidden="true" />
+                  </a>
+                ) : (
+                  <span data-coming-soon="true">
+                    {p.name}
+                    <small>{L("قريبًا", "Coming soon")}</small>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+        <p>
+          {L("لم تجد إجابتك؟", "Did not find your answer?")}{" "}
+          <Link to="/contact" className="text-link">
+            {L("تواصل معنا", "Contact us")}
+          </Link>
+        </p>
+      </div>
+    </>
+  );
+}
 function NotFound() {
   const [t, L] = useText();
   return (
@@ -10026,6 +10166,14 @@ function RouteApp() {
         element={
           <PublicLayout>
             <FAQPage />
+          </PublicLayout>
+        }
+      />
+      <Route
+        path="/help"
+        element={
+          <PublicLayout>
+            <HelpPage />
           </PublicLayout>
         }
       />
