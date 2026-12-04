@@ -33,17 +33,31 @@ const SHAPE = {
 // Checks the whole shape against the allow-list. Returns { data } (trimmed,
 // keys in a fixed order) or { fields } naming each bad path. Unknown keys and
 // unknown sections are errors, never dropped silently.
+// Direction and invisible marks that can reorder or hide text. They are
+// removed before the checks. ZWNJ and ZWJ (U+200C, U+200D) stay: Arabic and
+// Persian words need them.
+// eslint-disable-next-line no-misleading-character-class
+const INVISIBLE = /[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+
+// Reasons are short codes: invalid, unknown, empty, too_long, forbidden_chars,
+// duplicate, count. `reasons` maps each bad path to its code.
 export function validateHubContent(input) {
   const fields = [];
-  const bad = (p) => fields.length < 30 && fields.push(p);
+  const reasons = Object.create(null);
+  const bad = (p, why = "invalid") => {
+    if (fields.length < 30 && !Object.hasOwn(reasons, p)) {
+      fields.push(p);
+      reasons[p] = why;
+    }
+  };
   const plain = (v) => v && typeof v === "object" && !Array.isArray(v);
-  if (!plain(input)) return { fields: ["data"] };
-  for (const k of Object.keys(input)) if (!SHAPE[k]) bad(k);
+  if (!plain(input)) return { fields: ["data"], reasons: { data: "invalid" } };
+  for (const k of Object.keys(input)) if (!Object.hasOwn(SHAPE, k)) bad(k, "unknown");
   const data = {};
   for (const [section, rules] of Object.entries(SHAPE)) {
-    const list = input[section];
+    const list = Object.hasOwn(input, section) ? input[section] : undefined;
     if (!Array.isArray(list) || list.length < 1 || list.length > MAX_ITEMS) {
-      bad(section);
+      bad(section, "count");
       continue;
     }
     const ids = new Set();
@@ -53,21 +67,26 @@ export function validateHubContent(input) {
         bad(path);
         return null;
       }
-      for (const k of Object.keys(item)) if (!(k in rules)) bad(`${path}.${k}`);
+      for (const k of Object.keys(item)) if (!Object.hasOwn(rules, k)) bad(`${path}.${k}`, "unknown");
       const out = {};
       for (const [key, rule] of Object.entries(rules)) {
-        const v = typeof item[key] === "string" ? item[key].trim() : "";
-        const ok =
-          rule === "id" ? ID_RE.test(v) : Array.isArray(rule) ? rule.includes(v) : v.length > 0 && Array.from(v).length <= rule && !BAD_TEXT.test(v);
-        if (!ok) bad(`${path}.${key}`);
+        const raw = Object.hasOwn(item, key) && typeof item[key] === "string" ? item[key] : "";
+        const v = Array.isArray(rule) || rule === "id" ? raw.trim() : raw.replace(INVISIBLE, "").trim();
+        if (rule === "id") {
+          if (!ID_RE.test(v)) bad(`${path}.${key}`);
+        } else if (Array.isArray(rule)) {
+          if (!rule.includes(v)) bad(`${path}.${key}`);
+        } else if (!v.length) bad(`${path}.${key}`, "empty");
+        else if (Array.from(v).length > rule) bad(`${path}.${key}`, "too_long");
+        else if (BAD_TEXT.test(v)) bad(`${path}.${key}`, "forbidden_chars");
         out[key] = v;
       }
-      if (ids.has(out.id)) bad(`${path}.id`);
+      if (ids.has(out.id)) bad(`${path}.id`, "duplicate");
       ids.add(out.id);
       return out;
     });
   }
-  return fields.length ? { fields } : { data };
+  return fields.length ? { fields, reasons } : { data };
 }
 
 export function registerHubContentRoutes(app, deps) {
@@ -91,7 +110,16 @@ export function registerHubContentRoutes(app, deps) {
   // A stale or racing write: a different `baseVersion`, or the unique version
   // number taken by another writer a moment earlier.
   class Stale extends Error {}
-  const isStale = (e) => e instanceof Stale || e?.name === "SequelizeUniqueConstraintError";
+  // SQLITE_BUSY is a parallel writer holding the file lock: also a 409.
+  const isStale = (e) =>
+    e instanceof Stale || e?.name === "SequelizeUniqueConstraintError" || e?.original?.code === "SQLITE_BUSY" || e?.parent?.code === "SQLITE_BUSY";
+  // Compare-and-set on one existing row: the write only lands when the row
+  // still has the version we read. Zero rows changed means another writer won.
+  const swap = async (row, values, extraWhere, transaction) => {
+    const [n] = await HubContentVersion.update(values, { where: { id: row.id, version: row.version, ...extraWhere }, transaction });
+    if (n !== 1) throw new Stale();
+    await row.reload({ transaction });
+  };
   const baseOf = (body) => (Number.isInteger(body?.baseVersion) && body.baseVersion >= 0 ? body.baseVersion : null);
 
   // Runs `work(transaction, next)` where next is the new version number, after
@@ -116,7 +144,7 @@ export function registerHubContentRoutes(app, deps) {
 
   app.get("/api/v1/hub-content", async (req, res, next) => {
     try {
-      const row = await HubContentVersion.findOne({ where: { status: "published" } });
+      const row = await HubContentVersion.findOne({ where: { status: "published" }, order: [["version", "DESC"]] });
       res.set("Cache-Control", "no-cache");
       // Nothing published yet: the built-in text, which is what the site showed before.
       res.json(row ? { source: "published", version: row.version, ...parse(row) } : { source: "builtin", version: 0, ...BUILTIN });
@@ -161,12 +189,12 @@ export function registerHubContentRoutes(app, deps) {
   app.post("/api/v1/admin/hub-content/draft", auth, admin, async (req, res, next) => {
     try {
       const checked = validateHubContent(req.body?.data);
-      if (checked.fields) return res.status(400).json({ error: "invalid_hub_content", fields: checked.fields });
+      if (checked.fields) return res.status(400).json({ error: "invalid_hub_content", fields: checked.fields, reasons: checked.reasons });
       const note = clean(req.body?.note, 200);
       await write(req, res, async (transaction, next) => {
         const text = JSON.stringify(checked.data);
         let row = await HubContentVersion.findOne({ where: { status: "draft" }, transaction });
-        if (row) await row.update({ data: text, version: next, note, createdById: req.user.id }, { transaction });
+        if (row) await swap(row, { data: text, version: next, note, createdById: req.user.id }, { status: "draft" }, transaction);
         else row = await HubContentVersion.create({ status: "draft", version: next, data: text, createdById: req.user.id, note }, { transaction });
         await audit(req, "hub_content_save_draft", "hub_content", row.id, `v${next}: ${note}`.slice(0, 240), transaction);
         return { item: view(row, true), latestVersion: next };
@@ -183,7 +211,7 @@ export function registerHubContentRoutes(app, deps) {
         const draft = await HubContentVersion.findOne({ where: { status: "draft" }, transaction });
         if (!draft) return bail(404, "no_draft");
         await HubContentVersion.update({ status: "archived" }, { where: { status: "published" }, transaction });
-        await draft.update({ status: "published", version: next, publishedById: req.user.id, publishedAt: new Date(), note: note || draft.note }, { transaction });
+        await swap(draft, { status: "published", version: next, publishedById: req.user.id, publishedAt: new Date(), note: note || draft.note }, { status: "draft" }, transaction);
         await audit(req, "hub_content_publish", "hub_content", draft.id, `v${next}: ${note || draft.note}`.slice(0, 240), transaction);
         return { item: view(draft, true), latestVersion: next };
       });

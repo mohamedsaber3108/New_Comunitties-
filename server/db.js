@@ -437,7 +437,8 @@ export const ModerationAppeal = sequelize.define(
 // published row at a time; older published rows are archived. `version` is
 // one number for the whole table that goes up on every write, so a client
 // that sends the version it loaded can be told it is stale (409). The unique
-// index also stops two parallel writers from taking the same number.
+// index stops two inserts taking the same number; writes to an existing row
+// are compare-and-set on its version (see server/hub-content.js).
 export const HubContentVersion = sequelize.define(
   "HubContentVersion",
   {
@@ -450,7 +451,16 @@ export const HubContentVersion = sequelize.define(
     publishedAt: DataTypes.DATE,
     note: { type: DataTypes.TEXT, defaultValue: "" },
   },
-  { indexes: [{ unique: true, fields: ["version"] }, { fields: ["status"] }] },
+  {
+    indexes: [
+      { unique: true, fields: ["version"] },
+      { fields: ["status"] },
+      // Partial unique indexes (PostgreSQL and SQLite both support them):
+      // at most one published row and one draft row, whatever the code does.
+      { name: "hub_content_one_published", unique: true, fields: ["status"], where: { status: "published" } },
+      { name: "hub_content_one_draft", unique: true, fields: ["status"], where: { status: "draft" } },
+    ],
+  },
 );
 // In-app admin inbox acknowledgements (COM-ADM-04). An inbox item is derived
 // from live state; an admin's ack hides it until its fingerprint (count and

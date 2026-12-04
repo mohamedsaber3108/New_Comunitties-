@@ -189,6 +189,71 @@ test("COM-ADM-11: every write leaves an audit row with who and the note", async 
   assert.match(rows.find((r) => r.action === "hub_content_publish").details, /go live/);
 });
 
+// Parallel writers on the same version: exactly one wins, the rest get 409.
+// Runs on SQLite here and on PostgreSQL when TEST_DB_DIALECT=postgres (CI).
+const race = async (n, send) => {
+  const out = await Promise.all(Array.from({ length: n }, (_, i) => send(i)));
+  const codes = out.map((r) => r.status).sort();
+  assert.deepEqual(codes, [200, ...Array(n - 1).fill(409)], `one winner of ${n}: ${codes}`);
+  for (const r of out.filter((x) => x.status === 409)) assert.equal(r.body.error, "stale_version");
+  return out.find((r) => r.status === 200);
+};
+const rows = async (status) => HubContentVersion.count({ where: { status } });
+
+test("COM-ADM-11: parallel saves on one version: one wins (new draft, then existing draft)", async () => {
+  for (const n of [2, 5]) {
+    // No draft yet (insert path), then an existing draft (update path).
+    assert.equal(await rows("draft"), 0);
+    let seen = await latest();
+    await race(n, (i) => saveDraft(i % 2 ? "sup" : "adm", edited(`Race new ${n}-${i}`), seen));
+    assert.equal(await rows("draft"), 1);
+    seen = await latest();
+    await race(n, (i) => saveDraft(i % 2 ? "sup" : "adm", edited(`Race edit ${n}-${i}`), seen));
+    assert.equal(await rows("draft"), 1);
+    assert.equal(await latest(), seen + 1, "the version went up once");
+    await publish("adm", null, "clear the draft");
+  }
+});
+
+test("COM-ADM-11: parallel publishes and roll backs: one wins, one row stays published", async () => {
+  for (const n of [2, 3, 5]) {
+    await saveDraft("adm", edited(`Publish race ${n}`));
+    const seen = await latest();
+    const won = await race(n, (i) => publish(i % 2 ? "sup" : "adm", seen, `p${i}`));
+    assert.equal(won.body.item.status, "published");
+    assert.equal(await rows("published"), 1);
+    assert.equal(await rows("draft"), 0);
+    assert.equal((await req("/hub-content")).body.programs[0].titleEn, `Publish race ${n}`);
+  }
+  const list = (await req("/admin/hub-content", "GET", null, c.adm)).body;
+  const old = list.items.find((i) => i.status === "archived");
+  const seen = list.latestVersion;
+  await race(3, (i) => req("/admin/hub-content/rollback", "POST", { versionId: old.id, baseVersion: seen }, c[i % 2 ? "sup" : "adm"]));
+  assert.equal(await rows("published"), 1);
+  assert.equal(await latest(), seen + 1);
+});
+
+test("COM-ADM-11: text checks: own keys only, direction marks removed, reasons named", () => {
+  const d = builtin();
+  d.constructor = [];
+  d.programs[0].toString = "x";
+  const r = validateHubContent(d);
+  assert.deepEqual(r.fields.sort(), ["constructor", "programs.0.toString"]);
+  assert.equal(r.reasons.constructor, "unknown");
+  const e = builtin();
+  e.programs[0].titleEn = "Ab\u202Ec\u2066d\u200B";
+  assert.equal(validateHubContent(e).data.programs[0].titleEn, "Abcd");
+  const f = builtin();
+  f.programs[0].titleEn = "\u202E\u200B";
+  f.programs[1].titleEn = "x".repeat(121);
+  f.programs[2].titleEn = "a<b";
+  const g = validateHubContent(f);
+  assert.deepEqual([g.reasons["programs.0.titleEn"], g.reasons["programs.1.titleEn"], g.reasons["programs.2.titleEn"]], ["empty", "too_long", "forbidden_chars"]);
+  const h = builtin();
+  h.programs[0].titleAr = "ن\u200Cص";
+  assert.equal(validateHubContent(h).data.programs[0].titleAr, "ن\u200Cص", "ZWNJ is kept");
+});
+
 test("COM-ADM-11: writes are rate limited per staff member; refused ones are not counted", async () => {
   const { resetLimiters } = await import("./ratelimit.js");
   resetLimiters();

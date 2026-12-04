@@ -8960,6 +8960,7 @@ function AdminHubContentPanel() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [bad, setBad] = useState([]);
+  const [reasons, setReasons] = useState({});
   const [conflict, setConflict] = useState(false);
   const load = (d) => {
     const json = JSON.stringify((d.draft || d.published || { data: d.builtin }).data);
@@ -8993,6 +8994,13 @@ function AdminHubContentPanel() {
       if (e.message === "stale_version") setConflict(true);
       else if (e.message === "invalid_hub_content") {
         setBad(e.body?.fields || []);
+        setReasons(e.body?.reasons || {});
+        // Move focus to the first marked text field once it has rendered.
+        const first = (e.body?.fields || []).find((p) => /^\w+\.\d+\.\w+$/.test(p) && /(Ar|En)$/.test(p));
+        if (first) {
+          const [s, i, k] = first.split(".");
+          setTimeout(() => document.getElementById(`hub-${s}-${i}-${k}`)?.focus(), 0);
+        }
         setToast(L("راجع الحقول المحددة", "Check the marked fields"));
       } else setToast(e.message);
     } finally {
@@ -9058,12 +9066,29 @@ function AdminHubContentPanel() {
               </div>
             )}
             {bad.length > 0 && (
-              <p className="form-error" role="alert">
-                {L(
-                  "راجع الحقول المحددة: لا يمكن أن تكون فارغة، ولا تحتوي < أو >، وتلتزم بالحد الأقصى.",
-                  "Check the marked fields: not empty, no < or >, and within the length limit.",
-                )}
-              </p>
+              <div className="form-error" role="alert">
+                <p>
+                  {L(
+                    "راجع الحقول المحددة: لا يمكن أن تكون فارغة، ولا تحتوي < أو >، وتلتزم بالحد الأقصى.",
+                    "Check the marked fields: not empty, no < or >, and within the length limit.",
+                  )}
+                </p>
+                <ul>
+                  {bad.map((p) => (
+                    <li key={p}>
+                      <bdi dir="ltr">{p}</bdi>:{" "}
+                      {{
+                        empty: L("فارغ", "empty"),
+                        too_long: L("أطول من الحد", "too long"),
+                        forbidden_chars: L("يحتوي < أو >", "has < or >"),
+                        duplicate: L("معرّف مكرر", "duplicate id"),
+                        unknown: L("حقل غير مسموح", "field not allowed"),
+                        count: L("العدد غير صحيح", "wrong number of items"),
+                      }[reasons[p]] || L("قيمة غير صحيحة", "not valid")}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
             <form
               onSubmit={(e) => {
