@@ -3,8 +3,8 @@
 import { test, expect } from "@playwright/test";
 import { uniqueEmail, signUp, verifyEmail, makeAdmin } from "./helpers.js";
 
-async function person(browser, role, lang = "en") {
-  const ctx = await browser.newContext();
+async function person(browser, role, lang = "en", opts = {}) {
+  const ctx = await browser.newContext(opts);
   await ctx.addInitScript(() => {
     localStorage.setItem("usam-lang", "en");
     sessionStorage.setItem("usam-intro-seen", "1");
@@ -146,6 +146,55 @@ test("the header button opens it at 320 px without sideways scroll", async ({ br
     expect(overflow).toBeLessThanOrEqual(0);
     await dialog.getByRole("option", { name: /Users/ }).click();
     await expect(page).toHaveURL(/tab=users/);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test("the list is named Matching sections; a touch screen has no Ctrl K hint; typing is folded", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { ctx, page } = await person(browser, "super_admin");
+  try {
+    await page.goto("/admin");
+    await expect(page.getByRole("button", { name: /Quick jump/ })).toBeVisible();
+    // A mouse pointer shows the hint.
+    await expect(page.locator(".admin-palette-btn kbd")).toBeVisible();
+    await page.keyboard.press("Control+k");
+    const dialog = page.getByRole("dialog", { name: "Admin quick jump" });
+    await expect(dialog.getByRole("listbox", { name: "Matching sections" })).toBeVisible();
+    // Only the section bar is named "Admin sections".
+    await expect(page.getByRole("navigation", { name: "Admin sections" })).toHaveCount(1);
+    await expect(page.getByRole("listbox", { name: "Admin sections" })).toHaveCount(0);
+    // Ctrl+K again closes it (and resets the box).
+    await dialog.getByRole("combobox").fill("zzz");
+    await page.keyboard.press("Control+k");
+    await expect(dialog).toHaveCount(0);
+    await page.keyboard.press("Control+k");
+    await expect(dialog.getByRole("combobox")).toHaveValue("");
+  } finally {
+    await ctx.close();
+  }
+  const touch = await person(browser, "super_admin", "en", { hasTouch: true, isMobile: true });
+  try {
+    await touch.page.goto("/admin");
+    await expect(touch.page.getByRole("button", { name: /Quick jump/ })).toBeVisible();
+    await expect(touch.page.locator(".admin-palette-btn kbd")).toBeHidden();
+  } finally {
+    await touch.ctx.close();
+  }
+});
+
+test("a moderator who types ?tab=exports gets no export panel and no data", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { ctx, page } = await person(browser, "moderator");
+  try {
+    await page.goto("/admin?tab=exports");
+    await expect(page.getByRole("button", { name: /Quick jump/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Exports?$/i })).toHaveCount(0);
+    const origin = new URL(page.url()).origin;
+    const r = await page.request.fetch("/api/v1/admin/exports", { method: "POST", data: {}, headers: { Origin: origin } });
+    expect(r.status()).toBeGreaterThanOrEqual(401);
+    expect(r.status()).toBeLessThan(500);
   } finally {
     await ctx.close();
   }

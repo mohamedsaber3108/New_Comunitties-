@@ -2459,12 +2459,19 @@ strong {
 .admin-palette-box li small {
   color: var(--muted);
 }
+/* Active row: theme tokens, with an accent edge (3:1 or more on the surface in light and dark). */
 .admin-palette-box li.active {
-  background: #082f2c;
-  color: #fff;
+  background: var(--soft);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 .admin-palette-box li.active small {
-  color: #fff;
+  color: var(--ink);
+}
+@media (pointer: coarse) {
+  .admin-palette-btn kbd {
+    display: none;
+  }
 }
 .admin-palette-box p {
   margin: 0;
@@ -5830,6 +5837,19 @@ strong {
 .emoji-empty {
   margin: 0;
   color: var(--muted);
+  font-size: 12px;
+}
+.emoji-note {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline-start: 0;
+  z-index: 30;
+  width: max-content;
+  max-width: min(14rem, calc(100vw - 2 * var(--space-5)));
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
   font-size: 12px;
 }
 /* Organization analytics */

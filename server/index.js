@@ -264,7 +264,8 @@ const fail = (res, code, error) => res.status(code).json({ error });
 // running the suite against a real Postgres container. Op.iLike is
 // Postgres-only, so pick per dialect.
 const likeOp = isPostgres ? Op.iLike : Op.like;
-const contains = (value) => ({ [likeOp]: `%${String(value).replace(/[%_]/g, "")}%` });
+// % _ and backslash (the default LIKE escape on Postgres) are dropped, so none is a wildcard or escape.
+const contains = (value) => ({ [likeOp]: `%${String(value).replace(/[%_\\]/g, "")}%` });
 const tokenHash = (token) =>
   crypto.createHash("sha256").update(token).digest("hex");
 // Strips C0/C1 control characters (e.g. a stray NUL byte in a query string),
@@ -2815,6 +2816,8 @@ app.get("/api/v1/members", async (req, res, next) => {
     // (newest | name). Every value is checked; anything unknown is a 400.
     // Keyset paging: ?cursor= from nextCursor, ?limit=1..100 (default 48).
     const bad = () => fail(res, 400, "invalid_filter");
+    // The old ?page= paging is gone; a stale link is a clear 400, not a silent page 1.
+    if (req.query.page !== undefined) return bad();
     const one = (k) => (req.query[k] === undefined ? "" : req.query[k]);
     for (const k of ["q", "community", "persona", "sort"])
       if (typeof one(k) !== "string") return bad();
@@ -2827,15 +2830,16 @@ app.get("/api/v1/members", async (req, res, next) => {
     const slug = one("community");
     const and = [{ discoverable: true, isDeleted: false, status: "active" }];
     // contains() drops % and _ so they are never wildcards; a q made only of them matches nothing.
-    if (q && !q.replace(/[%_]/g, "")) return res.json({ items: [], hasMore: false, nextCursor: null });
+    if (q && !q.replace(/[%_\\]/g, "")) return res.json({ items: [], hasMore: false, nextCursor: null });
     if (q) and.push({ [Op.or]: [{ name: contains(q) }, { username: contains(q) }] });
     if (persona) and.push({ persona });
     if (slug) {
       const c = /^[a-z0-9-]{1,64}$/.test(slug) && (await Community.findOne({ where: { slug } }));
       if (!c) return bad();
-      // shortcut: ids are loaded into memory, switch to a subquery if a community grows past tens of thousands.
-      const ids = (await Membership.findAll({ where: { CommunityId: c.id }, attributes: ["UserId"], raw: true })).map((m) => m.UserId);
-      and.push({ id: { [Op.in]: ids } });
+      // A subquery, not a list of ids: no bind-parameter limit, one query. c.id is escaped.
+      and.push({
+        id: { [Op.in]: sequelize.literal(`(SELECT "UserId" FROM "${Membership.tableName}" WHERE "CommunityId" = ${sequelize.escape(c.id)})`) },
+      });
     }
     // People you blocked, or who blocked you, are excluded in SQL so pages stay full.
     if (req.user) {
@@ -2847,6 +2851,8 @@ app.get("/api/v1/members", async (req, res, next) => {
     }
     const byName = sort === "name";
     const col = byName ? "name" : "createdAt";
+    // Name sort is case-insensitive: the key is LOWER(name), read back from the DB for the cursor.
+    const lowerName = sequelize.fn("LOWER", sequelize.col("name"));
     if (req.query.cursor) {
       let cur;
       try {
@@ -2858,14 +2864,21 @@ app.get("/api/v1/members", async (req, res, next) => {
       if (!Array.isArray(cur) || !UUID_RE.test(String(cur[1])) || (byName ? typeof at !== "string" : Number.isNaN(at.getTime())))
         return fail(res, 400, "invalid_cursor");
       const past = byName ? Op.gt : Op.lt;
-      and.push({ [Op.or]: [{ [col]: { [past]: at } }, { [col]: at, id: { [past]: cur[1] } }] });
+      const key = byName ? lowerName : sequelize.col(col);
+      and.push({
+        [Op.or]: [
+          sequelize.where(key, past, at),
+          { [Op.and]: [sequelize.where(key, Op.eq, at), { id: { [past]: cur[1] } }] },
+        ],
+      });
     }
     const dir = byName ? "ASC" : "DESC";
     const pageSize = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 48));
     const rows = await User.findAll({
       where: { [Op.and]: and },
-      order: [[col, dir], ["id", dir]],
+      order: [[byName ? lowerName : col, dir], ["id", dir]],
       attributes: [
+        [lowerName, "sortName"],
         "id",
         "name",
         "username",
@@ -2882,7 +2895,7 @@ app.get("/api/v1/members", async (req, res, next) => {
     rows.splice(pageSize);
     const last = rows.at(-1);
     const nextCursor = hasMore
-      ? Buffer.from(JSON.stringify([byName ? last.name : new Date(last.createdAt).toISOString(), last.id])).toString("base64url")
+      ? Buffer.from(JSON.stringify([byName ? last.get("sortName") : new Date(last.createdAt).toISOString(), last.id])).toString("base64url")
       : null;
     res.json({ items: rows.map(publicUser), hasMore, nextCursor });
   } catch (e) {

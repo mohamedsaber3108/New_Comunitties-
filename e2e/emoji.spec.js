@@ -1,5 +1,6 @@
 // SHC-05: the emoji picker on the post and comment boxes. Mouse, keyboard only,
 // search by name, Arabic arrow order, and a post with an emoji that saves.
+/* global document */ // used only inside page.evaluate() callbacks
 import { test, expect } from "@playwright/test";
 import { uniqueEmail, signUp, verifyEmail } from "./helpers.js";
 
@@ -125,6 +126,64 @@ test("a post with an emoji saves and shows; the comment box has the picker too",
   await expect(comment).toHaveValue("Nice 🎉");
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.locator(".comment", { hasText: "Nice 🎉" })).toBeVisible();
+  await ctx.close();
+});
+
+test("a pick that would pass the max length says so and adds nothing", async ({ browser }) => {
+  const { ctx, page } = await memberInFeed(browser);
+  const text = "a".repeat(2999);
+  await box(page).fill(text);
+  await box(page).evaluate((el) => el.setSelectionRange(2999, 2999));
+  await page.getByRole("button", { name: "Add emoji" }).click();
+  await page.getByRole("combobox", { name: "Search emoji" }).fill("rocket");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("status").filter({ hasText: "Too long to add" })).toBeVisible();
+  await expect(box(page)).toHaveValue(text);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await ctx.close();
+});
+
+test("search: result count is announced, Arabic letters are folded, neutral job names", async ({ browser }) => {
+  const { ctx, page } = await memberInFeed(browser);
+  await page.getByRole("button", { name: "Add emoji" }).click();
+  const search = page.getByRole("combobox", { name: "Search emoji" });
+  await search.fill("heart");
+  await expect(page.getByRole("status").filter({ hasText: /\d+ emoji found/ })).toHaveCount(1);
+  // أحمر is found by typing احمر (no hamza).
+  await search.fill("قلب احمر");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  // The profession emoji have plural names, found by the plural.
+  await search.fill("طلاب");
+  await expect(page.getByRole("option", { name: "student" })).toHaveCount(1);
+  await expect(page.getByRole("status").filter({ hasText: "No emoji found" })).toHaveCount(0);
+  await ctx.close();
+});
+
+test("the toggle button closes an open picker (it does not reopen it)", async ({ browser }) => {
+  const { ctx, page } = await memberInFeed(browser);
+  const toggle = page.getByRole("button", { name: "Add emoji" });
+  await toggle.click();
+  await expect(page.getByRole("dialog", { name: "Choose an emoji" })).toBeVisible();
+  await toggle.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await ctx.close();
+});
+
+test("320 px: the picker in the post-page comment form fits the screen", async ({ browser }) => {
+  const { ctx, page } = await memberInFeed(browser);
+  await box(page).fill("Narrow picker check");
+  await page.getByRole("button", { name: "Publish" }).click();
+  const post = page.locator(".post-card", { hasText: "Narrow picker check" });
+  await expect(post).toBeVisible();
+  await post.locator("a.post-body").click();
+  await page.waitForURL("**/posts/*");
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.getByRole("button", { name: "Add emoji" }).click();
+  const r = await page.locator(".emoji-pop").boundingBox();
+  expect(r.x).toBeGreaterThanOrEqual(0);
+  expect(r.x + r.width).toBeLessThanOrEqual(320);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(0);
   await ctx.close();
 });
 

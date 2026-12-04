@@ -132,6 +132,42 @@ test("unknown values are 400 invalid_filter", async () => {
   assert.equal((await req("/members?cursor=garbage")).body.error, "invalid_cursor");
 });
 
+test("name sort ignores case", async () => {
+  await member("zed Lower", { persona: "hrconnect" });
+  await member("Yan Upper", { persona: "hrconnect" });
+  assert.deepEqual(names(await req("/members?persona=hrconnect&sort=name")), ["Yan Upper", "zed Lower"]);
+  const first = await req("/members?persona=hrconnect&sort=name&limit=1");
+  const second = await req(`/members?persona=hrconnect&sort=name&limit=1&cursor=${encodeURIComponent(first.body.nextCursor)}`);
+  assert.deepEqual([...names(first), ...names(second)], ["Yan Upper", "zed Lower"]);
+});
+
+test("newest is ordered by createdAt, latest first", async () => {
+  const when = (d) => new Date(Date.now() - d * 86400000);
+  await member("Old Order", { persona: "freelancespace", createdAt: when(3) });
+  await member("Mid Order", { persona: "freelancespace", createdAt: when(2) });
+  await member("New Order", { persona: "freelancespace", createdAt: when(1) });
+  assert.deepEqual(names(await req("/members?persona=freelancespace")), ["New Order", "Mid Order", "Old Order"]);
+});
+
+test("a forged cursor, or one from the other sort, is 400 with a filter", async () => {
+  const enc = (v) => Buffer.from(JSON.stringify(v)).toString("base64url");
+  const id = "00000000-0000-4000-8000-000000000000";
+  for (const bad of [enc(["x"]), enc(["x", "not-a-uuid"]), enc(["not a date", id])]) {
+    const r = await req(`/members?community=studentzone&sort=newest&cursor=${bad}`);
+    assert.equal(r.status, 400, bad);
+    assert.equal(r.body.error, "invalid_cursor");
+  }
+  const byName = await req("/members?community=studentzone&sort=name&limit=1");
+  const r = await req(`/members?community=studentzone&sort=newest&cursor=${encodeURIComponent(byName.body.nextCursor)}`);
+  assert.equal(r.status, 400);
+});
+
+test("old ?page= is a 400, and a backslash in q is not an escape", async () => {
+  assert.equal((await req("/members?page=2")).status, 400);
+  assert.equal((await req("/members?q=%5C")).body.items.length, 0);
+  assert.deepEqual(names(await req("/members?q=Amal%5C")), ["Amal Filter"]);
+});
+
 test("signed-out callers get the same directory", async () => {
   const r = await req("/members?q=Amal");
   assert.equal(r.status, 200);
