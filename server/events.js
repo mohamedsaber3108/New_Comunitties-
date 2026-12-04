@@ -19,6 +19,7 @@ import { Op } from "sequelize";
 import { ProductEvent } from "./db.js";
 import { config } from "./config.js";
 import { logger } from "./logger.js";
+import { eventsLimiter } from "./ratelimit.js";
 
 export const SCHEMA_VERSION = 1;
 const DAY = 86_400_000;
@@ -65,6 +66,13 @@ export async function track(name, user, props = {}, { consentOnly = false } = {}
     if (!Object.hasOwn(EVENTS, name)) return false;
     const consent = !!user?.analyticsConsent;
     if (consentOnly && !consent) return false;
+    // At most one tour_done row per member per day.
+    // shortcut: check-then-insert, so two parallel calls could write two rows;
+    // add a unique day key only if that ever matters.
+    if (name === "tour_done" && consent) {
+      const recent = await ProductEvent.count({ where: { name, UserId: user.id, createdAt: { [Op.gte]: new Date(Date.now() - DAY) } } });
+      if (recent > 0) return false;
+    }
     await ProductEvent.create({
       name,
       schemaVersion: SCHEMA_VERSION,
@@ -78,6 +86,13 @@ export async function track(name, user, props = {}, { consentOnly = false } = {}
     logger.warn("events.write_failed", { code: "event_write_failed" });
     return false;
   }
+}
+
+// Consent withdrawal and account deletion: past rows lose the member link.
+// Pass the caller's transaction so the unlink and the consent change commit
+// together. Rows are kept as anonymous counts.
+export function unlinkUserEvents(userId, transaction) {
+  return ProductEvent.update({ UserId: null, consent: false }, { where: { UserId: userId }, transaction, silent: true });
 }
 
 // Housekeeping: rows older than EVENT_RETENTION_DAYS (default 180) go.
@@ -127,10 +142,10 @@ export function registerEventRoutes(app, deps) {
 
   // The browser tells the server the first-run tour was finished. Counted
   // only for members who agreed to "Help improve the hub".
-  app.post("/api/v1/me/analytics/tour-done", auth, async (req, res) => {
+  app.post("/api/v1/me/analytics/tour-done", auth, eventsLimiter, async (req, res) => {
     await track("tour_done", req.user, {}, { consentOnly: true });
     res.json({ ok: true });
   });
 }
 
-export default { track, registerEventRoutes, deleteOldEvents, EVENTS, SCHEMA_VERSION };
+export default { track, registerEventRoutes, deleteOldEvents, unlinkUserEvents, EVENTS, SCHEMA_VERSION };

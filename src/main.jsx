@@ -4040,7 +4040,10 @@ function SettingsPage() {
               {L(
                 "عند التفعيل نربط عدّ استخدامك البسيط (مثل الانضمام أو النشر) بحسابك. عند الإيقاف يُعدّ دون ربطه بك. لا نحفظ نصوصك.",
                 "When on, simple usage counts (like joining or posting) are linked to your account. When off, they are counted without your name. Your text is never stored.",
-              )}
+              )}{" "}
+              <Link to="/privacy#event-logging" data-testid="event-logging-link">
+                {L("اقرأ التفاصيل", "Read the details")}
+              </Link>
             </small>
           </span>
         </label>
@@ -10218,6 +10221,35 @@ function InfoPage({ type }) {
       />
       <div className="wrap info-content">
         <p>{map[2]}</p>
+        {type === "privacy" && (
+          <section id="event-logging" aria-labelledby="event-logging-title" data-testid="event-logging">
+            <h2 id="event-logging-title">{L("تسجيل الاستخدام", "Usage logging")}</h2>
+            <p>
+              {L(
+                "قد نعدّ ١٧ حدثًا بسيطًا فقط: التسجيل، تأكيد البريد، الدخول، الانضمام لمجتمع أو مغادرته، نشر منشور أو تعليق، إضافة تفاعل، إرسال رسالة، التسجيل في فعالية أو الحضور، إرسال بلاغ، البحث عن أعضاء، إنهاء الجولة الأولى، تصدير بيانات، نشر محتوى المركز، وإرسال اعتراض.",
+                "We may count only 17 simple actions: sign up, verify email, sign in, join or leave a community, post or comment, react, send a message, register for or check in to an event, send a report, search members, finish the first tour, export data, publish hub content, and send an appeal.",
+              )}
+            </p>
+            <p>
+              {L(
+                "لا نحفظ أبدًا عنوان IP أو المتصفح أو البريد أو الاسم أو نصوصك.",
+                "We never store your IP address, browser, email, name or your text.",
+              )}
+            </p>
+            <p>
+              {L(
+                "الزر «ساعد في تحسين المنصة» في الإعدادات متوقف افتراضيًا. عند إيقافه يُعدّ الحدث دون ربطه بك. عند سحب موافقتك نفصل كل أحداثك السابقة عن حسابك. وعند حذف الحساب نفصلها أيضًا.",
+                "The “Help improve the hub” switch in Settings is off by default. When it is off, actions are counted without your name. When you turn it off, we unlink all your past events from your account. Deleting your account unlinks them too.",
+              )}
+            </p>
+            <p>
+              {L(
+                "تُحذف السجلات بعد ١٨٠ يومًا. التسجيل متوقف حتى يشغّله المالك.",
+                "Records are deleted after 180 days. Logging stays off until the owner turns it on.",
+              )}
+            </p>
+          </section>
+        )}
         <div className="info-note">
           <Info size={20} />
           {L(

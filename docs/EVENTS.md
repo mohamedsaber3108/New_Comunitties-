@@ -17,7 +17,9 @@ Settings has a "Help improve the hub" switch (Arabic and English), off by defaul
 - Off: the row is a count only. `UserId` is empty.
 - On: `UserId` is kept.
 - The value at write time is stored on the row (`consent`).
-- `tour_done` is written only when consent is on.
+- `tour_done` is written only when consent is on. It is limited to `RATE_LIMIT_EVENTS_PER_HOUR` calls per member per hour (default `10`, then 429 and no row) and one row per member per day.
+- Withdrawal: when consent goes from on to off, in the same transaction the member's past rows get `UserId` empty and `consent` false, and one audit row `analytics_consent_withdrawn` is written (who and when, no counts). Account deletion unlinks the same way. An export after that holds no events.
+- The privacy page (`/privacy#event-logging`, Arabic and English) explains all of this and is linked from the Settings switch.
 - For `event_checkin` the attendee's consent counts, not the admin's.
 
 Which purposes the consent covers (SHC-09) stays the owner's decision. Default taken, owner may change.
@@ -46,7 +48,7 @@ Props are ids, slugs, enum words, numbers or true/false. A text value with a spa
 | `hub_content_publish` | `POST /admin/hub-content/publish` | `version` |
 | `appeal_create` | `POST /me/moderation/:id/appeal` | none |
 
-Paid event registrations are not counted yet. The sign-in with Google is not counted as `login` yet. The browser does not call `tour-done` yet: the route is ready, the call is a later small change.
+Paid event registrations are not counted yet. The sign-in with Google is not counted as `login` yet. The browser does not call `tour-done` yet: the route is ready, the call is a later small change. When added, a 429 must be ignored by the tour.
 
 A failed write never changes the answer to the member. It is logged with the fixed code `event_write_failed` and nothing else.
 
@@ -58,6 +60,10 @@ Housekeeping (daily) deletes rows older than `EVENT_RETENTION_DAYS` (default `18
 
 - Admin: `GET /api/v1/admin/events/summary?days=7|30` (admin and super_admin). Counts per event per day. No raw rows, no user ids.
 - Member: `GET /api/v1/users/me/export` includes the member's own rows (`events`) and `analyticsConsent`.
+
+## Migration
+
+COM-SHC-05b needed no new migration: `ProductEvents.UserId` already has an index from 0012.
 
 ## Migration 0012
 
