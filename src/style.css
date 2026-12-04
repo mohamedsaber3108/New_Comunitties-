@@ -1322,14 +1322,31 @@ strong {
     background-position-x: -200%;
   }
 }
-.toast {
+/* SHC-03: the region holds up to 3 toasts, newest at the bottom. It sits above
+   the Dialog layers (z-index 500) and lets clicks through between toasts. */
+.toast-region {
   position: fixed;
   bottom: 25px;
   inset-inline-end: 25px;
+  z-index: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--space-2);
+  max-width: calc(100vw - 50px);
+  pointer-events: none;
+}
+.toast-region > * {
+  pointer-events: auto;
+}
+.loading-label {
+  color: var(--muted);
+  font-weight: 700;
+}
+.toast {
   background: var(--brand-deep);
   color: white;
   padding: 14px 20px;
-  z-index: 200;
   box-shadow: var(--shadow);
   display: flex;
   gap: 10px;
@@ -1829,9 +1846,6 @@ strong {
   overflow-x: auto;
   margin-bottom: 15px;
   padding-bottom: 5px;
-}
-.tab-panel {
-  display: contents;
 }
 .feed-filters button,
 .admin-tabs button {

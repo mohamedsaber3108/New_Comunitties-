@@ -1,7 +1,10 @@
 /* eslint-disable react/prop-types -- internal components; props are documented above each one */
-// COM-SHC-02: shared accessible Dialog, Menu and Tabs. No package; plain React.
+// COM-SHC-02: shared accessible Dialog and Tabs. COM-SHC-03: Toast, Loading,
+// Empty and ErrorState. No package; plain React. (The Menu was removed: no
+// screen uses it. Bring it back with its first screen.)
 // eslint-disable-next-line no-unused-vars -- the build uses the classic JSX transform, which needs React in scope
-import React, { useEffect, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { AlertCircle, CheckCircle2, Layers, RefreshCcw, X } from "lucide-react";
 
 const FOCUSABLE =
   "button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex=\"-1\"])";
@@ -142,91 +145,177 @@ export function TabPanel({ id, value, children }) {
   );
 }
 
-// <Menu label items=[{ key, label, onSelect }] buttonClassName? className?>
-// A button that opens a menu. Down or Up opens it; arrows, Home and End move;
-// Enter or Space picks; Esc closes and returns focus; a click outside closes.
-export function Menu({ label, items, buttonClassName, className, children }) {
-  const [open, setOpen] = useState(false);
-  const wrap = useRef(null);
-  const btn = useRef(null);
-  const list = useRef(null);
-  const [first, setFirst] = useState("first");
-  useEffect(() => {
-    if (!open) return undefined;
-    const rows = list.current?.querySelectorAll('[role="menuitem"]') || [];
-    (first === "last" ? rows[rows.length - 1] : rows[0])?.focus();
-    const away = (e) => {
-      if (!wrap.current?.contains(e.target)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [open, first]);
-  const close = (back) => {
-    setOpen(false);
-    if (back) btn.current?.focus();
-  };
-  function onButtonKey(e) {
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      setFirst(e.key === "ArrowUp" ? "last" : "first");
-      setOpen(true);
-    }
-  }
-  function onListKey(e) {
-    const rows = [...list.current.querySelectorAll('[role="menuitem"]')];
-    const at = rows.indexOf(document.activeElement);
-    let to = null;
-    if (e.key === "ArrowDown") to = at + 1;
-    else if (e.key === "ArrowUp") to = at - 1;
-    else if (e.key === "Home") to = 0;
-    else if (e.key === "End") to = rows.length - 1;
-    else if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      close(true);
-      return;
-    } else if (e.key === "Tab") {
-      close(false);
-      return;
-    } else return;
-    e.preventDefault();
-    rows[(to + rows.length) % rows.length].focus();
-  }
+// ---- Toast (SHC-03) -------------------------------------------------------
+// <ToastProvider lang> once near the root; useToast() gives { show, dismiss }.
+// show("text") or show({ text, kind, node?, className?, sticky? }); kind is
+// "success", "error" or "info" (the default). success and info are role=status
+// (polite); error is role=alert and stays until closed. Others close after 5 s;
+// hover or focus pauses that timer. At most 3 show at once (the oldest goes).
+// Esc or the close button closes a toast that has focus; focus then goes back to
+// where it was. The region carries data-dialog-keep, so an open Dialog does not
+// make it inert and a toast fired over a Dialog is still read out.
+// shortcut: a resumed timer restarts the full 5 s, not the time that was left.
+const MAX_TOASTS = 3;
+const TOAST_MS = 5000;
+const ToastContext = createContext(null);
+
+export function useToast() {
+  const ctx = useContext(ToastContext);
+  if (!ctx) throw new Error("useToast needs a ToastProvider");
+  return ctx;
+}
+
+// The success mark: a ring and a tick draw themselves and six dots burst out
+// once (PR 28). Decorative; the toast text is the message. CSS hides the dots
+// and shows the finished tick under reduced motion.
+function SuccessMark() {
   return (
-    <div className={className} ref={wrap} style={{ position: "relative", display: "inline-block" }}>
-      <button
-        type="button"
-        ref={btn}
-        className={buttonClassName}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onKeyDown={onButtonKey}
-        onClick={() => {
-          setFirst("first");
-          setOpen(!open);
-        }}
-      >
-        {children ?? label}
-      </button>
-      {open && (
-        // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- focus sits on the items inside
-        <div role="menu" aria-label={label} ref={list} onKeyDown={onListKey}>
-          {items.map((item) => (
-            <button
-              type="button"
-              role="menuitem"
-              tabIndex={-1}
-              key={item.key}
-              onClick={() => {
-                close(true);
-                item.onSelect();
-              }}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+    <span className="success-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22">
+        <circle className="success-ring" cx="12" cy="12" r="10" pathLength="1" />
+        <path className="success-tick" d="M7 12.5l3.2 3.2L17 9" pathLength="1" />
+      </svg>
+      <span className="success-burst">
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+        <i />
+      </span>
+    </span>
+  );
+}
+
+function ToastItem({ item, lang, dismiss }) {
+  const { id, kind, text, node, className } = item;
+  const [paused, setPaused] = useState(false);
+  const box = useRef(null);
+  const back = useRef(null);
+  const sticky = kind === "error" || !!item.sticky;
+  useEffect(() => {
+    if (sticky || paused) return undefined;
+    const timer = setTimeout(() => dismiss(id), TOAST_MS);
+    return () => clearTimeout(timer);
+  }, [sticky, paused, dismiss, id]);
+  function close() {
+    const el = back.current;
+    if (box.current?.contains(document.activeElement) && el?.isConnected) el.focus();
+    dismiss(id);
+  }
+  const tone = kind === "success" || kind === "error" ? ` toast-${kind}` : "";
+  const alert = kind === "error";
+  return (
+    <div
+      ref={box}
+      className={`toast${tone}${className ? ` ${className}` : ""}`}
+      role={alert ? "alert" : "status"}
+      aria-live={alert ? "assertive" : "polite"}
+      aria-atomic="true"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={(e) => {
+        setPaused(true);
+        if (e.relatedTarget && !box.current.contains(e.relatedTarget)) back.current = e.relatedTarget;
+      }}
+      onBlur={(e) => {
+        if (!box.current.contains(e.relatedTarget)) setPaused(false);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          close();
+        }
+      }}
+    >
+      {kind === "success" ? (
+        <SuccessMark />
+      ) : alert ? (
+        <AlertCircle size={18} aria-hidden="true" />
+      ) : (
+        <CheckCircle2 size={18} aria-hidden="true" />
       )}
+      {node || text}
+      <button type="button" className="toast-close" aria-label={lang === "ar" ? "إغلاق" : "Close"} onClick={close}>
+        <X size={16} aria-hidden="true" />
+      </button>
     </div>
   );
 }
+
+export function ToastProvider({ lang = "en", children }) {
+  const [items, setItems] = useState([]);
+  const seq = useRef(0);
+  const dismiss = useCallback((id) => setItems((xs) => xs.filter((x) => x.id !== id)), []);
+  const show = useCallback((t) => {
+    const item = typeof t === "string" ? { text: t } : t;
+    if (!item || (!item.text && !item.node)) return;
+    seq.current += 1;
+    const next = { kind: "info", ...item, id: seq.current };
+    setItems((xs) => [...xs, next].slice(-MAX_TOASTS));
+  }, []);
+  const api = useMemo(() => ({ show, dismiss }), [show, dismiss]);
+  return (
+    <ToastContext.Provider value={api}>
+      {children}
+      <div className="toast-region" data-dialog-keep>
+        {items.map((item) => (
+          <ToastItem key={item.id} item={item} lang={lang} dismiss={dismiss} />
+        ))}
+      </div>
+    </ToastContext.Provider>
+  );
+}
+
+// ---- Loading, Empty, ErrorState (SHC-04) -----------------------------------
+// <Loading label>: a visible label, also read out (role=status), over grey blocks.
+export function Loading({ label }) {
+  return (
+    <div className="skeleton-grid" role="status">
+      <span className="loading-label">{label}</span>
+      {[0, 1, 2].map((i) => (
+        <div className="skeleton" key={i} aria-hidden="true" />
+      ))}
+    </div>
+  );
+}
+
+// <Empty icon title body action>: a title, one line and one action (a node,
+// such as a link or button).
+export function Empty({ icon: Icon = Layers, title, body, action }) {
+  return (
+    <div className="empty">
+      <span className="empty-icon">
+        <Icon size={30} strokeWidth={1.4} />
+      </span>
+      <h3 aria-level="2">{title}</h3>
+      {body && <p>{body}</p>}
+      {action}
+    </div>
+  );
+}
+
+// <ErrorState title retryLabel onRetry stale?>: plain words and a Retry button.
+// With `stale`, it is a note above data that is still shown (role=status);
+// otherwise it replaces the data (role=alert).
+export function ErrorState({ title, body, retryLabel, onRetry, stale }) {
+  if (stale)
+    return (
+      <div className="stale-banner" role="status">
+        <AlertCircle size={16} aria-hidden="true" />
+        <span>{title}</span>
+        <button type="button" className="button button-outline" onClick={onRetry}>
+          <RefreshCcw size={14} aria-hidden="true" /> {retryLabel}
+        </button>
+      </div>
+    );
+  return (
+    <div className="load-error" role="alert">
+      <Empty icon={AlertCircle} title={title} body={body} />
+      <button type="button" onClick={onRetry}>
+        <RefreshCcw size={16} aria-hidden="true" /> {retryLabel}
+      </button>
+    </div>
+  );
+}
+
