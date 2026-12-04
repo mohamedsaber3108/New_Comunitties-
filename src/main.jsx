@@ -8894,7 +8894,7 @@ function AdminExportsPanel() {
 }
 // Every admin tab key (the grouped nav below shows the same list).
 const ADMIN_TAB_KEYS = [
-  "overview", "analytics", "health", "reports", "moderation", "contact", "mentors", "organizations", "challenges", "content", "workflows",
+  "overview", "analytics", "health", "reports", "moderation", "contact", "mentors", "organizations", "challenges", "content", "hubcontent", "workflows",
   "events", "checkin", "offers", "perks", "subscriptions", "payments", "approvals", "plans", "coupons",
   "users", "flags", "cms", "jobs", "status", "roles", "audit", "exports",
 ];
@@ -8916,6 +8916,256 @@ function useAdminTab(user) {
     [navigate, tab],
   );
   return [tab, setTab];
+}
+// COM-ADM-11 (ADM-14): edit the programs, rooms and partners text with a
+// draft, a preview, publish and roll back. Text only. Every write sends the
+// version this screen loaded; a 409 means someone saved first, and nothing
+// is overwritten until the editor chooses to load the latest.
+const HUB_SECTIONS = [
+  ["programs", "البرامج", "Programs"],
+  ["rooms", "الغرف", "Rooms"],
+  ["partners", "الشركاء", "Partners"],
+];
+// [name, max length]; the form has name+"Ar" and name+"En".
+const HUB_PAIRS = {
+  programs: [["title", 120], ["length", 80], ["summary", 400]],
+  rooms: [["title", 120], ["format", 80], ["summary", 400]],
+  partners: [["title", 120], ["summary", 400]],
+};
+function AdminHubContentPanel() {
+  const [, L] = useText();
+  const { setToast, lang } = useApp();
+  const [refresh, setRefresh] = useState(0);
+  const { data, loading, error, stale, updatedAt, reload } = useData("/admin/hub-content", refresh);
+  const [form, setForm] = useState(null);
+  const [saved, setSaved] = useState("");
+  const [base, setBase] = useState(0);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [bad, setBad] = useState([]);
+  const [conflict, setConflict] = useState(false);
+  const load = (d) => {
+    const json = JSON.stringify((d.draft || d.published || { data: d.builtin }).data);
+    setForm(JSON.parse(json));
+    setSaved(json);
+    setBase(d.latestVersion);
+    setBad([]);
+    setConflict(false);
+  };
+  useEffect(() => {
+    if (data && form === null) load(data);
+  }, [data, form]);
+  async function loadLatest() {
+    try {
+      load(await api("/admin/hub-content"));
+      setRefresh((x) => x + 1);
+    } catch (e) {
+      setToast(e.message);
+    }
+  }
+  const dirty = form !== null && JSON.stringify(form) !== saved;
+  async function send(path, body, done) {
+    setBusy(true);
+    setBad([]);
+    try {
+      await api(`/admin/hub-content/${path}`, { method: "POST", body: JSON.stringify({ ...body, baseVersion: base }) });
+      setToast(done);
+      setNote("");
+      await loadLatest();
+    } catch (e) {
+      if (e.message === "stale_version") setConflict(true);
+      else if (e.message === "invalid_hub_content") {
+        setBad(e.body?.fields || []);
+        setToast(L("راجع الحقول المحددة", "Check the marked fields"));
+      } else setToast(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const setField = (section, i, key, v) =>
+    setForm((f) => ({ ...f, [section]: f[section].map((it, j) => (j === i ? { ...it, [key]: v } : it)) }));
+  const field = (section, i, name, key, max) => {
+    const path = `${section}.${i}.${key}`;
+    const id = `hub-${section}-${i}-${key}`;
+    const ar = key.endsWith("Ar");
+    const val = form[section][i][key];
+    const label = { title: L("العنوان", "Title"), length: L("المدة", "Length"), format: L("الصيغة", "Format"), summary: L("الوصف", "Summary") }[name];
+    const Tag = name === "summary" ? "textarea" : "input";
+    return (
+      <div className="hub-field" key={key}>
+        <label htmlFor={id}>
+          {label} ({ar ? L("بالعربية", "Arabic") : L("بالإنجليزية", "English")})
+        </label>
+        <Tag
+          id={id}
+          dir={ar ? "rtl" : "ltr"}
+          lang={ar ? "ar" : "en"}
+          value={val}
+          maxLength={max}
+          rows={Tag === "textarea" ? 3 : undefined}
+          aria-invalid={bad.includes(path) ? "true" : undefined}
+          aria-describedby={`${id}-count`}
+          onChange={(e) => setField(section, i, key, e.target.value)}
+        />
+        <small id={`${id}-count`} className="char-count" dir="ltr">
+          {Array.from(val).length}/{max}
+        </small>
+      </div>
+    );
+  };
+  const when = (d) => (d ? new Date(d).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB") : "");
+  const canAct = !!data?.draft && !dirty && !busy;
+  return (
+    <div className="settings-form hub-content-panel">
+      <h2>{L("محتوى البرامج والغرف والشركاء", "Programs, rooms and partners text")}</h2>
+      <p className="muted">
+        {L(
+          "نص فقط. المسودة لا يراها الزوار حتى تنشرها.",
+          "Text only. Visitors do not see the draft until you publish it.",
+        )}
+      </p>
+      <Loadable loading={loading || (!!data && form === null)} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
+        {form && (
+          <>
+            {conflict && (
+              <div className="form-error" role="alert">
+                <span>
+                  {L(
+                    "حفظ مشرف آخر تغييرات قبلك. لم يُكتب شيء. حمّل أحدث نسخة ثم أعد تعديلاتك.",
+                    "Another admin saved changes before you. Nothing was written. Load the latest version, then redo your edits.",
+                  )}
+                </span>{" "}
+                <button type="button" className="button button-outline" onClick={loadLatest}>
+                  {L("تحميل أحدث نسخة", "Load the latest")}
+                </button>
+              </div>
+            )}
+            {bad.length > 0 && (
+              <p className="form-error" role="alert">
+                {L(
+                  "راجع الحقول المحددة: لا يمكن أن تكون فارغة، ولا تحتوي < أو >، وتلتزم بالحد الأقصى.",
+                  "Check the marked fields: not empty, no < or >, and within the length limit.",
+                )}
+              </p>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                send("draft", { data: form, note }, L("تم حفظ المسودة", "Draft saved"));
+              }}
+            >
+              {HUB_SECTIONS.map(([section, ar, en]) => (
+                <fieldset className="hub-section" key={section}>
+                  <legend>{L(ar, en)}</legend>
+                  {form[section].map((item, i) => (
+                    <div className="hub-item" key={item.id}>
+                      <h3>
+                        <bdi dir="ltr">{item.id}</bdi>
+                      </h3>
+                      {(section === "programs" || section === "rooms") && (
+                        <div className="form-columns">
+                          <label>
+                            {L("المجتمع", "Community")}
+                            <select value={item.persona} onChange={(e) => setField(section, i, "persona", e.target.value)}>
+                              {personaData.map((p) => (
+                                <option key={p.slug} value={p.slug}>
+                                  {p.name}
+                                </option>
+                              ))}
+                            </select>
+                          </label>
+                          {section === "programs" && (
+                            <label>
+                              {L("الحالة", "Status")}
+                              <select value={item.status} onChange={(e) => setField(section, i, "status", e.target.value)}>
+                                <option value="open">{L("مفتوح", "Open")}</option>
+                                <option value="upcoming">{L("قريبًا", "Upcoming")}</option>
+                              </select>
+                            </label>
+                          )}
+                        </div>
+                      )}
+                      {HUB_PAIRS[section].map(([name, max]) => (
+                        <div className="form-columns" key={name}>
+                          {field(section, i, name, `${name}Ar`, max)}
+                          {field(section, i, name, `${name}En`, max)}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </fieldset>
+              ))}
+              <label>
+                {L("ملاحظة (تظهر في السجل)", "Note (kept in the history)")}
+                <input maxLength="200" value={note} onChange={(e) => setNote(e.target.value)} />
+              </label>
+              <div className="hub-actions">
+                <button className="button button-outline" disabled={!dirty || busy} aria-busy={busy}>
+                  {L("حفظ المسودة", "Save draft")}
+                </button>
+                {canAct ? (
+                  <a className="button button-outline" href="/admin/content-preview/programs" target="_blank" rel="noopener">
+                    {L("معاينة (تفتح في تبويب جديد)", "Preview (opens in a new tab)")}
+                  </a>
+                ) : (
+                  <button type="button" className="button button-outline" disabled>
+                    {L("معاينة", "Preview")}
+                  </button>
+                )}
+                <button type="button" className="button button-accent" disabled={!canAct} onClick={() => send("publish", { note }, L("تم النشر", "Published"))}>
+                  {L("نشر", "Publish")}
+                </button>
+              </div>
+              {!canAct && (
+                <small className="muted" role="note">
+                  {dirty
+                    ? L("احفظ المسودة أولًا لتتمكن من المعاينة والنشر.", "Save the draft first to preview or publish it.")
+                    : !data?.draft && L("لا توجد مسودة. عدّل أي نص ثم احفظ.", "There is no draft. Edit any text, then save.")}
+                </small>
+              )}
+            </form>
+            <h3>{L("النسخ", "Versions")}</h3>
+            <ul className="hub-versions">
+              {(data?.items || []).map((v) => (
+                <li className="admin-row" key={v.id}>
+                  <div>
+                    <strong>
+                      {L("النسخة", "Version")} <bdi dir="ltr">{v.version}</bdi>
+                    </strong>{" "}
+                    <span className={`status-pill ${v.status === "published" ? "active" : ""}`}>
+                      {{ draft: L("مسودة", "Draft"), published: L("منشورة", "Published"), archived: L("مؤرشفة", "Archived") }[v.status]}
+                    </span>
+                    <p>
+                      <small>
+                        {v.status === "published" ? v.publishedByName || "—" : v.createdByName || "—"} · {when(v.status === "published" ? v.publishedAt : v.updatedAt)}
+                      </small>
+                    </p>
+                    {v.note && (
+                      <p dir="auto">
+                        <small>{v.note}</small>
+                      </p>
+                    )}
+                  </div>
+                  {v.status === "archived" && (
+                    <button
+                      type="button"
+                      className="button button-outline"
+                      disabled={busy || dirty}
+                      aria-label={L(`استرجاع النسخة ${v.version}`, `Roll back to version ${v.version}`)}
+                      onClick={() => send("rollback", { versionId: v.id, note }, L("تم الاسترجاع", "Rolled back"))}
+                    >
+                      {L("استرجاع", "Roll back")}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {!data?.items?.length && <p className="muted">{L("لا توجد نسخ منشورة بعد. الصفحات تعرض النص الأصلي.", "Nothing is published yet. The pages show the original text.")}</p>}
+          </>
+        )}
+      </Loadable>
+    </div>
+  );
 }
 // COM-ADM-10 (ADM-10): community health baseline. No target: first numbers.
 function AdminHealthPanel() {
@@ -9024,6 +9274,7 @@ function adminNavGroups(L, t) {
         ["organizations", t.organizations],
         ["challenges", L("التحديات", "Challenges")],
         ["content", L("المجموعات والغرف", "Groups & rooms")],
+        ["hubcontent", L("محتوى الصفحات", "Page content")],
         ["workflows", L("مسارات التشغيل", "Workflows")],
       ],
     ],
@@ -9411,6 +9662,7 @@ function AdminPage() {
         </>
       )}
       {tab === "checkin" && <AdminCheckInPanel />}
+      {tab === "hubcontent" && isAdminRole && <AdminHubContentPanel />}
       {tab === "content" && (
         <AdminContentPanel refresh={refresh} setRefresh={setRefresh} />
       )}
@@ -11016,6 +11268,14 @@ function RouteApp() {
         }
       />
       <Route
+        path="/admin/content-preview/:type"
+        element={
+          <Protected>
+            <HubPreviewPage />
+          </Protected>
+        }
+      />
+      <Route
         path="*"
         element={
           <PublicLayout>
@@ -12258,12 +12518,72 @@ function ContactPage() {
   );
 }
 
-function ExperienceCatalog({ type }) {
+// The programs, rooms and partners text (COM-ADM-11). The built-in text is
+// shown at once and stays if the request fails, so the page never goes empty.
+// `url` is the draft preview for staff; there a failure is shown, not hidden.
+function useHubContent(url = "/hub-content") {
+  const builtIn = { programs, rooms, partners };
+  const [state, setState] = useState({ content: builtIn, loading: url !== "/hub-content", error: "" });
+  useEffect(() => {
+    let active = true;
+    api(url)
+      .then((d) => {
+        if (!active) return;
+        if (!Array.isArray(d?.programs) || !Array.isArray(d?.rooms) || !Array.isArray(d?.partners)) throw new Error("request_failed");
+        setState({ content: { programs: d.programs, rooms: d.rooms, partners: d.partners }, loading: false, error: "" });
+      })
+      .catch((e) => active && setState((s) => ({ ...s, loading: false, error: e.message || "request_failed" })));
+    return () => {
+      active = false;
+    };
+  }, [url]);
+  return state;
+}
+const HUB_TYPES = ["programs", "rooms", "partners"];
+// Staff-only page: the draft in the same page layout, under a banner.
+function HubPreviewPage() {
+  const { user } = useApp(),
+    { type } = useParams(),
+    [, L] = useText();
+  if (!["admin", "super_admin"].includes(user?.role))
+    return <Empty icon={Shield} title={L("ليس لديك صلاحية الدخول", "You do not have access")} />;
+  return <ExperienceCatalog type={HUB_TYPES.includes(type) ? type : "programs"} preview />;
+}
+// eslint-disable-next-line react/prop-types -- internal component: type (programs|rooms|partners), preview (draft, staff only)
+function ExperienceCatalog({ type, preview = false }) {
   const { lang, user } = useApp(),
     [t, L] = useText();
+  const hub = useHubContent(preview ? "/admin/hub-content/preview" : "/hub-content");
+  const previewBanner = preview && (
+    <div className="preview-banner" role="status">
+      <strong>{L("معاينة", "Preview")}</strong>
+      <span>{L("هذه مسودة غير منشورة ولا يراها الزوار.", "This is an unpublished draft. Visitors cannot see it.")}</span>
+      <nav aria-label={L("صفحات المعاينة", "Preview pages")}>
+        {HUB_TYPES.map((k) => (
+          <Link key={k} to={`/admin/content-preview/${k}`} aria-current={k === type ? "page" : undefined}>
+            {{ programs: L("البرامج", "Programs"), rooms: L("الغرف", "Rooms"), partners: L("الشركاء", "Partners") }[k]}
+          </Link>
+        ))}
+        <Link to="/admin?tab=hubcontent">{L("العودة للمحرر", "Back to the editor")}</Link>
+      </nav>
+    </div>
+  );
+  if (preview && (hub.loading || hub.error))
+    return (
+      <div className="wrap">
+        {previewBanner}
+        {hub.error === "no_draft" ? (
+          <Empty icon={Layers} title={L("لا توجد مسودة للمعاينة", "There is no draft to preview")} />
+        ) : (
+          <Loadable loading={hub.loading} error={hub.error}>
+            <></>
+          </Loadable>
+        )}
+      </div>
+    );
   const config = {
     programs: {
-      items: programs,
+      items: hub.content.programs,
       icon: Target,
       eyebrow: L("مسارات تطبيقية", "PRACTICAL PATHWAYS"),
       title: L(
@@ -12276,7 +12596,7 @@ function ExperienceCatalog({ type }) {
       ),
     },
     rooms: {
-      items: rooms,
+      items: hub.content.rooms,
       icon: Layers,
       eyebrow: L("لقاءات منسقة", "CURATED CONNECTIONS"),
       title: L(
@@ -12289,7 +12609,7 @@ function ExperienceCatalog({ type }) {
       ),
     },
     partners: {
-      items: partners,
+      items: hub.content.partners,
       icon: Handshake,
       eyebrow: L("اصنع أثرًا معنا", "BUILD WITH US"),
       title: L("شراكات لها دور واضح.", "Partnerships with a clear purpose."),
@@ -12302,6 +12622,7 @@ function ExperienceCatalog({ type }) {
   const Icon = config.icon;
   return (
     <>
+      {previewBanner}
       <PageHero
         eyebrow={config.eyebrow}
         title={config.title}

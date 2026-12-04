@@ -2619,6 +2619,68 @@ strong {
   background: var(--soft);
   color: var(--ink);
 }
+/* COM-ADM-11: hub content editor and its preview banner */
+.preview-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border: 2px solid var(--accent);
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--ink);
+}
+.preview-banner nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.preview-banner a {
+  color: var(--accent-dark);
+  text-decoration: underline;
+}
+:root[data-theme="dark"] .preview-banner a {
+  color: var(--accent);
+}
+.hub-section {
+  margin: 0 0 18px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 0;
+}
+.hub-item {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.hub-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.hub-field [aria-invalid="true"] {
+  border-color: var(--danger, #c0392b);
+  outline: 2px solid var(--danger, #c0392b);
+}
+.char-count {
+  color: var(--muted);
+  justify-self: end;
+}
+.hub-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0;
+}
+.hub-versions {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 8px;
+}
 .stat-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));

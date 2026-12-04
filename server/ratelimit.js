@@ -147,6 +147,17 @@ export const moderationLimiter = createLimiter({
   countIf: (res) => res.statusCode < 400,
 });
 
+// Hub content writes (save draft, publish, roll back), per staff member
+// (COM-ADM-11). Refused or invalid requests (400 or more) are not counted.
+export const hubContentLimiter = createLimiter({
+  name: "hub-content",
+  windowMs: 10 * MIN,
+  max: num(process.env.RATE_LIMIT_HUB_CONTENT_PER_10MIN, 30),
+  key: (req) => `u:${req.user.id}`,
+  skip: (req) => !req.user || !STAFF.has(req.user.role),
+  countIf: (res) => res.statusCode < 400,
+});
+
 // A member sending an appeal. One appeal per action is already enforced;
 // this stops a member probing many action ids.
 export const appealLimiter = createLimiter({
@@ -156,4 +167,4 @@ export const appealLimiter = createLimiter({
   key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
 });
 
-export default { createLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, appealLimiter, resetLimiters };
+export default { createLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, hubContentLimiter, appealLimiter, resetLimiters };

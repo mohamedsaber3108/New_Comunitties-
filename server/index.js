@@ -58,6 +58,7 @@ import {
   AdminInboxAck,
   ModerationAction,
   ModerationAppeal,
+  HubContentVersion,
   publicUser,
   seedReferenceData,
   isPostgres,
@@ -84,6 +85,7 @@ import {
   writeLimiter,
   paymentLimiter,
   moderationLimiter,
+  hubContentLimiter,
   appealLimiter,
 } from "./ratelimit.js";
 import { registerIdentityRoutes } from "./identity.js";
@@ -101,6 +103,7 @@ import { registerMediaRoutes, destroyAssets } from "./media.js";
 import { registerAccountRoutes } from "./account.js";
 import { registerStatusRoutes } from "./status.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
+import { registerHubContentRoutes } from "./hub-content.js";
 import { registerExportRoutes } from "./exports.js";
 import { migrateUp } from "./migrate.js";
 
@@ -565,6 +568,7 @@ const postOnly = (limiter) => (req, res, next) => (req.method === "POST" ? limit
 app.use("/api/v1/admin/moderation", postOnly(moderationLimiter));
 app.use("/api/v1/admin/appeals", postOnly(moderationLimiter));
 app.use("/api/v1/me/moderation", postOnly(appealLimiter));
+app.use("/api/v1/admin/hub-content", postOnly(hubContentLimiter));
 const contactAttempts = new Map();
 app.post("/api/v1/contact", (req, res, next) => {
   const now = Date.now(),
@@ -4427,6 +4431,7 @@ const routeDeps = {
   AdminInboxAck,
   ModerationAction,
   ModerationAppeal,
+  HubContentVersion,
   Community,
   NotificationPreference,
   enqueueEmail,
@@ -4468,6 +4473,7 @@ registerMediaRoutes(app, routeDeps);
 registerAccountRoutes(app, routeDeps);
 registerStatusRoutes(app, routeDeps);
 registerModerationRoutes(app, routeDeps);
+registerHubContentRoutes(app, routeDeps);
 registerExportRoutes(app, { ...routeDeps, superAdmin });
 
 app.use("/api", (req, res) => fail(res, 404, "not_found"));

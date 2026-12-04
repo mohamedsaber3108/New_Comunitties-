@@ -432,6 +432,26 @@ export const ModerationAppeal = sequelize.define(
   },
   { indexes: [{ unique: true, fields: ["ModerationActionId"] }] },
 );
+// Hub landing content versions (COM-ADM-11, matrix ADM-14): the programs,
+// rooms and partners text on the public pages. At most one draft and one
+// published row at a time; older published rows are archived. `version` is
+// one number for the whole table that goes up on every write, so a client
+// that sends the version it loaded can be told it is stale (409). The unique
+// index also stops two parallel writers from taking the same number.
+export const HubContentVersion = sequelize.define(
+  "HubContentVersion",
+  {
+    ...common,
+    status: { type: DataTypes.ENUM("draft", "published", "archived"), allowNull: false },
+    version: { type: DataTypes.INTEGER, allowNull: false },
+    data: { type: DataTypes.TEXT, allowNull: false },
+    createdById: { type: DataTypes.UUID, allowNull: false },
+    publishedById: DataTypes.UUID,
+    publishedAt: DataTypes.DATE,
+    note: { type: DataTypes.TEXT, defaultValue: "" },
+  },
+  { indexes: [{ unique: true, fields: ["version"] }, { fields: ["status"] }] },
+);
 // In-app admin inbox acknowledgements (COM-ADM-04). An inbox item is derived
 // from live state; an admin's ack hides it until its fingerprint (count and
 // newest time) changes, so new work always shows again.

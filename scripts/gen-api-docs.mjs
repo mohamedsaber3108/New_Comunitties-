@@ -12,7 +12,7 @@ process.env.SQLITE_PATH = path.join(process.env.TEMP || "/tmp", "usam-docgen.sql
 const { default: app } = await import("../server/index.js");
 
 const out = process.argv[2] || path.resolve("docs", "API_DOCUMENTATION.md");
-const files = ["index.js", "identity.js", "payments.js", "media.js", "account.js", "mfa.js", "realtime.js", "google.js", "coupons.js", "analytics.js", "approvals.js", "status.js", "moderation.js", "exports.js"];
+const files = ["index.js", "identity.js", "payments.js", "media.js", "account.js", "mfa.js", "realtime.js", "google.js", "coupons.js", "analytics.js", "approvals.js", "status.js", "moderation.js", "exports.js", "hub-content.js"];
 // The chunk after the path ends at the handler: an inline `async (` / `(req`,
 // or - for routes registered with a named handler - the closing `);`.
 const re = /app\.(get|post|put|patch|delete)\(\s*"(\/[^"]*)"([\s\S]*?)(?=async\s*\(|\(\s*req\s*,\s*res|\(req\s*,|\)\s*;)/g;
@@ -81,6 +81,7 @@ const domains = [
   ["curated-rooms", "Curated rooms"],
   ["room-applications", "Room applications"],
   ["plans", "Plans (public)"],
+  ["hub-content", "Hub landing content (public)"],
   ["billing", "Billing"],
   ["subscriptions", "Subscriptions"],
   ["payments", "Payments (Paymob)"],
