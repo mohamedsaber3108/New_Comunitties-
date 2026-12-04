@@ -92,6 +92,23 @@ export function Dialog({ onClose, initialFocusRef, boxRef, role = "dialog", chil
   );
 }
 
+// COM-FE-02b list stagger. Call once in the page component (above Loadable, so
+// a loading state does not reset it). stagger(items) remembers the ids of the
+// first 8 items of the first non-empty load; stagger.props(id, index) then gives
+// the className and --i for those cards only. Load more and filter changes bring
+// other ids, so they never stagger.
+export function useStagger(items, scope = "") {
+  const [mem, setMem] = useState({ scope, ids: null });
+  let ids = mem.scope === scope ? mem.ids : null;
+  if (!ids && items?.length) {
+    // State set while rendering is applied before paint: the first cards get
+    // their class in the same frame they appear.
+    ids = new Set(items.slice(0, 8).map((x) => x.id));
+    setMem({ scope, ids });
+  }
+  return (id, index) => (ids?.has(id) && index < 8 ? { className: " usam-stagger", style: { "--i": index } } : { className: "" });
+}
+
 // <Tabs id label tabs=[[key, label]] value onChange className> renders the tab list.
 // <TabPanel id value> wraps the open panel. Arrows move focus (mirrored in RTL),
 // Home and End jump; Enter or Space opens the focused tab. Only the open tab is
