@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { emailToken, makeAdmin, makePng, uniqueEmail, useEnglish, signUp, logIn } from "./helpers.js";
+import { emailToken, makeAdmin, makePng, uniqueEmail, useEnglish, signUp, logIn, dismissTour } from "./helpers.js";
 
 test.beforeEach(async ({ context }) => useEnglish(context));
 
@@ -130,6 +130,7 @@ test.describe.serial("member journey through the real UI", () => {
     await page.getByLabel("Password").fill(newPassword);
     await page.locator("button.auth-submit").click();
     await page.waitForURL("**/home");
+    await dismissTour(page);
   });
 
   test("settings: change password, see this device in sessions, export data", async ({ page }) => {
