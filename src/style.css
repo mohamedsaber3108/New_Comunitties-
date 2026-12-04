@@ -2675,6 +2675,28 @@ strong {
   color: var(--muted);
   justify-self: end;
 }
+/* 320 px: no side scroll in the page-content form. */
+.hub-content-panel input,
+.hub-content-panel textarea,
+.hub-content-panel select {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.hub-content-panel .form-columns > *,
+.hub-content-panel .admin-row > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .hub-content-panel .form-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hub-content-panel .hub-actions .button {
+    flex: 1 1 100%;
+  }
+}
 .hub-actions {
   display: flex;
   flex-wrap: wrap;

@@ -1,3 +1,4 @@
+/* global document, location */ // used only inside page.waitForFunction() callbacks
 // E2E helpers.
 //
 // The server runs with WORKER_ENABLED=false, so every email it "sends" stays in
@@ -134,8 +135,16 @@ export async function logIn(page, { email, password = "abcdef1234", keepTour = f
 // clicks. Skip it when it shows, so other specs can ignore it. Tour specs
 // do not call this.
 export async function dismissTour(page) {
-  // The tour mounts in the same render as <main>, so once main is there the tour is or is not.
-  await page.locator("main").waitFor();
+  // Wait for a known signal, not a sleep: the tour is on screen, or the member's "seen" flag is
+  // stored (the app writes it before the tour closes), or this is an admin or public page (no tour there).
+  await page.waitForFunction(
+    () =>
+      !!document.querySelector('[data-testid="tour"]') ||
+      location.pathname.startsWith("/admin") ||
+      // Public pages (no signed-in top bar) never open the tour by themselves.
+      (!!document.querySelector("main") && !document.querySelector(".app-topbar")) ||
+      Object.keys(localStorage).some((k) => k.startsWith("usam-tour-seen-") && localStorage.getItem(k) === "1"),
+  );
   const tour = page.getByTestId("tour");
   if (await tour.count()) await tour.getByRole("button", { name: /^(Skip|تخطي)$/ }).click();
   await expect(tour).toHaveCount(0);
