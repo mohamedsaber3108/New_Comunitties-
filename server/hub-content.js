@@ -129,6 +129,12 @@ export function registerHubContentRoutes(app, deps) {
     if (base === null) return fail(res, 400, "invalid_base_version");
     try {
       const out = await sequelize.transaction(async (transaction) => {
+        // PostgreSQL (READ COMMITTED) takes a fresh snapshot per statement, so
+        // a writer could read the version before another commits and then read
+        // that writer's new row. One transaction-scoped lock makes the writers
+        // take turns; the later one sees the new version and gets a 409. The
+        // lock frees at commit or rollback. SQLite already serialises writes.
+        if (sequelize.getDialect() === "postgres") await sequelize.query("SELECT pg_advisory_xact_lock(5501101)", { transaction });
         const latest = await latestVersion(transaction);
         if (latest !== base) throw new Stale();
         return work(transaction, latest + 1);
