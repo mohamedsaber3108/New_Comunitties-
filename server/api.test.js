@@ -136,6 +136,16 @@ test("account, community membership, feed and authorization persist", async () =
   assert.equal(notif.body.items.length, 1);
   const post = await request(`/posts/${created.body.id}`);
   assert.equal(post.body.item.comments.length, 1);
+  // SHC-05: emoji (single, joined ZWJ, with variation selector) round-trip unchanged.
+  const emojiText = "Great 👍 ❤️ 🧑‍💻 مرحبا 🌴";
+  const emojiPost = await request("/posts", "POST", { community: "launchpad", body: emojiText });
+  assert.equal(emojiPost.status, 201);
+  const emojiComment = await request(`/posts/${emojiPost.body.id}/comments`, "POST", { body: emojiText }, cookie2);
+  assert.equal(emojiComment.status, 201);
+  const emojiRead = (await request(`/posts/${emojiPost.body.id}`)).body.item;
+  assert.equal(emojiRead.body, emojiText);
+  assert.equal(emojiRead.comments[0].body, emojiText);
+  assert.equal((await request(`/posts/${emojiPost.body.id}`, "DELETE")).status, 200);
   const out = await request("/auth/logout", "POST");
   assert.equal(out.status, 200);
   const anonymous = await request("/me", "GET", undefined, null);

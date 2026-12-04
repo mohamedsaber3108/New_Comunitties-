@@ -1869,6 +1869,8 @@ strong {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
   margin-top: 14px;
   color: var(--muted);
   font-size: 11px;
@@ -5597,6 +5599,86 @@ strong {
 .compose-attach.disabled {
   opacity: 0.5;
   pointer-events: none;
+}
+/* Emoji picker (SHC-05): plain Unicode, no motion, so reduced motion needs nothing extra. */
+.emoji-wrap {
+  position: relative;
+  flex-shrink: 0;
+  margin-inline-end: var(--space-2);
+}
+.emoji-btn {
+  border: 1px solid var(--line);
+}
+.emoji-pop {
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-1));
+  inset-inline-start: 0;
+  z-index: 30;
+  width: min(19rem, calc(100vw - 2 * var(--space-5)));
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  padding: var(--space-2);
+  display: grid;
+  gap: var(--space-2);
+}
+.emoji-pop .emoji-search {
+  flex: none;
+  width: 100%;
+  min-height: 38px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+}
+.emoji-pop .emoji-search:focus-visible,
+.emoji-opt.active {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: -1px;
+}
+.emoji-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.emoji-groups button {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+  padding: var(--space-1) var(--space-2);
+  min-height: 28px;
+}
+.emoji-groups button[aria-pressed="true"] {
+  background: var(--soft);
+  border-color: var(--accent);
+}
+.emoji-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 2px;
+  max-height: 11rem;
+  overflow-y: auto;
+}
+.emoji-opt {
+  border: 0;
+  background: transparent;
+  font-size: 20px;
+  line-height: 1;
+  min-height: 32px;
+  padding: 0;
+  cursor: pointer;
+  font-family: system-ui, sans-serif;
+}
+.emoji-opt:hover {
+  background: var(--soft);
+}
+.emoji-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
 }
 /* Organization analytics */
 .org-analytics {
