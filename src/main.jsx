@@ -75,7 +75,9 @@ import {
   CreditCard,
   BadgeCheck,
   ReceiptText,
+  Smile,
 } from "lucide-react";
+import { EMOJI_GROUPS } from "./emoji.js";
 // Self-hosted fonts (FE-07): no request to Google Fonts.
 import "./styles/fonts.css";
 // Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
@@ -2463,6 +2465,200 @@ function PostList({ posts, onChange }) {
     </div>
   );
 }
+// Emoji picker (SHC-05). Plain Unicode, no images, no network. Focus stays in
+// the search box; the grid is a listbox driven by aria-activedescendant.
+const EMOJI_RECENT_KEY = "usam-emoji-recent";
+const EMOJI_COLS = 8;
+const EMOJI_ALL = EMOJI_GROUPS.flatMap((g) => g.items);
+function readRecentEmoji() {
+  try {
+    const a = JSON.parse(localStorage.getItem(EMOJI_RECENT_KEY));
+    return Array.isArray(a) ? a.filter((x) => typeof x === "string").slice(0, 16) : [];
+  } catch {
+    return [];
+  }
+}
+/* eslint-disable react/prop-types -- internal component: inputRef (text box ref), value, onChange(next), maxLength */
+function EmojiPicker({ inputRef, value, onChange, maxLength }) {
+  const { lang } = useApp();
+  const [, L] = useText();
+  const uid = React.useId();
+  const wrapRef = React.useRef(null),
+    searchRef = React.useRef(null);
+  const [open, setOpen] = useState(false),
+    [q, setQ] = useState(""),
+    [group, setGroup] = useState("smileys"),
+    [recent, setRecent] = useState([]),
+    [active, setActive] = useState(0);
+  const needle = q.trim().toLowerCase();
+  const list = needle
+    ? EMOJI_ALL.filter((x) => x[2].includes(needle) || x[1].includes(needle))
+    : group === "recent"
+      ? recent.map((c) => EMOJI_ALL.find((x) => x[0] === c)).filter(Boolean)
+      : EMOJI_GROUPS.find((g) => g.id === group).items;
+  const optId = (i) => `${uid}-opt-${i}`;
+  useEffect(() => {
+    if (open) searchRef.current?.focus();
+  }, [open]);
+  useEffect(() => {
+    if (open) document.getElementById(`${uid}-opt-${active}`)?.scrollIntoView({ block: "nearest" });
+  }, [open, active, group, needle, uid]);
+  function toggle() {
+    if (open) return setOpen(false);
+    const r = readRecentEmoji();
+    setRecent(r);
+    setGroup(r.length ? "recent" : "smileys");
+    setQ("");
+    setActive(0);
+    setOpen(true);
+  }
+  function close(refocus) {
+    setOpen(false);
+    if (refocus) inputRef.current?.focus();
+  }
+  function insert(item) {
+    const el = inputRef.current;
+    if (!el || !item) return;
+    const s = el.selectionStart ?? value.length,
+      e = el.selectionEnd ?? s;
+    const next = value.slice(0, s) + item[0] + value.slice(e);
+    setOpen(false);
+    if (maxLength && next.length > maxLength) return el.focus();
+    onChange(next);
+    try {
+      localStorage.setItem(
+        EMOJI_RECENT_KEY,
+        JSON.stringify([item[0], ...readRecentEmoji().filter((c) => c !== item[0])].slice(0, 16)),
+      );
+    } catch {
+      /* storage may be blocked: recent list is optional */
+    }
+    // The controlled value is applied by React first; then put the caret after the emoji.
+    setTimeout(() => {
+      el.focus();
+      el.setSelectionRange(s + item[0].length, s + item[0].length);
+    }, 0);
+  }
+  function onKey(e) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      return close(true);
+    }
+    const rtl = lang === "ar";
+    const step = {
+      ArrowRight: rtl ? -1 : 1,
+      ArrowLeft: rtl ? 1 : -1,
+      ArrowDown: EMOJI_COLS,
+      ArrowUp: -EMOJI_COLS,
+    }[e.key];
+    if (step && list.length) {
+      e.preventDefault();
+      setActive((i) => Math.max(0, Math.min(list.length - 1, i + step)));
+    } else if (e.key === "Enter" && e.target === searchRef.current) {
+      e.preventDefault();
+      insert(list[active]);
+    }
+  }
+  const tabs = [
+    ...(recent.length ? [{ id: "recent", ar: "الأخيرة", en: "Recent" }] : []),
+    ...EMOJI_GROUPS,
+  ];
+  return (
+    <div
+      className="emoji-wrap"
+      ref={wrapRef}
+      onBlur={(e) => {
+        if (open && !wrapRef.current.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
+      <button
+        type="button"
+        className="icon-btn emoji-btn"
+        aria-label={L("إضافة إيموجي", "Add emoji")}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={toggle}
+      >
+        <Smile size={18} />
+      </button>
+      {open && (
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- keys bubble up from the search box inside this dialog
+        <div
+          className="emoji-pop"
+          role="dialog"
+          aria-label={L("اختيار إيموجي", "Choose an emoji")}
+          onKeyDown={onKey}
+        >
+          <input
+            ref={searchRef}
+            className="emoji-search"
+            dir="auto"
+            type="text"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls={`${uid}-list`}
+            aria-activedescendant={list.length ? optId(active) : undefined}
+            aria-label={L("ابحث عن إيموجي", "Search emoji")}
+            placeholder={L("ابحث بالاسم", "Search by name")}
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setActive(0);
+            }}
+          />
+          {!needle && (
+            <div className="emoji-groups" role="group" aria-label={L("المجموعات", "Groups")}>
+              {tabs.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  aria-pressed={group === g.id}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    setGroup(g.id);
+                    setActive(0);
+                  }}
+                >
+                  {L(g.ar, g.en)}
+                </button>
+              ))}
+            </div>
+          )}
+          <div
+            id={`${uid}-list`}
+            className="emoji-grid"
+            role="listbox"
+            aria-label={L("الإيموجي", "Emoji")}
+          >
+            {list.map((x, i) => (
+              <button
+                key={x[0]}
+                id={optId(i)}
+                type="button"
+                role="option"
+                tabIndex={-1}
+                aria-selected={i === active}
+                aria-label={L(x[1], x[2])}
+                className={`emoji-opt ${i === active ? "active" : ""}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => insert(x)}
+              >
+                {x[0]}
+              </button>
+            ))}
+          </div>
+          {!list.length && (
+            <p className="emoji-empty" role="status">
+              {L("لا توجد نتائج", "No emoji found")}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+/* eslint-enable react/prop-types */
 function Feed({ savedOnly = false }) {
   const { user, setToast, celebrate } = useApp();
   const [t, L] = useText();
@@ -2470,6 +2666,7 @@ function Feed({ savedOnly = false }) {
   const [community, setCommunity] = useState(params.get("community") || ""),
     [mode, setMode] = useState("all"),
     [body, setBody] = useState(""),
+    bodyRef = React.useRef(null),
     [refresh, setRefresh] = useState(0),
     [busy, setBusy] = useState(false),
     [limit, setLimit] = useState(20);
@@ -2634,6 +2831,7 @@ function Feed({ savedOnly = false }) {
                   <div className="compose-row">
                     <span className="avatar">{user.name.charAt(0)}</span>
                     <textarea
+                      ref={bodyRef}
                       required
                       minLength="2"
                       maxLength="3000"
@@ -2663,6 +2861,7 @@ function Feed({ savedOnly = false }) {
                     </div>
                   )}
                   <div className="compose-bottom">
+                    <EmojiPicker inputRef={bodyRef} value={body} onChange={setBody} maxLength={3000} />
                     <span>{body.length}/3000</span>
                     <label
                       className={`button button-outline compose-attach ${images.length >= 4 || uploading ? "disabled" : ""}`}
@@ -2780,6 +2979,7 @@ function PostDetail() {
     { user, setToast } = useApp();
   const [t, L] = useText();
   const [body, setBody] = useState(""),
+    commentRef = React.useRef(null),
     [refresh, setRefresh] = useState(0),
     [editing, setEditing] = useState(false),
     [editBody, setEditBody] = useState("");
@@ -2902,7 +3102,9 @@ function PostDetail() {
                 )}
                 {user ? (
                   <form className="comment-form" onSubmit={comment}>
+                    <EmojiPicker inputRef={commentRef} value={body} onChange={setBody} maxLength={800} />
                     <input
+                      ref={commentRef}
                       required
                       maxLength="800"
                       value={body}

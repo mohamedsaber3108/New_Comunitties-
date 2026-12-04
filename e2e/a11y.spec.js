@@ -135,6 +135,43 @@ for (const lang of LANGS) {
   });
 }
 
+// SHC-05: the open emoji picker (light and dark) has no axe violation and does
+// not make the page scroll sideways at 320 px.
+test.describe("emoji picker accessibility", () => {
+  test.setTimeout(120_000);
+  for (const lang of LANGS) {
+    test(`open picker, ${lang}`, async ({ browser }) => {
+      const { ctx, page } = await openPage(browser, lang, { role: null, signedIn: true });
+      try {
+        await page.goto("/communities/launchpad");
+        const join = page.getByRole("button", { name: /Join community|انضم/ });
+        if (await join.count()) await join.first().click();
+        await page.goto("/feed?community=launchpad");
+        await page.setViewportSize({ width: 320, height: 800 });
+        await page.locator(".emoji-btn").first().waitFor();
+        // The feed itself may already scroll sideways at 320 px; the picker must add nothing.
+        const before = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        await page.locator(".emoji-btn").first().click();
+        await page.locator(".emoji-pop").waitFor();
+        await page.evaluate(axeSource);
+        for (const theme of ["light", "dark"]) {
+          await page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
+          const bad = await page.evaluate(async () => {
+            const r = await window.axe.run(document.querySelector(".emoji-pop"), { resultTypes: ["violations"] });
+            return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+          });
+          expect(bad, theme).toEqual([]);
+        }
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+        expect(before, "feed before the picker opens").toBeLessThanOrEqual(0);
+        expect(overflow).toBeLessThanOrEqual(0);
+      } finally {
+        await ctx.close();
+      }
+    });
+  }
+});
+
 test.describe("accessibility baseline", () => {
   test.setTimeout(240_000);
   for (const lang of LANGS) {

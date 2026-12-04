@@ -1,0 +1,139 @@
+// SHC-05: the emoji picker on the post and comment boxes. Mouse, keyboard only,
+// search by name, Arabic arrow order, and a post with an emoji that saves.
+import { test, expect } from "@playwright/test";
+import { uniqueEmail, signUp, verifyEmail } from "./helpers.js";
+
+test.beforeEach(async ({ context }) => context.addInitScript(() => localStorage.setItem("usam-lang", "en")));
+
+async function memberInFeed(browser, lang = "en") {
+  const ctx = await browser.newContext();
+  await ctx.addInitScript(() => localStorage.setItem("usam-lang", "en"));
+  const page = await ctx.newPage();
+  const email = uniqueEmail("emoji");
+  await signUp(page, { name: "Emoji Tester", email });
+  await verifyEmail(email);
+  await page.goto("/communities/launchpad");
+  const join = page.getByRole("button", { name: "Join community" });
+  if (await join.count()) {
+    await join.first().click();
+    await expect(page.getByRole("button", { name: "Leave community" }).first()).toBeVisible();
+  }
+  // Added last, so it runs last on every navigation and wins.
+  if (lang === "ar") await ctx.addInitScript(() => localStorage.setItem("usam-lang", "ar"));
+  await page.goto("/feed?community=launchpad");
+  return { ctx, page };
+}
+const box = (page) => page.locator(".compose textarea");
+
+test("mouse: pick an emoji and it lands at the caret, caret moves after it", async ({ browser }) => {
+  const { ctx, page } = await memberInFeed(browser);
+  await box(page).fill("Hello world");
+  await box(page).evaluate((el) => {
+    el.focus();
+    el.setSelectionRange(5, 5);
+  });
+  await page.getByRole("button", { name: "Add emoji" }).click();
+  await expect(page.getByRole("dialog", { name: "Choose an emoji" })).toBeVisible();
+  await page.getByRole("button", { name: "Hands" }).click();
+  await page.getByRole("option", { name: "thumbs up" }).click();
+  await expect(box(page)).toHaveValue("Hello👍 world");
+  await expect(box(page)).toBeFocused();
+  expect(await box(page).evaluate((el) => el.selectionStart)).toBe("Hello👍".length);
+  // Recently used is kept (last pick first).
+  const recent = await page.evaluate(() => JSON.parse(localStorage.getItem("usam-emoji-recent")));
+  expect(recent[0]).toBe("👍");
+  await ctx.close();
+});
+
+test("keyboard only: open, arrows, Enter inserts, Esc returns focus to the box", async ({ browser }) => {
+  const { ctx, page } = await memberInFeed(browser);
+  await box(page).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "Add emoji" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  const search = page.getByRole("combobox", { name: "Search emoji" });
+  await expect(search).toBeFocused();
+  const first = page.getByRole("option").first();
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("option").nth(9)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowUp");
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(box(page)).toHaveValue("😀");
+  await expect(box(page)).toBeFocused();
+  // Escape closes and puts focus back in the text box.
+  await page.getByRole("button", { name: "Add emoji" }).click();
+  await expect(search).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(box(page)).toBeFocused();
+  await ctx.close();
+});
+
+test("search by name finds the heart, in English and Arabic", async ({ browser }) => {
+  const { ctx, page } = await memberInFeed(browser);
+  await page.getByRole("button", { name: "Add emoji" }).click();
+  await page.getByRole("combobox", { name: "Search emoji" }).fill("heart");
+  await expect(page.getByRole("option", { name: "red heart" })).toBeVisible();
+  await page.getByRole("combobox", { name: "Search emoji" }).fill("قلب أحمر");
+  await expect(page.getByRole("option")).toHaveCount(1);
+  await page.getByRole("combobox", { name: "Search emoji" }).fill("zzzz");
+  await expect(page.getByText("No emoji found")).toBeVisible();
+  await ctx.close();
+});
+
+test("Arabic RTL: arrow keys are mirrored", async ({ browser }) => {
+  const { ctx, page } = await memberInFeed(browser, "ar");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await page.getByRole("button", { name: "إضافة إيموجي" }).click();
+  const options = page.getByRole("option");
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  // In RTL the left arrow moves forward in the list.
+  await page.keyboard.press("ArrowLeft");
+  await expect(options.nth(1)).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(options.first()).toHaveAttribute("aria-selected", "true");
+  const a = await options.nth(0).boundingBox();
+  const b = await options.nth(1).boundingBox();
+  expect(b.x).toBeLessThan(a.x);
+  await ctx.close();
+});
+
+test("a post with an emoji saves and shows; the comment box has the picker too", async ({ browser }) => {
+  const { ctx, page } = await memberInFeed(browser);
+  await box(page).fill("Launch day ");
+  await page.getByRole("button", { name: "Add emoji" }).click();
+  await page.getByRole("combobox", { name: "Search emoji" }).fill("rocket");
+  await page.keyboard.press("Enter");
+  await expect(box(page)).toHaveValue("Launch day 🚀");
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("Your post is published")).toBeVisible();
+  const post = page.locator(".post-card", { hasText: "Launch day 🚀" });
+  await expect(post).toBeVisible();
+  // Comment box on the post page.
+  await post.locator("a.post-body").click();
+  await page.waitForURL("**/posts/*");
+  const comment = page.getByPlaceholder("Write a thoughtful comment...");
+  await comment.fill("Nice ");
+  await page.getByRole("button", { name: "Add emoji" }).click();
+  await page.getByRole("button", { name: "Objects" }).click();
+  await page.getByRole("option", { name: "party popper" }).click();
+  await expect(comment).toHaveValue("Nice 🎉");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.locator(".comment", { hasText: "Nice 🎉" })).toBeVisible();
+  await ctx.close();
+});
+
+test("320 px: the open picker fits the screen", async ({ browser }) => {
+  const { ctx, page } = await memberInFeed(browser);
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.getByRole("button", { name: "Add emoji" }).click();
+  const r = await page.locator(".emoji-pop").boundingBox();
+  expect(r.x).toBeGreaterThanOrEqual(0);
+  expect(r.x + r.width).toBeLessThanOrEqual(320);
+  await ctx.close();
+});
