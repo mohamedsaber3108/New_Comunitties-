@@ -9,6 +9,7 @@
 //   WebhookEvents       processed/ignored > 180 days ago  -> deleted
 //                       (kept long enough for payment disputes/reconcile)
 //   Notifications       read > 180 days ago               -> deleted
+//   ProductEvents       older than EVENT_RETENTION_DAYS   -> deleted (default 180)
 //   MediaAssets         never attached to a post > 1 day  -> file + row deleted
 //   Deleted accounts    deletedAt > 30 days ago           -> remaining personal
 //                       records deleted, credentials destroyed (purgedAt set)
@@ -18,6 +19,7 @@
 import { Op } from "sequelize";
 import crypto from "node:crypto";
 import { destroyAssets } from "./media.js";
+import { deleteOldEvents } from "./events.js";
 
 const DAY = 86_400_000;
 export const PURGE_AFTER_DAYS = 30;
@@ -58,6 +60,10 @@ export async function runHousekeeping({
     }),
   ]);
 
+  // Product events older than EVENT_RETENTION_DAYS (default 180), also when
+  // logging is off, so rows from an earlier "on" period still expire.
+  const events = models?.ProductEvent ? await deleteOldEvents() : 0;
+
   // Uploaded images never attached to a post within a day -> file + row.
   let orphanImages = 0;
   if (MediaAsset) {
@@ -88,6 +94,7 @@ export async function runHousekeeping({
       await models.Reaction.destroy({ where: { UserId: id } });
       await models.VerificationToken.destroy({ where: { UserId: id } });
       await models.Session.destroy({ where: { UserId: id } });
+      if (models.ProductEvent) await models.ProductEvent.destroy({ where: { UserId: id } });
       if (models.AdminInboxAck) await models.AdminInboxAck.destroy({ where: { UserId: id } });
       // Moderation rows stay as staff history; the appeal text the member wrote is removed.
       if (models.ModerationAppeal) await models.ModerationAppeal.update({ message: "[removed]" }, { where: { UserId: id } });
@@ -104,7 +111,7 @@ export async function runHousekeeping({
       purgedAccounts++;
     }
   }
-  return { sessions, tokens, outbox, webhooks, notifications, orphanImages, purgedAccounts };
+  return { sessions, tokens, outbox, webhooks, notifications, events, orphanImages, purgedAccounts };
 }
 
 export default { runHousekeeping };

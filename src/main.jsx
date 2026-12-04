@@ -4086,6 +4086,24 @@ function SettingsPage() {
             </small>
           </span>
         </label>
+        <label className="toggle-row" aria-label={L("ساعد في تحسين المنصة", "Help improve the hub")}>
+          <input
+            type="checkbox"
+            checked={!!form.analyticsConsent}
+            onChange={(e) =>
+              setForm({ ...form, analyticsConsent: e.target.checked })
+            }
+          />
+          <span>
+            <strong>{L("ساعد في تحسين المنصة", "Help improve the hub")}</strong>
+            <small>
+              {L(
+                "عند التفعيل نربط عدّ استخدامك البسيط (مثل الانضمام أو النشر) بحسابك. عند الإيقاف يُعدّ دون ربطه بك. لا نحفظ نصوصك.",
+                "When on, simple usage counts (like joining or posting) are linked to your account. When off, they are counted without your name. Your text is never stored.",
+              )}
+            </small>
+          </span>
+        </label>
         <button className="button button-accent" disabled={busy}>
           {busy ? t.loading : L("حفظ التغييرات", "Save changes")}
           <Check size={17} />

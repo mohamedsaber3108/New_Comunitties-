@@ -59,6 +59,7 @@ import {
   ModerationAction,
   ModerationAppeal,
   HubContentVersion,
+  ProductEvent,
   publicUser,
   seedReferenceData,
   isPostgres,
@@ -105,6 +106,7 @@ import { registerStatusRoutes } from "./status.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
 import { registerHubContentRoutes } from "./hub-content.js";
 import { registerExportRoutes } from "./exports.js";
+import { registerEventRoutes, track } from "./events.js";
 import { migrateUp } from "./migrate.js";
 
 // The signed-in user's own view: public profile + private security flags.
@@ -114,6 +116,7 @@ const selfUser = (u) =>
     mfaEnabled: !!u.mfaEnabledAt,
     authProvider: u.authProvider,
     googleLinked: !!u.googleId,
+    analyticsConsent: !!u.analyticsConsent,
     // Google-created accounts have no usable password until they set one.
     hasPassword: !String(u.passwordHash || "").startsWith("!"),
   };
@@ -833,6 +836,7 @@ app.post("/api/v1/auth/signup", async (req, res, next) => {
       if (createErr?.name === "SequelizeUniqueConstraintError") return neutral();
       throw createErr;
     }
+    track("signup", user, { persona });
     // Issue and email a verification link via the durable outbox.
     try {
       const raw = await issueVerificationToken(
@@ -901,6 +905,7 @@ app.post("/api/v1/auth/login", async (req, res, next) => {
       lastLoginAt: new Date(),
     });
     const token = await issueSession(Session, user.id, req);
+    track("login", user, { method: "password" });
     res.cookie(SESSION_COOKIE, token, cookieOptions()).json({
       user: selfUser(user),
     });
@@ -1467,6 +1472,8 @@ app.patch("/api/v1/me", auth, async (req, res, next) => {
       updates.discoverable = req.body.discoverable;
     if (typeof req.body.messagesEnabled === "boolean")
       updates.messagesEnabled = req.body.messagesEnabled;
+    if (typeof req.body.analyticsConsent === "boolean")
+      updates.analyticsConsent = req.body.analyticsConsent;
     if (Array.isArray(req.body.skills))
       updates.skills = JSON.stringify(
         req.body.skills
@@ -1512,6 +1519,7 @@ app.post("/api/v1/communities/:slug/join", auth, requireVerified, async (req, re
     await Membership.findOrCreate({
       where: { UserId: req.user.id, CommunityId: c.id },
     });
+    track("community_join", req.user, { community: c.slug });
     res.json({ joined: true });
   } catch (e) {
     next(e);
@@ -1524,6 +1532,7 @@ app.delete("/api/v1/communities/:slug/join", auth, async (req, res, next) => {
     await Membership.destroy({
       where: { UserId: req.user.id, CommunityId: c.id },
     });
+    track("community_leave", req.user, { community: c.slug });
     res.json({ joined: false });
   } catch (e) {
     next(e);
@@ -1634,6 +1643,7 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
         await a.update({ PostId: post.id, position: imageIds.indexOf(a.id) }, { transaction: t });
       return post;
     });
+    track("post_create", req.user, { community: c.slug });
     res.status(201).json({ id: p.id });
   } catch (e) {
     next(e);
@@ -1688,6 +1698,7 @@ app.post("/api/v1/posts/:id/comments", auth, requireVerified, async (req, res, n
         `${req.user.name} commented on your post`,
         `/posts/${p.id}`,
       );
+    track("comment_create", req.user, { postId: p.id });
     res.status(201).json({ id: c.id });
   } catch (e) {
     next(e);
@@ -1720,9 +1731,10 @@ app.put("/api/v1/posts/:id/reaction", auth, requireVerified, async (req, res, ne
     // A ban stops reactions in that community; a mute does not (likes are not speech).
     const banned = await restriction(ModerationAction, Op, req.user.id, { kinds: ["ban"], communityId: p.CommunityId });
     if (banned) return res.status(403).json(restrictedBody(banned));
-    await Reaction.findOrCreate({
+    const [, added] = await Reaction.findOrCreate({
       where: { PostId: p.id, UserId: req.user.id },
     });
+    if (added) track("reaction_add", req.user);
     res.json({ liked: true });
   } catch (e) {
     next(e);
@@ -1960,6 +1972,7 @@ app.post("/api/v1/events/:id/register", auth, requireVerified, async (req, res, 
       attributes: ["id", "priceType"],
     });
     if (target?.priceType === "paid") return registerPaid(req, res, next);
+    let newRegistration = false;
     const result = await sequelize.transaction(async (t) => {
       const e = await Event.findOne({
         where: { id: req.params.id, status: "published", priceType: "free" },
@@ -1993,8 +2006,10 @@ app.post("/api/v1/events/:id/register", auth, requireVerified, async (req, res, 
           { EventId: e.id, UserId: req.user.id, status, ticketCode },
           { transaction: t },
         );
+      newRegistration = true;
       return status;
     });
+    if (newRegistration) track("event_register", req.user, { eventId: req.params.id, status: result });
     res.json({ status: result });
   } catch (e) {
     next(e);
@@ -2560,6 +2575,7 @@ app.post("/api/v1/messages/:id", auth, requireVerified, async (req, res, next) =
       body,
     });
     await c.update({ updatedAt: new Date() });
+    track("message_send", req.user);
     const live = { conversationId: c.id, messageId: m.id, senderId: req.user.id };
     publish(recipientId, "message", live);
     publish(req.user.id, "message", live); // the sender's other tabs
@@ -2897,6 +2913,8 @@ app.get("/api/v1/members", async (req, res, next) => {
     const nextCursor = hasMore
       ? Buffer.from(JSON.stringify([byName ? last.get("sortName") : new Date(last.createdAt).toISOString(), last.id])).toString("base64url")
       : null;
+    // Counts that a search happened and how many rows came back; never the query text.
+    if (!req.query.cursor && (q || persona || slug)) track("member_search", req.user, { results: rows.length });
     res.json({ items: rows.map(publicUser), hasMore, nextCursor });
   } catch (e) {
     next(e);
@@ -3619,6 +3637,7 @@ app.post("/api/v1/reports", auth, async (req, res, next) => {
     if (reason.length < 8 || !(await Post.findByPk(PostId)))
       return fail(res, 400, "invalid_report");
     const r = await Report.create({ UserId: req.user.id, PostId, reason });
+    track("report_create", req.user, { targetType: "post" });
     res.status(201).json({ id: r.id });
   } catch (e) {
     next(e);
@@ -4071,6 +4090,8 @@ app.post(
         });
       await item.update({ checkedInAt: new Date() });
       await audit(req, "event_checkin", "registration", item.id, item.EventId);
+      // The event belongs to the attendee, so the attendee's consent decides UserId.
+      track("event_checkin", item.User, { eventId: item.EventId });
       res.json({
         ok: true,
         checkedInAt: item.checkedInAt,
@@ -4445,6 +4466,7 @@ const routeDeps = {
   ModerationAction,
   ModerationAppeal,
   HubContentVersion,
+  ProductEvent,
   Community,
   NotificationPreference,
   enqueueEmail,
@@ -4488,6 +4510,7 @@ registerStatusRoutes(app, routeDeps);
 registerModerationRoutes(app, routeDeps);
 registerHubContentRoutes(app, routeDeps);
 registerExportRoutes(app, { ...routeDeps, superAdmin });
+registerEventRoutes(app, routeDeps);
 
 app.use("/api", (req, res) => fail(res, 404, "not_found"));
 const dist = path.resolve(

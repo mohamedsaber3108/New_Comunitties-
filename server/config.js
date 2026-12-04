@@ -124,6 +124,12 @@ export const config = {
     maxUploadBytes: num(process.env.MAX_UPLOAD_BYTES, 10 * 1024 * 1024),
   },
 
+  // First-party product events (COM-SHC-05). Off until the owner turns it on.
+  events: {
+    enabled: bool(process.env.EVENTS_ENABLED, false),
+    retentionDays: Math.max(1, finite(process.env.EVENT_RETENTION_DAYS, 180)),
+  },
+
   // Background worker
   worker: {
     enabled: bool(process.env.WORKER_ENABLED, true),

@@ -1,6 +1,7 @@
 // -------------------------------------------------------------------------
 // Account / platform-management routes:
-//   - GET  /users/me/export       self-service data export (privacy/GDPR-style)
+//   - GET  /users/me/export       self-service data export (privacy/GDPR-style),
+//                                 including the member's own product events
 //   - Admin plan CRUD             dynamic pricing/benefits (no code changes)
 //   - Admin user management       list, suspend, reinstate, role change
 //   - Admin outbox inspection     view/retry background jobs & email delivery
@@ -24,6 +25,7 @@ export function registerAccountRoutes(app, deps) {
     AuditLog,
     OutboxMessage,
     Notification,
+    ProductEvent,
     auth,
     admin,
     superAdmin,
@@ -40,10 +42,12 @@ export function registerAccountRoutes(app, deps) {
   app.get("/api/v1/users/me/export", auth, async (req, res, next) => {
     try {
       const uid = req.user.id;
-      const [subscriptions, payments, notifications] = await Promise.all([
+      const [subscriptions, payments, notifications, events] = await Promise.all([
         Subscription.findAll({ where: { UserId: uid }, include: [Plan] }),
         PaymentAttempt.findAll({ where: { UserId: uid } }),
         Notification.findAll({ where: { UserId: uid }, limit: 500 }),
+        // The member's own product events (only rows written while they agreed).
+        ProductEvent.findAll({ where: { UserId: uid }, order: [["createdAt", "ASC"]], limit: 5000 }),
       ]);
       res.setHeader(
         "Content-Disposition",
@@ -70,6 +74,13 @@ export function registerAccountRoutes(app, deps) {
           kind: n.kind,
           text: n.text,
           createdAt: n.createdAt,
+        })),
+        analyticsConsent: !!req.user.analyticsConsent,
+        events: events.map((e) => ({
+          name: e.name,
+          schemaVersion: e.schemaVersion,
+          props: JSON.parse(e.props || "{}"),
+          createdAt: e.createdAt,
         })),
       });
     } catch (e) {
