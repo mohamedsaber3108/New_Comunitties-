@@ -32,6 +32,13 @@ export const METRICS = {
   eventCheckIns: { en: "Tickets checked in during the window", ar: "تذاكر سُجّل حضورها خلال الفترة", period: "window", source: "Registrations.checkedInAt" },
 };
 
+// COM-ADM-10: what each community health number counts (shown beside it).
+export const HEALTH_METRICS = {
+  weeklyActive: { en: "Members who posted, commented, messaged or registered for an event in the last 7 days", ar: "أعضاء نشروا أو علّقوا أو راسلوا أو سجّلوا في فعالية خلال آخر 7 أيام", period: "last 7 days", source: "Posts, Comments, Messages, Registrations" },
+  week4Return: { en: "Of the members who joined 28 to 35 days ago, the share who did any of those in days 21 to 28 after joining", ar: "من الأعضاء الذين انضموا قبل 28 إلى 35 يومًا، نسبة من قاموا بأي من ذلك في الأيام 21 إلى 28 بعد انضمامهم", period: "one joining week", source: "Users.createdAt, Posts, Comments, Messages, Registrations" },
+  reportsPer100Posts: { en: "Reports made in the last 28 days for every 100 posts published in the same days", ar: "البلاغات خلال آخر 28 يومًا لكل 100 منشور نُشر في الأيام نفسها", period: "last 28 days", source: "Reports, Posts (published)" },
+};
+
 export function registerAnalyticsRoutes(app, deps) {
   const { sequelize, Op, auth, admin, fail } = deps;
   const M = () => sequelize.models;
@@ -162,6 +169,75 @@ export function registerAnalyticsRoutes(app, deps) {
           joinedCommunity: joinedIds.length,
           posted: postedIds.length,
           paid: paidIds.length,
+        },
+      });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // COM-ADM-10 (matrix ADM-10, O19-11n): community health baseline. No target
+  // is set: these are the first numbers to compare against later.
+  app.get("/api/v1/admin/health", auth, admin, async (req, res, next) => {
+    try {
+      const { User, Post, Comment, Message, Registration, Report } = M();
+      const DAY = 86400_000;
+      const now = Date.now();
+      const at = (daysAgo) => new Date(now - daysAgo * DAY);
+      const inLast = (d) => ({ createdAt: { [Op.gte]: at(d) } });
+      const [posts, comments, messages, registrations, cohort, reports, recentPosts] = await Promise.all([
+        Post.findAll({ where: { ...inLast(56), status: "published" }, attributes: ["UserId", "createdAt"], raw: true }),
+        Comment.findAll({ where: inLast(56), attributes: ["UserId", "createdAt"], raw: true }),
+        Message.findAll({ where: inLast(56), attributes: ["SenderId", "createdAt"], raw: true }),
+        Registration.findAll({ where: { ...inLast(56), status: "registered" }, attributes: ["UserId", "createdAt"], raw: true }),
+        User.findAll({
+          where: { isDeleted: false, createdAt: { [Op.gte]: at(35), [Op.lt]: at(28) } },
+          attributes: ["id", "createdAt"],
+          raw: true,
+        }),
+        Report.count({ where: inLast(28) }),
+        Post.count({ where: { ...inLast(28), status: "published" } }),
+      ]);
+      const acts = [
+        ...posts.map((r) => [r.UserId, r.createdAt]),
+        ...comments.map((r) => [r.UserId, r.createdAt]),
+        ...messages.map((r) => [r.SenderId, r.createdAt]),
+        ...registrations.map((r) => [r.UserId, r.createdAt]),
+      ].map(([u, t]) => [u, new Date(t).getTime()]);
+      // Eight 7-day weeks ending now, oldest first.
+      const weeks = [];
+      for (let i = 7; i >= 0; i--) {
+        const end = now - i * 7 * DAY;
+        const start = end - 7 * DAY;
+        const who = new Set();
+        for (const [u, t] of acts) if (t >= start && t < end) who.add(u);
+        weeks.push({ from: new Date(start).toISOString().slice(0, 10), to: new Date(end).toISOString().slice(0, 10), value: who.size });
+      }
+      const byUser = new Map();
+      for (const [u, t] of acts) (byUser.get(u) || byUser.set(u, []).get(u)).push(t);
+      let returned = 0;
+      for (const m of cohort) {
+        const joined = new Date(m.createdAt).getTime();
+        if ((byUser.get(m.id) || []).some((t) => t >= joined + 21 * DAY && t < joined + 28 * DAY)) returned++;
+      }
+      res.json({
+        generatedAt: new Date(now).toISOString(),
+        definitions: HEALTH_METRICS,
+        target: null,
+        weeklyActive: weeks.at(-1).value,
+        weeklyActiveByWeek: weeks,
+        week4Return: {
+          cohortFrom: at(35).toISOString().slice(0, 10),
+          cohortTo: at(28).toISOString().slice(0, 10),
+          cohortSize: cohort.length,
+          returned,
+          ratePct: cohort.length ? Math.round((returned / cohort.length) * 1000) / 10 : null,
+        },
+        reportsPer100Posts: {
+          periodDays: 28,
+          reports,
+          posts: recentPosts,
+          value: recentPosts ? Math.round((reports / recentPosts) * 1000) / 10 : null,
         },
       });
     } catch (e) {

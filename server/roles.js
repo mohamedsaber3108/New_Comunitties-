@@ -63,9 +63,9 @@ export const PERMISSIONS = [
   {
     key: "analytics_audit",
     minRole: "admin",
-    en: "Analytics, audit log, background jobs, this role catalogue",
-    ar: "التحليلات وسجل التدقيق والمهام الخلفية وهذا الدليل",
-    probes: [["GET", "/admin/audit"], ["GET", "/admin/analytics?days=30"], ["GET", "/admin/outbox"], ["GET", "/admin/roles"]],
+    en: "Analytics, community health, audit log, background jobs, this role catalogue",
+    ar: "التحليلات وصحة المجتمع وسجل التدقيق والمهام الخلفية وهذا الدليل",
+    probes: [["GET", "/admin/audit"], ["GET", "/admin/analytics?days=30"], ["GET", "/admin/health"], ["GET", "/admin/outbox"], ["GET", "/admin/roles"]],
   },
   {
     key: "refunds",
