@@ -36,8 +36,9 @@ test("joining and posting celebrate; leaving shows the plain notice", async ({ b
 
   // Leaving is not a success moment: plain toast.
   await page.locator(".community-banner .button").click();
-  await expect(page.locator(".toast")).toContainText("You left the community");
-  await expect(page.locator(".toast.toast-success")).toHaveCount(0);
+  // Toasts now queue (up to 3), so the welcome toast may still be on screen.
+  await expect(page.locator(".toast", { hasText: "You left the community" })).toBeVisible();
+  await expect(page.locator(".toast.toast-success", { hasText: "You left the community" })).toHaveCount(0);
 
   // Posting celebrates.
   await page.locator(".community-banner .button").click();
@@ -46,7 +47,7 @@ test("joining and posting celebrate; leaving shows the plain notice", async ({ b
   await page.getByRole("button", { name: "LaunchPad", exact: true }).click();
   await page.locator("form.compose textarea").fill("Hello from the success test");
   await page.getByRole("button", { name: /publish/i }).first().click();
-  await expect(page.locator(".toast.toast-success")).toContainText("Your post is published");
+  await expect(page.locator(".toast.toast-success", { hasText: "Your post is published" })).toBeVisible();
   await ctx.close();
 });
 

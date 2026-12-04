@@ -79,7 +79,7 @@ import {
 } from "lucide-react";
 import { EMOJI_GROUPS, emojiMatches } from "./emoji.js";
 import { normalizeAr } from "./normalizeAr.js";
-import { Dialog, TabPanel, Tabs } from "./ui.jsx";
+import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, ToastProvider, useToast } from "./ui.jsx";
 // Self-hosted fonts (FE-07): no request to Google Fonts.
 import "./styles/fonts.css";
 // Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
@@ -293,18 +293,29 @@ function useText() {
   const { lang } = useApp();
   return [labels[lang], (ar, en) => (lang === "ar" ? ar : en)];
 }
+// The toast list lives in ToastProvider (src/ui.jsx); AppState below reaches it
+// with useToast, so the provider has to sit above it.
 function AppProvider({ children }) {
   const [lang, setLang] = useState(localStorage.getItem("usam-lang") || "ar");
+  return (
+    <ToastProvider lang={lang}>
+      <AppState lang={lang} setLang={setLang}>
+        {children}
+      </AppState>
+    </ToastProvider>
+  );
+}
+// eslint-disable-next-line react/prop-types -- internal component
+function AppState({ lang, setLang, children }) {
+  const { show } = useToast();
   const [theme, setTheme] = useState(
     localStorage.getItem("usam-theme") ||
       (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
   );
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
-  // toast: a string (plain notice) or { text, kind: "success" } from
-  // celebrate() (FE-09). toastSeq replays the entry animation each time.
-  const [toast, setToastState] = useState("");
-  const [toastSeq, setToastSeq] = useState(0);
+  // setToast: a string (plain notice) or { text, kind } with kind "success" or
+  // "error" (celebrate() is the success one, FE-09). Errors stay until closed.
   const setToast = React.useCallback((v) => {
     // Callers pass e.message on failure; for a mute or ban the restriction
     // notice (below) already explains it, so the bare code is not shown.
@@ -312,17 +323,16 @@ function AppProvider({ children }) {
     // Many callers pass e.message straight through; a rate limit then shows
     // plain words in the reader's language instead of the bare code.
     if (v === "too_many_requests") v = { kind: "error", text: tooManyText((ar, en) => (lang === "ar" ? ar : en)) };
-    setToastState(v);
-    if (v) setToastSeq((n) => n + 1);
-  }, [lang]);
+    show(v);
+  }, [lang, show]);
   useEffect(() => {
-    const onRestricted = (e) => {
-      setToastState({ kind: "restricted", ...e.detail });
-      setToastSeq((n) => n + 1);
-    };
+    // A mute or ban notice stays until closed: it carries a reason and a link a
+    // keyboard or screen-reader user must be able to reach.
+    const onRestricted = (e) =>
+      show({ kind: "error", sticky: true, className: "toast-restricted", node: <RestrictionNotice notice={e.detail} lang={lang} /> });
     window.addEventListener("usam:restricted", onRestricted);
     return () => window.removeEventListener("usam:restricted", onRestricted);
-  }, []);
+  }, [lang, show]);
   const celebrate = React.useCallback((text) => setToast({ text, kind: "success" }), [setToast]);
   // Admin-managed platform configuration (feature flags + published CMS text).
   // Failure is non-fatal: with no config everything defaults to enabled/empty.
@@ -367,16 +377,6 @@ function AppProvider({ children }) {
     window.addEventListener("usam:session-ended", onEnded);
     return () => window.removeEventListener("usam:session-ended", onEnded);
   }, [lang, setToast]);
-  useEffect(() => {
-    if (toast) {
-      // Longer for the session-ended notice so it can be read.
-      // A mute or ban notice stays until closed: it carries a reason and a
-      // link a keyboard or screen-reader user must be able to reach.
-      if (toast.kind === "restricted") return undefined;
-      const id = setTimeout(() => setToastState(""), 6000);
-      return () => clearTimeout(id);
-    }
-  }, [toast]);
   // Realtime: one Server-Sent Events stream per signed-in tab. Events carry
   // ids only; screens re-fetch through the normal API. `liveTick` bumps on
   // every event so badges refresh; `onLive` lets a screen react to a kind.
@@ -413,7 +413,6 @@ function AppProvider({ children }) {
         user,
         setUser,
         ready,
-        toast,
         setToast,
         celebrate,
         platform,
@@ -422,32 +421,14 @@ function AppProvider({ children }) {
       }}
     >
       {children}
-      {toast && (typeof toast === "string" ? (
-        <div className="toast" role="status" key={toastSeq}>
-          <CheckCircle2 size={18} />
-          {toast}
-        </div>
-      ) : toast.kind === "restricted" ? (
-        <RestrictionNotice key={toastSeq} notice={toast} lang={lang} onClose={() => setToastState("")} />
-      ) : toast.kind === "error" ? (
-        <div className="toast toast-error" role="alert" key={toastSeq}>
-          <AlertCircle size={18} aria-hidden="true" />
-          {toast.text}
-        </div>
-      ) : (
-        <div className="toast toast-success" role="status" key={toastSeq}>
-          <SuccessMark />
-          {toast.text}
-        </div>
-      ))}
     </AppContext.Provider>
   );
 }
 // COM-ADM-07: shown when the server refuses a write because the member is
 // muted or banned from a community. It says what, until when and why, and
-// links to Settings to appeal. role=alert: the action the member tried failed.
+// links to Settings to appeal. It is the body of an error toast (role=alert).
 /* eslint-disable react/prop-types -- internal component, props documented above */
-function RestrictionNotice({ notice, lang, onClose }) {
+function RestrictionNotice({ notice, lang }) {
   const ar = lang === "ar";
   const what =
     notice.error === "banned_from_community"
@@ -457,48 +438,20 @@ function RestrictionNotice({ notice, lang, onClose }) {
     ? `${ar ? "حتى" : "until"} ${new Date(notice.until).toLocaleString(ar ? "ar-EG" : "en-GB", { dateStyle: "medium", timeStyle: "short" })}`
     : ar ? "بدون تاريخ انتهاء" : "with no end date";
   return (
-    <div className="toast toast-restricted" role="alert">
-      <AlertCircle size={18} aria-hidden="true" />
-      <div>
-        <strong>
-          {what} <bdi>{until}</bdi>.
-        </strong>
-        {notice.reason && (
-          <p>
-            {ar ? "السبب" : "Reason"}: <bdi dir="auto">{notice.reason}</bdi>
-          </p>
-        )}
-        <a href="/settings?tab=moderation">{ar ? "اعرض التفاصيل أو اعترض" : "See details or appeal"}</a>
-      </div>
-      <button type="button" className="toast-close" aria-label={ar ? "إغلاق" : "Close"} onClick={onClose}>
-        <X size={16} aria-hidden="true" />
-      </button>
+    <div>
+      <strong>
+        {what} <bdi>{until}</bdi>.
+      </strong>
+      {notice.reason && (
+        <p>
+          {ar ? "السبب" : "Reason"}: <bdi dir="auto">{notice.reason}</bdi>
+        </p>
+      )}
+      <a href="/settings?tab=moderation">{ar ? "اعرض التفاصيل أو اعترض" : "See details or appeal"}</a>
     </div>
   );
 }
 /* eslint-enable react/prop-types */
-// FE-09 (COM-FE-06): the success mark in a success toast. A ring and a tick
-// draw themselves and six small dots burst out once (about 0.7 s, kit
-// tokens). Pure CSS/SVG; decorative only (the toast text is the message).
-// Reduced motion: the finished tick shows at once and the dots are hidden.
-function SuccessMark() {
-  return (
-    <span className="success-mark" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="22" height="22">
-        <circle className="success-ring" cx="12" cy="12" r="10" pathLength="1" />
-        <path className="success-tick" d="M7 12.5l3.2 3.2L17 9" pathLength="1" />
-      </svg>
-      <span className="success-burst">
-        <i />
-        <i />
-        <i />
-        <i />
-        <i />
-        <i />
-      </span>
-    </span>
-  );
-}
 // The official USAM logo (UI-01, order 017): the owner's PNG, copied unedited
 // from the brand files into public/brand/. Never traced or redrawn. The PNG
 // has a white background; CSS blends it into light and dark surfaces
@@ -1171,22 +1124,18 @@ function PageHero({ eyebrow, title, body, icon: Icon }) {
     </div>
   );
 }
-function Empty({ icon: Icon = Layers, title, body, action, href }) {
-  return (
-    <div className="empty">
-      <span className="empty-icon">
-        <Icon size={30} strokeWidth={1.4} />
-      </span>
-      <h3 aria-level="2">{title}</h3>
-      {body && <p>{body}</p>}
-      {action && href && (
-        <Link className="button button-outline" to={href}>
-          {action}
-          <ArrowUpLeft size={16} />
-        </Link>
-      )}
-    </div>
-  );
+// The shared Empty (src/ui.jsx) takes the action as a node; screens here pass
+// action text plus href, so this turns that pair into a router link.
+// eslint-disable-next-line react/prop-types -- internal component
+function Empty({ action, href, ...rest }) {
+  const link =
+    typeof action !== "string" ? action : action && href ? (
+      <Link className="button button-outline" to={href}>
+        {action}
+        <ArrowUpLeft size={16} />
+      </Link>
+    ) : null;
+  return <StateEmpty {...rest} action={link} />;
 }
 // The states of a loaded screen (COM-ADM-02): loading, no permission, error,
 // and stale (a refresh failed but the last good data is still shown, with
@@ -1214,14 +1163,7 @@ function Loadable({ loading, error, onRetry, stale, updatedAt, children }) {
   const [t, L] = useText();
   const { lang } = useApp();
   const retry = onRetry || (() => window.location.reload());
-  if (loading)
-    return (
-      <div className="skeleton-grid" role="status" aria-label={t.loading}>
-        {[0, 1, 2].map((i) => (
-          <div className="skeleton" key={i} />
-        ))}
-      </div>
-    );
+  if (loading) return <Loading label={t.loading} />;
   if (error === "forbidden" || error === "super_admin_required")
     return (
       <Empty
@@ -1244,28 +1186,18 @@ function Loadable({ loading, error, onRetry, stale, updatedAt, children }) {
   if (error && stale)
     return (
       <>
-        <div className="stale-banner" role="status">
-          <AlertCircle size={16} />
-          <span>
-            {L("تعذّر التحديث. هذه بيانات من", "Could not refresh. Showing data from")}{" "}
-            {updatedAt ? new Date(updatedAt).toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-GB") : ""}
-          </span>
-          <button className="button button-outline" onClick={retry}>
-            <RefreshCcw size={14} /> {t.retry}
-          </button>
-        </div>
+        <ErrorState
+          stale
+          title={`${L("تعذّر التحديث. هذه بيانات من", "Could not refresh. Showing data from")} ${
+            updatedAt ? new Date(updatedAt).toLocaleTimeString(lang === "ar" ? "ar-EG" : "en-GB") : ""
+          }`}
+          retryLabel={t.retry}
+          onRetry={retry}
+        />
         {children}
       </>
     );
-  if (error)
-    return (
-      <div className="load-error" role="alert">
-        <Empty icon={AlertCircle} title={t.error} />
-        <button onClick={retry}>
-          <RefreshCcw size={16} /> {t.retry}
-        </button>
-      </div>
-    );
+  if (error) return <ErrorState title={t.error} retryLabel={t.retry} onRetry={retry} />;
   return children;
 }
 // Extra pages for a keyset-paged list (T-21). The first page comes from
@@ -1452,7 +1384,7 @@ function CommunityDetail() {
             eyebrow={L("داخل المجتمع", "IN THIS COMMUNITY")}
             title={L("أحدث النقاشات", "Latest conversations")}
           />
-          <Loadable loading={feed.loading} error={feed.error}>
+          <Loadable {...stateOf(feed)}>
             {feed.data?.items?.length ? (
               <PostList
                 posts={feed.data.items}
@@ -1469,7 +1401,15 @@ function CommunityDetail() {
                   "انضم للمجتمع ثم شارك سؤالًا أو تجربة مهنية.",
                   "Join the community and share a question or professional insight.",
                 )}
-                action={data?.joined ? t.write : t.join}
+                action={
+                  data?.joined ? (
+                    t.write
+                  ) : (
+                    <button type="button" className="button button-outline" onClick={membership} disabled={joining}>
+                      {t.join}
+                    </button>
+                  )
+                }
                 href={data?.joined ? `/feed?community=${slug}` : undefined}
               />
             )}
@@ -1485,7 +1425,7 @@ function CommunityDetail() {
             <div className="aside-stat">
               <Users size={17} />
               <span>
-                {loading ? "—" : (data?.membersCount ?? 0)}{" "}
+                {loading || !data ? "—" : (data.membersCount ?? 0)}{" "}
                 {L("عضو", "members")}
               </span>
             </div>
@@ -4139,7 +4079,7 @@ function MyConnectionsCard() {
     <div className="settings-form security-box">
       <h2>{L("اتصالاتي", "My connections")}</h2>
       <h3>{L("من أتابعهم", "People I follow")}</h3>
-      <Loadable loading={network.loading} error={network.error}>
+      <Loadable {...stateOf(network)}>
         {networkList.items.length ? (
           <>
           <div className="skill-list">
@@ -4159,7 +4099,7 @@ function MyConnectionsCard() {
         )}
       </Loadable>
       <h3>{L("مجموعاتي", "My groups")}</h3>
-      <Loadable loading={groups.loading} error={groups.error}>
+      <Loadable {...stateOf(groups)}>
         {groups.data?.items?.length ? (
           <div className="sessions-list">
             {groups.data.items.map((g) => (
@@ -4177,7 +4117,7 @@ function MyConnectionsCard() {
         )}
       </Loadable>
       <h3>{L("طلبات الغرف", "My room applications")}</h3>
-      <Loadable loading={rooms.loading} error={rooms.error}>
+      <Loadable {...stateOf(rooms)}>
         {rooms.data?.items?.length ? (
           <div className="sessions-list">
             {rooms.data.items.map((a) => (
@@ -5342,7 +5282,7 @@ function ParticipationPage() {
       />
       <TabPanel id="participation" value={tab}>
       {tab === "groups" && (
-        <Loadable loading={groups.loading} error={groups.error}>
+        <Loadable {...stateOf(groups)}>
           <div className="directory-grid">
             {groups.data?.items?.map((g) => (
               <article className="directory-card" key={g.id}>
@@ -5393,7 +5333,7 @@ function ParticipationPage() {
         </Loadable>
       )}
       {tab === "rooms" && (
-        <Loadable loading={roomList.loading} error={roomList.error}>
+        <Loadable {...stateOf(roomList)}>
           <div className="directory-grid">
             {roomList.data?.items?.map((room) => (
               <article className="directory-card" key={room.id}>
@@ -5624,7 +5564,7 @@ function ParticipationPage() {
         </div>
       )}
       {tab === "teams" && (
-        <Loadable loading={organizations.loading} error={organizations.error}>
+        <Loadable {...stateOf(organizations)}>
           {organizations.data?.items?.length ? (
             <div className="settings-form">
               {organizations.data.items.map((org) => (
@@ -6172,7 +6112,7 @@ function PerksPage() {
               />
             </label>
           </div>
-          <Loadable loading={catalog.loading} error={catalog.error}>
+          <Loadable {...stateOf(catalog)}>
             <div className="perks-grid">
               {visible.map((item) => (
                 <article
@@ -6268,7 +6208,7 @@ function PerksPage() {
             href="/login"
           />
         ) : (
-          <Loadable loading={applications.loading} error={applications.error}>
+          <Loadable {...stateOf(applications)}>
             {applications.data?.items?.length ? (
             <div className="perk-applications-list">
               {applications.data.items.map((item) => (
@@ -11406,7 +11346,7 @@ function MessagesPage() {
       <div className="messages-layout">
         <div className="message-list">
           <h2>{L("المحادثات", "Conversations")}</h2>
-          <Loadable loading={list.loading} error={list.error}>
+          <Loadable {...stateOf(list)}>
             {list.data?.items?.length ? (
               list.data.items.map((c) => (
                 <Link
@@ -11453,7 +11393,7 @@ function MessagesPage() {
         </div>
         <div className="message-thread">
           {id ? (
-            <Loadable loading={thread.loading} error={thread.error}>
+            <Loadable {...stateOf(thread)}>
               {thread.data?.items ? (
                 <>
                   <header>
@@ -12609,7 +12549,7 @@ function ExperienceCatalog({ type, preview = false }) {
         {hub.error === "no_draft" ? (
           <Empty icon={Layers} title={L("لا توجد مسودة للمعاينة", "There is no draft to preview")} />
         ) : (
-          <Loadable loading={hub.loading} error={hub.error}>
+          <Loadable {...stateOf(hub)}>
             <></>
           </Loadable>
         )}

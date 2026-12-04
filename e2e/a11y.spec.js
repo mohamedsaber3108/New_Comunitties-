@@ -214,6 +214,68 @@ test.describe("admin palette accessibility", () => {
   }
 });
 
+// COM-SHC-03: each shared state (loading, empty, error, stale note, toasts) has
+// no axe violation in light and dark, in Arabic and English.
+test.describe("shared states accessibility", () => {
+  test.setTimeout(120_000);
+  const JSON_HEAD = { contentType: "application/json" };
+  for (const lang of LANGS) {
+    test(`loading, empty, error, stale and toasts, ${lang}`, async ({ browser }) => {
+      const { ctx, page } = await openPage(browser, lang, { role: null, signedIn: true });
+      const POSTS = /\/api\/v1\/posts\?community=launchpad/;
+      let mode = "hold";
+      let release;
+      const gate = new Promise((r) => (release = r));
+      await page.route(POSTS, async (route) => {
+        if (mode === "hold") await gate;
+        if (mode === "fail") return route.fulfill({ ...JSON_HEAD, status: 500, body: '{"error":"server_error"}' });
+        return route.fulfill({ ...JSON_HEAD, status: 200, body: '{"items":[],"nextCursor":null}' });
+      });
+      async function check(selector, label) {
+        await page.evaluate(axeSource);
+        for (const theme of ["light", "dark"]) {
+          await page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
+          await page.evaluate(() =>
+            Promise.all(
+              document
+                .getAnimations()
+                .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+                .map((a) => a.finished.catch(() => {})),
+            ),
+          );
+          const bad = await page.evaluate(async (sel) => {
+            const r = await window.axe.run(document.querySelector(sel), { resultTypes: ["violations"] });
+            return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+          }, selector);
+          expect(bad, `${label} ${theme}`).toEqual([]);
+        }
+      }
+      try {
+        await page.goto("/communities/launchpad");
+        await page.locator(".skeleton-grid").waitFor();
+        await check(".skeleton-grid", "loading");
+        mode = "ok";
+        release();
+        await page.locator(".empty").first().waitFor();
+        await check(".empty", "empty");
+        mode = "fail";
+        await page.reload();
+        await page.locator(".load-error").waitFor();
+        await check(".load-error", "error");
+        // Toasts: a success, an error and a restricted notice at once.
+        mode = "ok";
+        await page.locator(".load-error button").click();
+        await page.locator(".empty").first().waitFor();
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent("usam:restricted", { detail: { error: "muted", reason: "Test" } })));
+        await page.locator(".toast-region .toast").first().waitFor();
+        await check(".toast-region", "toasts");
+      } finally {
+        await ctx.close();
+      }
+    });
+  }
+});
+
 test.describe("accessibility baseline", () => {
   test.setTimeout(240_000);
   for (const lang of LANGS) {
