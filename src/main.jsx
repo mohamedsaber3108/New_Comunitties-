@@ -8633,7 +8633,7 @@ function AdminExportsPanel() {
 }
 // Every admin tab key (the grouped nav below shows the same list).
 const ADMIN_TAB_KEYS = [
-  "overview", "analytics", "reports", "moderation", "contact", "mentors", "organizations", "challenges", "content", "workflows",
+  "overview", "analytics", "health", "reports", "moderation", "contact", "mentors", "organizations", "challenges", "content", "workflows",
   "events", "checkin", "offers", "perks", "subscriptions", "payments", "approvals", "plans", "coupons",
   "users", "flags", "cms", "jobs", "status", "roles", "audit", "exports",
 ];
@@ -8655,6 +8655,89 @@ function useAdminTab(user) {
     [navigate, tab],
   );
   return [tab, setTab];
+}
+// COM-ADM-10 (ADM-10): community health baseline. No target: first numbers.
+function AdminHealthPanel() {
+  const [, L] = useText();
+  const { lang } = useApp();
+  const { data, loading, error, stale, updatedAt, reload } = useData("/admin/health");
+  const pct = (v) => (v === null ? "—" : `${v}%`);
+  const num = (v) => (v === null ? "—" : v);
+  return (
+    <div className="settings-form analytics-panel health-panel">
+      <h2>{L("صحة المجتمع", "Community health")}</h2>
+      <p className="muted" role="note">
+        {L("خط أساس فقط: لا يوجد هدف محدد.", "Baseline only: no target is set.")}
+      </p>
+      <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
+        {data && (
+          <>
+            <div className="stat-grid">
+              {[
+                ["weeklyActive", num(data.weeklyActive), L("أعضاء نشطون أسبوعيًا", "Weekly active members"), Users],
+                ["week4Return", pct(data.week4Return.ratePct), L("العودة في الأسبوع الرابع", "Week-4 return"), UserRound],
+                ["reportsPer100Posts", num(data.reportsPer100Posts.value), L("بلاغات لكل 100 منشور", "Reports per 100 posts"), Shield],
+              ].map(([key, v, label, Icon]) => {
+                const def = data.definitions?.[key];
+                return (
+                  <div className="stat-card" key={key}>
+                    <Icon size={20} />
+                    <strong>{v}</strong>
+                    <span>{label}</span>
+                    {key === "week4Return" && (
+                      <small className="muted">
+                        {data.week4Return.returned} / {data.week4Return.cohortSize}
+                      </small>
+                    )}
+                    {key === "reportsPer100Posts" && (
+                      <small className="muted">
+                        {data.reportsPer100Posts.reports} / {data.reportsPer100Posts.posts}
+                      </small>
+                    )}
+                    {def && (
+                      <details className="kpi-def">
+                        <summary>{L("ما هذا الرقم؟", "What is this?")}</summary>
+                        <p>{lang === "ar" ? def.ar : def.en}</p>
+                        <small>
+                          {L("الفترة", "Period")}: <bdi dir="ltr">{def.period}</bdi> · {L("المصدر", "Source")}: <bdi dir="ltr">{def.source}</bdi>
+                        </small>
+                      </details>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            <details className="chart-table">
+              <summary>{L("عرض الجدول الأسبوعي", "Show weekly table")}</summary>
+              <div className="table-scroll">
+                <table>
+                  <caption className="sr-only">{L("أعضاء نشطون لكل أسبوع", "Active members per week")}</caption>
+                  <thead>
+                    <tr>
+                      <th scope="col">{L("الأسبوع", "Week")}</th>
+                      <th scope="col">{L("أعضاء نشطون", "Active members")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.weeklyActiveByWeek.map((w) => (
+                      <tr key={w.from}>
+                        <td>
+                          <bdi dir="ltr">
+                            {w.from} – {w.to}
+                          </bdi>
+                        </td>
+                        <td>{w.value}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </>
+        )}
+      </Loadable>
+    </div>
+  );
 }
 function AdminPage() {
   const [t, L] = useText();
@@ -8769,7 +8852,7 @@ function AdminPage() {
           enforces this regardless). */}
       <nav className="admin-nav" aria-label={L("أقسام الإدارة", "Admin sections")}>
         {[
-          [L("نظرة عامة", "Overview"), [["overview", L("نظرة عامة", "Overview")], ["analytics", L("التحليلات", "Analytics")]]],
+          [L("نظرة عامة", "Overview"), [["overview", L("نظرة عامة", "Overview")], ["analytics", L("التحليلات", "Analytics")], ["health", L("صحة المجتمع", "Community health")]]],
           [
             L("المجتمع", "Community"),
             [
@@ -8838,6 +8921,7 @@ function AdminPage() {
             </div>
           ))}
       </nav>
+      {tab === "health" && isAdminRole && <AdminHealthPanel />}
       {tab === "overview" && isAdminRole && <AdminInboxPanel onOpen={setTab} />}
       {tab === "status" && <AdminStatusPanel />}
       {tab === "exports" && <AdminExportsPanel />}
