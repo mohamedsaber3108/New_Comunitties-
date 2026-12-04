@@ -78,6 +78,7 @@ import {
   Smile,
 } from "lucide-react";
 import { EMOJI_GROUPS } from "./emoji.js";
+import { normalizeAr } from "./normalizeAr.js";
 // Self-hosted fonts (FE-07): no request to Google Fonts.
 import "./styles/fonts.css";
 // Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
@@ -1299,10 +1300,10 @@ function useMorePages(base, first, refresh) {
   return { items: [...(first?.items || []), ...extra], hasMore: !!cursor, loadMore, busy, error, statusRef };
 }
 // A "Load more" button that keeps keyboard focus and announces the count.
-function loadMoreRow(list, L) {
+function loadMoreRow(list, L, live = true) {
   return (
     <div className="pagination-row">
-      <span role="status" aria-live="polite" tabIndex={-1} ref={list.statusRef}>
+      <span {...(live ? { role: "status", "aria-live": "polite" } : {})} tabIndex={-1} ref={list.statusRef}>
         {L(`المعروض: ${list.items.length}`, `Showing ${list.items.length}`)}
       </span>
       {list.hasMore && (
@@ -2490,9 +2491,10 @@ function EmojiPicker({ inputRef, value, onChange, maxLength }) {
     [group, setGroup] = useState("smileys"),
     [recent, setRecent] = useState([]),
     [active, setActive] = useState(0);
-  const needle = q.trim().toLowerCase();
+  const [tooLong, setTooLong] = useState(false);
+  const needle = normalizeAr(q.trim());
   const list = needle
-    ? EMOJI_ALL.filter((x) => x[2].includes(needle) || x[1].includes(needle))
+    ? EMOJI_ALL.filter((x) => x[2].includes(needle) || normalizeAr(x[1]).includes(needle))
     : group === "recent"
       ? recent.map((c) => EMOJI_ALL.find((x) => x[0] === c)).filter(Boolean)
       : EMOJI_GROUPS.find((g) => g.id === group).items;
@@ -2504,6 +2506,7 @@ function EmojiPicker({ inputRef, value, onChange, maxLength }) {
     if (open) document.getElementById(`${uid}-opt-${active}`)?.scrollIntoView({ block: "nearest" });
   }, [open, active, group, needle, uid]);
   function toggle() {
+    setTooLong(false);
     if (open) return setOpen(false);
     const r = readRecentEmoji();
     setRecent(r);
@@ -2523,7 +2526,12 @@ function EmojiPicker({ inputRef, value, onChange, maxLength }) {
       e = el.selectionEnd ?? s;
     const next = value.slice(0, s) + item[0] + value.slice(e);
     setOpen(false);
-    if (maxLength && next.length > maxLength) return el.focus();
+    if (maxLength && next.length > maxLength) {
+      // Say why nothing was added (a live region), then clear the note.
+      setTooLong(true);
+      setTimeout(() => setTooLong(false), 4000);
+      return el.focus();
+    }
     onChange(next);
     try {
       localStorage.setItem(
@@ -2578,10 +2586,15 @@ function EmojiPicker({ inputRef, value, onChange, maxLength }) {
         aria-label={L("إضافة إيموجي", "Add emoji")}
         aria-haspopup="dialog"
         aria-expanded={open}
+        // Safari does not focus a clicked button, so without this the blur closes the picker and the click reopens it.
+        onMouseDown={(e) => e.preventDefault()}
         onClick={toggle}
       >
         <Smile size={18} />
       </button>
+      <span role="status" className={tooLong ? "emoji-note" : "sr-only"}>
+        {tooLong ? L("النص طويل جدًا للإضافة", "Too long to add") : ""}
+      </span>
       {open && (
         // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- keys bubble up from the search box inside this dialog
         <div
@@ -2648,11 +2661,13 @@ function EmojiPicker({ inputRef, value, onChange, maxLength }) {
               </button>
             ))}
           </div>
-          {!list.length && (
-            <p className="emoji-empty" role="status">
-              {L("لا توجد نتائج", "No emoji found")}
-            </p>
-          )}
+          <p className={list.length ? "sr-only" : "emoji-empty"} role="status">
+            {list.length
+              ? needle
+                ? L(`${list.length} نتيجة`, `${list.length} emoji found`)
+                : ""
+              : L("لا توجد نتائج", "No emoji found")}
+          </p>
         </div>
       )}
     </div>
@@ -3156,9 +3171,11 @@ function Directory({ kind }) {
   };
   const [memberQ, setMemberQ] = useState(memberFilter.q);
   useEffect(() => setMemberQ(memberFilter.q), [memberFilter.q]);
+  const searchRef = React.useRef(null);
+  // A select change also applies the text already typed, so box and results agree.
   const setFilter = (patch) => {
     const next = new URLSearchParams();
-    for (const [k, v] of Object.entries({ ...memberFilter, ...patch })) if (v) next.set(k, v);
+    for (const [k, v] of Object.entries({ ...memberFilter, q: memberQ.trim().slice(0, 80), ...patch })) if (v) next.set(k, v);
     setParams(next);
   };
   const hasFilter = Object.values(memberFilter).some(Boolean);
@@ -3270,6 +3287,7 @@ function Directory({ kind }) {
         >
           <Search size={20} />
           <input
+            ref={searchRef}
             value={memberQ}
             onChange={(e) => setMemberQ(e.target.value)}
             maxLength="80"
@@ -3289,18 +3307,6 @@ function Directory({ kind }) {
             ))}
           </select>
           <select
-            aria-label={L("نوع العضو", "Member type")}
-            value={memberFilter.persona}
-            onChange={(e) => setFilter({ persona: e.target.value })}
-          >
-            <option value="">{L("كل الأنواع", "All types")}</option>
-            {personaData.map((p) => (
-              <option key={p.slug} value={p.slug}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <select
             aria-label={L("الترتيب", "Sort")}
             value={memberFilter.sort || "newest"}
             onChange={(e) => setFilter({ sort: e.target.value === "newest" ? "" : e.target.value })}
@@ -3310,11 +3316,27 @@ function Directory({ kind }) {
           </select>
           <button className="button button-accent">{t.search}</button>
           {hasFilter && (
-            <button type="button" className="button button-outline" onClick={() => setParams(new URLSearchParams())}>
+            <button
+              type="button"
+              className="button button-outline"
+              onClick={() => {
+                setParams(new URLSearchParams());
+                searchRef.current?.focus();
+              }}
+            >
               {L("مسح الفلاتر", "Clear")}
             </button>
           )}
         </form>
+      )}
+      {kind === "members" && (
+        <p className="sr-only" role="status" aria-live="polite">
+          {loading
+            ? ""
+            : items.length
+              ? L(`المعروض: ${items.length} عضو${memberPages.hasMore ? " أو أكثر" : ""}`, `${items.length}${memberPages.hasMore ? "+" : ""} members shown`)
+              : L("المعروض: 0 عضو", "0 members shown")}
+        </p>
       )}
       <Loadable loading={loading} error={error}>
         {items.length ? (
@@ -3441,7 +3463,7 @@ function Directory({ kind }) {
               </article>
             ))}
           </div>
-          {kind === "members" && loadMoreRow(memberPages, L)}
+          {kind === "members" && loadMoreRow(memberPages, L, false)}
           </>
         ) : kind === "members" && hasFilter ? (
           <>
@@ -3450,11 +3472,6 @@ function Directory({ kind }) {
               title={L("لا يوجد أعضاء مطابقون", "No members match")}
               body={L("جرّب تغيير الفلاتر أو امسحها.", "Try other filters, or clear them.")}
             />
-            <div className="pagination-row">
-              <button className="button button-outline" onClick={() => setParams(new URLSearchParams())}>
-                {L("مسح الفلاتر", "Clear")}
-              </button>
-            </div>
           </>
         ) : (
           <Empty
@@ -9080,18 +9097,26 @@ function AdminPalette({ user, setTab }) {
   const firstRef = React.useRef(null);
   const btnRef = React.useRef(null);
   const wasOpen = React.useRef(false);
+  const openRef = React.useRef(false);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
   const close = React.useCallback(() => {
     setOpen(false);
     setQ("");
     setActive(0);
   }, []);
   useDialogFocus(open, boxRef, firstRef, close);
-  const flat = (g) => visibleAdminGroups(g, user).flatMap(([label, tabs]) => tabs.map(([key, name]) => ({ key, name, group: label })));
-  const arItems = flat(adminNavGroups((a) => a, labels.ar));
-  const enItems = flat(adminNavGroups((a, b) => b, labels.en));
-  const items = arItems.map((x, i) => ({ key: x.key, ar: x.name, en: enItems[i].name, name: L(x.name, enItems[i].name), group: L(x.group, enItems[i].group) }));
-  const needle = q.trim().toLowerCase();
-  const shown = needle ? items.filter((x) => x.ar.includes(needle) || x.en.toLowerCase().includes(needle) || x.key.includes(needle)) : items;
+  // Both language lists only change with the signed-in user, so build them once.
+  const base = React.useMemo(() => {
+    const flat = (g) => visibleAdminGroups(g, user).flatMap(([label, tabs]) => tabs.map(([key, name]) => ({ key, name, group: label })));
+    const arItems = flat(adminNavGroups((a) => a, labels.ar));
+    const enItems = flat(adminNavGroups((a, b) => b, labels.en));
+    return arItems.map((x, i) => ({ key: x.key, ar: x.name, arNorm: normalizeAr(x.name), en: enItems[i].name.toLowerCase(), enName: enItems[i].name, groupAr: x.group, groupEn: enItems[i].group }));
+  }, [user]);
+  const items = base.map((x) => ({ ...x, name: L(x.ar, x.enName), group: L(x.groupAr, x.groupEn) }));
+  const needle = normalizeAr(q.trim());
+  const shown = needle ? items.filter((x) => x.arNorm.includes(needle) || x.en.includes(needle) || x.key.includes(needle)) : items;
   const current = shown[Math.min(active, shown.length - 1)];
   const go = (item) => {
     close();
@@ -9106,17 +9131,13 @@ function AdminPalette({ user, setTab }) {
       e.preventDefault();
       // Runs before the app-wide Ctrl+K (open search) listener; stop it here.
       e.stopPropagation();
-      setOpen((o) => {
-        if (o) {
-          setQ("");
-          setActive(0);
-        }
-        return !o;
-      });
+      // No setState inside an updater: read the current state from a ref.
+      if (openRef.current) close();
+      else setOpen(true);
     }
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, []);
+  }, [close]);
   useEffect(() => {
     // After closing, focus is back on the element that had it; if that was
     // nothing (the page body), put it on the header button.
@@ -9136,6 +9157,8 @@ function AdminPalette({ user, setTab }) {
       e.preventDefault();
       setActive((Math.min(active, n - 1) - 1 + n) % n);
     } else if (e.key === "Enter") {
+      // Enter that confirms an IME composition must not pick an item.
+      if (e.nativeEvent.isComposing) return;
       e.preventDefault();
       go(current);
     }
@@ -9179,7 +9202,7 @@ function AdminPalette({ user, setTab }) {
               onKeyDown={onInputKey}
             />
             {shown.length > 0 ? (
-              <ul role="listbox" id="admin-palette-list" aria-label={L("أقسام الإدارة", "Admin sections")}>
+              <ul role="listbox" id="admin-palette-list" aria-label={L("الأقسام المطابقة", "Matching sections")}>
                 {shown.map((x) => {
                   const on = x === current;
                   return (
@@ -10054,6 +10077,21 @@ function FirstRunTour({ userId, onClose }) {
     markTourSeen(userId);
     onClose();
   }, [userId, onClose]);
+  // The page behind is inert while the tour is open (declared before useDialogFocus so it is
+  // undone first on close and focus can return to the opener; applied a tick later so the
+  // opener is read before it loses focus).
+  useEffect(() => {
+    const box = boxRef.current;
+    const scope = box?.parentElement;
+    if (!scope) return undefined;
+    const others = [...scope.children, ...(scope.parentElement?.children || [])].filter((el) => el !== box && el !== scope && !el.inert);
+    let live = true;
+    queueMicrotask(() => live && others.forEach((el) => (el.inert = true)));
+    return () => {
+      live = false;
+      others.forEach((el) => (el.inert = false));
+    };
+  }, []);
   useDialogFocus(true, boxRef, nextRef, close);
   const steps = [
     {
@@ -10115,19 +10153,31 @@ function FirstRunTour({ userId, onClose }) {
   );
 }
 // Mounted in the signed-in layout. Never on admin pages.
-function AutoTour() {
+// This is the only place the tour mounts. Help's "Show the tour again" asks for it with an event.
+const TOUR_EVENT = "usam-show-tour";
+// manualOnly (public pages, e.g. Help): it opens only when asked, never by itself.
+// eslint-disable-next-line react/prop-types -- internal component
+function AutoTour({ manualOnly = false }) {
   const { user } = useApp();
   const { pathname } = useLocation();
   const [closedFor, setClosedFor] = useState(null);
-  const onClose = React.useCallback(() => setClosedFor(user?.id), [user?.id]);
-  if (!user || pathname.startsWith("/admin") || closedFor === user.id || tourSeen(user.id)) return null;
+  const [again, setAgain] = useState(false);
+  useEffect(() => {
+    const open = () => setAgain(true);
+    window.addEventListener(TOUR_EVENT, open);
+    return () => window.removeEventListener(TOUR_EVENT, open);
+  }, []);
+  const onClose = React.useCallback(() => {
+    setClosedFor(user?.id);
+    setAgain(false);
+  }, [user?.id]);
+  if (!user || pathname.startsWith("/admin")) return null;
+  if (!again && (manualOnly || closedFor === user.id || tourSeen(user.id))) return null;
   return <FirstRunTour userId={user.id} onClose={onClose} />;
 }
 function HelpPage() {
   const { user } = useApp();
   const [, L] = useText();
-  const [tourOpen, setTourOpen] = useState(false);
-  const closeTour = React.useCallback(() => setTourOpen(false), []);
   const sections = [
     {
       id: "start",
@@ -10210,12 +10260,11 @@ function HelpPage() {
       <div className="wrap help-content">
         {user && (
           <p>
-            <button type="button" className="button button-outline" onClick={() => setTourOpen(true)}>
+            <button type="button" className="button button-outline" onClick={() => window.dispatchEvent(new Event(TOUR_EVENT))}>
               {L("أظهر الجولة مرة أخرى", "Show the tour again")}
             </button>
           </p>
         )}
-        {tourOpen && user && <FirstRunTour userId={user.id} onClose={closeTour} />}
         {sections.map((s) => (
           <section key={s.id} className="help-section" aria-labelledby={`help-${s.id}`}>
             <h2 id={`help-${s.id}`}>{s.title}</h2>
@@ -10567,6 +10616,7 @@ function PublicLayout({ children }) {
         {children}
       </main>
       <Footer />
+      <AutoTour manualOnly />
     </>
   );
 }

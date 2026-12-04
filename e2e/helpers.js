@@ -4,6 +4,7 @@
 // the OutboxMessages table with its full payload, including the real
 // verification / reset link a user would receive. Tests read that link from the
 // SQLite file the dev server writes to - no test-only route exists in the app.
+import { expect } from "@playwright/test";
 import sqlite3 from "sqlite3";
 import path from "node:path";
 import zlib from "node:zlib";
@@ -133,10 +134,9 @@ export async function logIn(page, { email, password = "abcdef1234", keepTour = f
 // clicks. Skip it when it shows, so other specs can ignore it. Tour specs
 // do not call this.
 export async function dismissTour(page) {
-  const skip = page.getByTestId("tour").getByRole("button", { name: /^(Skip|تخطي)$/ });
-  try {
-    await skip.click({ timeout: 3000 });
-  } catch {
-    return; // no tour (admin page or already seen)
-  }
+  // The tour mounts in the same render as <main>, so once main is there the tour is or is not.
+  await page.locator("main").waitFor();
+  const tour = page.getByTestId("tour");
+  if (await tour.count()) await tour.getByRole("button", { name: /^(Skip|تخطي)$/ }).click();
+  await expect(tour).toHaveCount(0);
 }
