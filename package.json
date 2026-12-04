@@ -34,7 +34,7 @@
     "pg-hstore": "2.3.4",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
-    "react-router-dom": "^7.9.0",
+    "react-router-dom": "^7.18.7",
     "sequelize": "^6.37.7"
   },
   "optionalDependencies": {
