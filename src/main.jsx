@@ -79,7 +79,7 @@ import {
 } from "lucide-react";
 import { EMOJI_GROUPS, emojiMatches } from "./emoji.js";
 import { normalizeAr } from "./normalizeAr.js";
-import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, ToastProvider, useToast } from "./ui.jsx";
+import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, ToastProvider, useStagger, useToast } from "./ui.jsx";
 // Self-hosted fonts (FE-07): no request to Google Fonts.
 import "./styles/fonts.css";
 // Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
@@ -670,14 +670,15 @@ function SectionHead({ eyebrow, title, body, action, href }) {
     </div>
   );
 }
-function PersonaCard({ item, large = false }) {
+function PersonaCard({ item, large = false, st }) {
   const { lang } = useApp();
   const [t, L] = useText();
   const Icon = item.icon;
   return (
     <Link
       to={`/communities/${item.slug}`}
-      className={`persona-card ${item.color} ${large ? "large" : ""}`}
+      className={`persona-card ${item.color} ${large ? "large" : ""}${st?.className || ""}`}
+      style={st?.style}
     >
       <div className="persona-card-top">
         <span>{item.num} / 04</span>
@@ -1309,6 +1310,7 @@ function useData(url, refresh = 0, enabled = true) {
 }
 function Communities() {
   const [t, L] = useText();
+  const st = useStagger(personaData.map((p) => ({ id: p.slug })), "communities");
   return (
     <>
       <PageHero
@@ -1322,8 +1324,8 @@ function Communities() {
       />
       <div className="wrap page-content">
         <div className="persona-grid listing">
-          {personaData.map((item) => (
-            <PersonaCard large key={item.slug} item={item} />
+          {personaData.map((item, i) => (
+            <PersonaCard large key={item.slug} item={item} st={st(item.slug, i)} />
           ))}
         </div>
       </div>
@@ -2298,7 +2300,7 @@ function PostImages({ images }) {
     </div>
   );
 }
-function PostList({ posts, onChange }) {
+function PostList({ posts, onChange, stagger }) {
   const { user, setToast } = useApp();
   const [t, L] = useText();
   const askSignIn = useAskSignIn();
@@ -2315,8 +2317,10 @@ function PostList({ posts, onChange }) {
   }
   return (
     <div className="post-list">
-      {posts.map((p) => (
-        <article className="post-card" key={p.id}>
+      {posts.map((p, i) => {
+        const st = stagger?.(p.id, i);
+        return (
+        <article className={`post-card${st?.className || ""}`} style={st?.style} key={p.id}>
           <div className="post-top">
             <Link to={`/members/${p.author?.username}`} className="avatar">
               {p.author?.name?.charAt(0) || "U"}
@@ -2414,7 +2418,8 @@ function PostList({ posts, onChange }) {
             )}
           </div>
         </article>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -2669,6 +2674,7 @@ function Feed({ savedOnly = false }) {
       : `/posts?${community ? "community=" + community + "&" : ""}${mode === "following" ? "mode=following&" : ""}limit=${limit}`,
     refresh,
   );
+  const stagger = useStagger(data?.items);
   const [joined, setJoined] = useState(null);
   useEffect(() => {
     if (user && community)
@@ -2879,6 +2885,7 @@ function Feed({ savedOnly = false }) {
               <>
                 <PostList
                   posts={[...data.items, ...older]}
+                  stagger={stagger}
                   onChange={() => setRefresh((x) => x + 1)}
                 />
                 {(older.length ? olderCursor : data.hasMore) && (
@@ -3200,6 +3207,7 @@ function Directory({ kind }) {
   }[kind];
   const Icon = meta[0];
   const items = kind === "members" ? memberPages.items : data?.items || [];
+  const st = useStagger(items, kind);
   async function register(e) {
     if (!user) {
       askSignIn();
@@ -3296,8 +3304,8 @@ function Directory({ kind }) {
         {items.length ? (
           <>
           <div className="directory-grid">
-            {items.map((item) => (
-              <article className="directory-card" key={item.id}>
+            {items.map((item, i) => (
+              <article className={`directory-card${st(item.id, i).className}`} style={st(item.id, i).style} key={item.id}>
                 <div className="directory-card-top">
                   <span className="directory-icon">
                     <Icon size={22} />

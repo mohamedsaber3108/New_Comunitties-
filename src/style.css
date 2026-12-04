@@ -3551,6 +3551,60 @@ strong {
 [dir="rtl"] .perk-apply-panel > form {
   animation-name: usam-slide-in-end-rtl;
 }
+/* COM-FE-02b: dialog scale-in, list stagger, chart draw. Transform and
+   opacity only (no layout shift), kit tokens only, backwards fill so nothing
+   is left behind. Dialogs close without motion (they are unmounted). */
+@keyframes usam-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--usam-motion-dialog-scale-from));
+  }
+}
+@keyframes usam-stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--usam-motion-distance-rise));
+  }
+}
+@keyframes usam-bar-grow-y {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes usam-bar-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+.admin-palette-box,
+.tour-card {
+  animation: usam-dialog-in var(--usam-motion-duration-dialog) var(--usam-motion-easing-standard) backwards;
+}
+/* The script adds .usam-stagger (with --i = 0..7) only to the first 8 cards of
+   the first load, so Load more and filter changes never stagger. */
+.usam-stagger {
+  animation: usam-stagger-in var(--usam-motion-duration-page-fade) var(--usam-motion-easing-standard) calc(var(--i, 0) * 30ms) backwards;
+}
+.analytics-bars span {
+  transform-origin: bottom;
+  animation: usam-bar-grow-y var(--usam-motion-duration-chart-draw) var(--usam-motion-easing-standard) backwards;
+}
+.analytics-seg-bar i {
+  transform-origin: left;
+  animation: usam-bar-grow-x var(--usam-motion-duration-chart-draw) var(--usam-motion-easing-standard) backwards;
+}
+[dir="rtl"] .analytics-seg-bar i {
+  transform-origin: right;
+}
+@media (prefers-reduced-motion: reduce) {
+  .usam-stagger,
+  .analytics-bars span,
+  .analytics-seg-bar i,
+  .admin-palette-box,
+  .tour-card {
+    animation: none !important;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *:before,
