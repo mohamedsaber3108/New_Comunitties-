@@ -62,7 +62,7 @@ How to read the marks:
 | Shared dialog and tabs (SHC-02) | ✅ | ✅ | ✅ | ❌ | ❓ | 🆕 PR 58 `1774f4a` |
 | Shared toast, loading, empty, error states (SHC-03, SHC-04) | ✅ | ✅ | ✅ | ❌ | ❓ | 🆕 PR 59 `3b25bdf` |
 | Follow-up lows (50 to 55, 59, 60) | ✅ | ✅ | ✅ | ❌ | ❓ | 🆕 PRs 54 `d02bfc3`, 56 `1c22cd6`, 61 `847777d` |
-| Motion pass 2: dialog scale-in, list stagger, chart draw (FE-05) | ✅ | ✅ | ✅ | ❌ | ❓ | 🆕 PR 62 `9dcd1a3`. No PRS.md or matrix line for PR 62 (deploy audit gap) |
+| Motion pass 2: dialog scale-in, list stagger, chart draw (FE-05) | ✅ | ✅ | ✅ | ❌ | ❓ | 🆕 PR 62 `9dcd1a3`. Docs gap is smaller than first written: see the docs row below |
 | Moderation: group-admin scope, under-18 rules (ADM-06b) | ✅ | ❌ | ❌ | ❌ | ❌ | 🆕 deferred: no group content or age field |
 | FE-05 rest (COM-FE-02c): no-replay test, feed and palette motion, Lighthouse | ✅ | ❌ | ❌ | ❌ | ❌ | 🆕 parked by the Lead |
 | Border sweep, 320 px and dark contrast eye check (FE-06) | ✅ | ❌ | ❌ | ❌ | ❌ | 🆕 |
@@ -76,16 +76,34 @@ How to read the marks:
 | 38 owner-decision rows (money, wallet, points, org model, Paymob, AI agent, 3D hero, SEO, backups, branch protection and more) | ✅ | ❌ | ❌ | ❌ | ❓ | Waiting on owner. Not built by design. See REMAINING |
 | Wallet, points, central packages (O19-10a to 10c) | ✅ | ❌ | ❌ | ❌ | ❌ | 🆕 needs a shared service decision |
 | Screen reader pass with real assistive tech (O19-13c) | ✅ | ❌ | ❌ | ❌ | ❓ | No record of it |
-| Docs for PR 62 (PRS.md, DEPLOY_BATCH.md, CHANGELOG, matrix) | ✅ | ❓ | ❓ | ❓ | ❓ | Deploy audit 2026-12-04 found PR 62 missing from all four. Not re-checked |
+| Parked toast fix: single moderation toast slot, days-field hint placement (PRS.md line 88, from PR 34 judges) | ✅ | ❌ | ❌ | ❌ | ❌ | 🆕 Pass 2 added: pass 1 missed it. Parked by chat-3 |
+| Previous audit uploads read row by row (O19-14a) | ✅ | ❌ | ❌ | ❌ | ❌ | 🆕 Pass 2 added: PRS.md line 124, queued |
+| Docs for PR 62 (PRS.md, DEPLOY_BATCH.md, CHANGELOG, matrix) | ✅ | ❌ | ❌ | ❌ | ❌ | Pass 2 read them. Done: repo `.usam-ops/plan/PRS.md` (row FE-05b), `DEPLOY_BATCH.md` (line 352), status `REQUIREMENTS_MATRIX.md` row FE-05. Missing: `CHANGELOG_SINCE_START.md` has no PR 62 entry; matrix line 25 still says "#62 and later: none". 3 of 4 done, so not ✅ |
 
 ## Counts
 
 - ✅ in all of Built, Merged, Deployed and Verified live: 1 row (health endpoint).
 - Built, merged and deployed but Verified live ❓: 25 rows (PRs 1 to 41).
 - Built and merged, not deployed (❌): 17 rows (PRs 42 to 62).
-- Requested but not built (❌): 12 rows, plus the 38 owner-decision rows as one row.
-- ❓ for unclear: 1 row (PR 62 docs).
+- Requested but not built (❌): 12 rows, plus the 38 owner-decision rows as one row, plus the PR 62 docs row (partly done).
+- ❓ for unclear: 0 rows after pass 2 (the PR 62 docs row was read and moved to ❌).
 
 ## Branches
 
-`git -C /home/ec2-user/projects/New_Comunitties- branch -r --no-merged origin/main` printed nothing (chat-3 fetched with `--all --prune`). 0 remote branches are unmerged. Nothing is complete-but-unmerged, duplicate, superseded or unfinished.
+`git -C /home/ec2-user/projects/New_Comunitties- branch -r --no-merged origin/main` printed nothing (chat-3 fetched with `--all --prune`). 0 remote branches were unmerged at pass 1. Nothing is complete-but-unmerged, duplicate, superseded or unfinished.
+
+Pass 2 re-run (same command, after chat-3 fetched): one branch is listed, `origin/closeout/2026-12-05`, last commit `33c60a9` (pass 1 itself, docs/closeout only, three files). It is the closeout work, not a feature. Merge it, or merge pass 2 (`closeout/2026-12-05-pass2`, which contains it), to land these docs on main.
+
+## Pass 2 (2026-12-05): 59 rows checked, 6 fixed
+
+Checked: 59 table rows (57 original plus 2 added), the 21-merge count, 41 live merge shas and 21 not-live merge shas against `git log --first-parent --merges` (all 62 shas match the PR numbers and are on main `9dcd1a3`), ancestor checks with `merge-base --is-ancestor` (live is ancestor of main: 0; PR 38 `1389721` in live: 0; PR 42 `0448b7a` in live: 1), `cat-file -t 9dcd1a3` = commit, the 25 "deployed, unverified ❓" rows (all 25 merges are ancestors of `6739965`, so Deployed ✅ is right, Verified live ❓ is right), the 17 not-deployed rows (all 17 are after `6739965`), the counts, branches, REMAINING against PRS.md, 3 VERIFY commands against `DEPLOY_NOW_9dcd1a3` (health URL list, migrate status, undo with `down` three times).
+
+Fixes:
+1. PR 62 docs row: was ❓. PRS.md, DEPLOY_BATCH.md and the matrix FE-05 row now name PR 62. Only CHANGELOG and matrix line 25 are missing. Marked ❌ with detail.
+2. PR 62 feature row note said PRS.md and matrix had no line. Reworded.
+3. Branches: the pass 1 "0 unmerged" is now 1 (the closeout branch itself). Added.
+4. Added row: parked moderation toast slot and hint placement (PRS.md line 88).
+5. Added row: O19-14a audit uploads read row by row (PRS.md line 124).
+6. Counts section updated (❓ now 0). REMAINING got the 3 new items, the PR 61 lows listed, and a "land closeout docs" line. VERIFY_COMMANDS now cites the sheet lines.
+
+Not changed: no Verified live ✅ was added; only the health row has chat-3 evidence. The health row is correct.

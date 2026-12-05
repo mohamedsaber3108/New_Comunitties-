@@ -18,7 +18,7 @@ Live `6739965de546`. Main `9dcd1a3`. Nothing here was built in this closeout.
 | AUD-07 CSP violation reports | not built | P2 | S | small security PR |
 | AUD-10 incident response note and key rotation rehearsal | not built | P2 | S | docs |
 | AUD-09 lockout email to the member (queue in outbox) | not built | P3 | S | real delivery waits on NF-13 |
-| LOWS-4 queued follow-ups | not built | P3 | S | Lead parked it. Items are in the Lead's PRS.md, not read here |
+| LOWS-4 queued follow-ups | not built | P3 | S | Lead parked it. PRS.md line 112: PR 61 lows (privacy sentences page test, consent audit row in same transaction, setToast("") test, unique-error index name, migration test restore, tour-done client test) |
 | ADM-06b group-admin scope and under-18 rules | not built | P2 | L | needs group content and an age field |
 | SEC-04 rest: step-up for role change, bulk delete, mass publish | not built | P3 | M | bulk actions do not exist yet |
 | COM-NF-01 AI tools directory (NF-02) | not built | P3 | L | new migration and data |
@@ -28,12 +28,15 @@ Live `6739965de546`. Main `9dcd1a3`. Nothing here was built in this closeout.
 | FE-06 border sweep; 320 px and dark contrast eye check | not built | P3 | S | a person with a phone |
 | FE-07 type scale | not built | P3 | S | none |
 | Screen reader pass (O19-13c) | not built | P2 | M | a tester with real assistive tech |
-| Docs for PR 62 in PRS.md, DEPLOY_BATCH.md, CHANGELOG, matrix | not built | P2 | S | Lead; found missing on 2026-12-04 |
+| Docs for PR 62: add an entry to `CHANGELOG_SINCE_START.md`; fix matrix line 25 ("#62 and later: none") | not built | P2 | S | Lead. PRS.md, DEPLOY_BATCH.md and the FE-05 matrix row already have PR 62 |
+| Moderation: single toast slot, days-field hint placement | not built | P3 | S | parked by chat-3 (PRS.md line 88) |
+| O19-14a: read the previous audit uploads row by row, add missing rows to the matrix | not built | P3 | S | queued in PRS.md |
+| Land `docs/closeout` on main (branch `origin/closeout/2026-12-05`, and pass 2) | not merged | P2 | S | Lead merges one of them; docs only |
 | Lint count and docs:api count after PR 61 not recorded | not built | P3 | S | run `npm run lint` and `npm run docs:api` |
 
 ## Not merged
 
-0 remote branches are unmerged (`git branch -r --no-merged origin/main` printed nothing). No branch is open as a PR in PRS.md. Nothing to list.
+No feature branch is unmerged. The only listed branch is `origin/closeout/2026-12-05` (docs only), see the first row above in this file's "Land docs/closeout" line. No branch is open as a PR in PRS.md.
 
 ## Owner decision
 
@@ -57,4 +60,4 @@ Live `6739965de546`. Main `9dcd1a3`. Nothing here was built in this closeout.
 | TST-11 staging journeys | owner decision | P3 | M | staging host |
 | AUD-02 mentions, AUD-03 split main.jsx, AUD-04 pen test, AUD-05 shared rate store, AUD-06 MFA gaps, AUD-08 Dependabot, AUD-12 branch protection | owner decision | P3 | L | see `AUDIT_ROWS_O19-14a.md` |
 
-Total listed rows: 2 not deployed, 17 not built, 0 not merged, 17 owner decision groups = 36 lines (the 38 matrix owner-decision rows are grouped).
+Total listed rows: 2 not deployed, 20 not built, 1 not merged (docs), 17 owner decision groups = 40 lines (the 38 matrix owner-decision rows are grouped).
