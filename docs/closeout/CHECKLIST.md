@@ -53,7 +53,7 @@ How to read the marks:
 | A11y landmarks, axe gate (FE-03) | ✅ | ✅ | ✅ | ✅ | ❓ | 🆕 PR 44 `eb6df50`. No screen reader pass on record |
 | Export centre, super_admin, two-step code (ADM-13, SEC-04 part) | ✅ | ✅ | ✅ | ✅ | ❓ | 🆕 PR 45 `417cefb` |
 | Community health baseline (ADM-10) | ✅ | ✅ | ✅ | ✅ | ❓ | 🆕 PRs 46 `2c19b35`, 47 `efa6e2e` |
-| react-router 7.18.7 security bump (SEC-05 part) | ✅ | ✅ | ✅ | ✅ | ❓ | 🆕 PR 49 `d8bacf4`. Package change, installer ran npm ci. Installed version not read back |
+| react-router 7.18.7 security bump (SEC-05 part) | ✅ | ✅ | ✅ | ✅ | ✅ | 🆕 PR 49 `d8bacf4`. Live: `npm ls` shows `react-router-dom@7.18.7` with `react-router@7.18.7` under it (chat-3, 2026-12-05) |
 | Help section and USAM product links (NF-15, NF-16) | ✅ | ✅ | ✅ | ✅ | ❓ | 🆕 PR 48 `0e7f548`. `/help` not checked |
 | Member directory filters (NF-03) | ✅ | ✅ | ✅ | ✅ | ❓ | 🆕 PR 50 `eab7faf` |
 | First-run tour (FE-10) | ✅ | ✅ | ✅ | ✅ | ❓ | 🆕 PR 51 `6bc5038` |
@@ -85,8 +85,8 @@ How to read the marks:
 ## Counts (after the 2026-12-05 deploy)
 
 - Built, merged and deployed: 44 rows (PRs 1 to 62 plus the home page row). Not deployed: 0.
-- Of those, Verified live ✅: 5 rows (health, home page, admin status gate, hub content migration 0011, events migrations 0012 and 0013).
-- Deployed but Verified live ❓: 39 rows. They need the owner browser checks listed in `REMAINING.md` (P2).
+- Of those, Verified live ✅: 6 rows (health, home page, admin status gate, hub content migration 0011, events migrations 0012 and 0013, react-router 7.18.7).
+- Deployed but Verified live ❓: 38 rows. They need the owner browser checks listed in `REMAINING.md` (P2).
 - Requested but not built (❌): 12 rows, plus the 38 owner-decision rows as one row, plus the PR 62 docs row (partly done).
 
 ## Branches
@@ -105,6 +105,7 @@ Fixes: PR 62 docs row set to ❌ with detail; PR 62 feature row note reworded; b
 - Evidence: backup `/var/backups/communities-pre-9dcd1a3-20261205-142805` (`db.dump` 154792 bytes, `app-release.tgz` 18 MB). Installer: "USAM Communities f648848 installed". Health through nginx: `gitSha` `f648848cf2eb`. Home page: HTTP 200. `migrate.js status`: 0011, 0012, 0013 applied.
 - `f648848` is `9dcd1a3` plus only the `docs/closeout` merges (`git diff --stat 9dcd1a3 f648848` lists only `docs/closeout`). So PRs 42 to 62 are live.
 - chat-3 public checks after the deploy: `/api/v1/health` gives `gitSha` `f648848cf2eb` (`startedAt` 2026-12-05T14:28:32Z); `/` and `/participation` give 200; `/api/v1/admin/status` gives 401 signed out.
-- Changes in this file: header now says live = `f648848`; the 17 rows for PRs 42 to 62 moved from Deployed ❌ to ✅; Verified live ✅ added only for the health, home page, admin status gate, migration 0011 and migrations 0012 and 0013 rows; all other rows stay ❓ and are P2 owner browser checks.
+- Changes in this file: header now says live = `f648848`; the 17 rows for PRs 42 to 62 moved from Deployed ❌ to ✅; Verified live ✅ added only for the health, home page, admin status gate, migration 0011, migrations 0012 and 0013, and react-router rows; all other rows stay ❓ and are P2 owner browser checks.
+- More live facts (chat-3): the service is active. `npm ls` shows `react-router-dom@7.18.7` with `react-router@7.18.7` under it, so the security bump is live (PR 49 row now Verified live ✅). The last 10 minutes of the journal have no ERROR, only a systemd note about StartLimitIntervalSec.
 - Not changed: `EVENTS_ENABLED` stays off (owner decision). `PAYMENTS_ENABLED` and `PAYMOB_ENABLED` stay off.
-- Not checked in this update: `/help`, `/privacy`, `/api/v1/hub-content`, `/api/v1/admin/health`, installed react-router version, signed-in screens, migration `down` path. Not re-read in code.
+- Not checked in this update: `/help`, `/privacy`, `/api/v1/hub-content`, `/api/v1/admin/health`, signed-in screens, migration `down` path. Not re-read in code.

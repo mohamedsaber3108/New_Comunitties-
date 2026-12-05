@@ -4,7 +4,7 @@ Live `f648848cf2eb` (deployed 2026-12-05 14:28 UTC; product code equals `9dcd1a3
 
 ## Owner browser checks (P2)
 
-These rows are deployed but Verified live is ❓. Health, home page, `/participation`, the admin status 401 gate and migrations 0011 to 0013 are already proven (see `CHECKLIST.md`).
+These rows are deployed but Verified live is ❓. Health, home page, `/participation`, the admin status 401 gate migrations 0011 to 0013, react-router 7.18.7, the active service and a clean journal (no ERROR in the last 10 minutes) are already proven (see `CHECKLIST.md`).
 
 | Item | Kind | Priority | Size | What it needs |
 |---|---|---|---|---|
@@ -13,7 +13,6 @@ These rows are deployed but Verified live is ❓. Health, home page, `/participa
 | Motion with reduced motion on and off: dialog scale-in, list stagger, chart draw (FE-05, PR 62) | owner browser check | P2 | S | Owner eye check |
 | Shared dialog, tabs, toast and states (SHC-02 to SHC-04); contrast and tokens (FE-06b, FE-09) | owner browser check | P2 | S | Owner eye check, 320 px and dark mode included |
 | Public and admin URL codes not yet read: `/api/v1/hub-content` (200 expected), `/api/v1/admin/health` (401 expected) | owner browser check | P2 | S | Owner runs the section 3 commands in `VERIFY_COMMANDS.md` |
-| Installed react-router version reads 7.18.7 (PR 49) | owner browser check | P2 | S | Owner runs sheet step 2C |
 
 ## Not built (parked or not started)
 
@@ -66,4 +65,4 @@ No feature branch is unmerged. The closeout branches from pass 1 and pass 2 are 
 | TST-11 staging journeys | owner decision | P3 | M | staging host |
 | AUD-02 mentions, AUD-03 split main.jsx, AUD-04 pen test, AUD-05 shared rate store, AUD-06 MFA gaps, AUD-08 Dependabot, AUD-12 branch protection | owner decision | P3 | L | see `AUDIT_ROWS_O19-14a.md` |
 
-Total listed rows: 6 owner browser checks, 20 not built, 1 not merged (docs), 17 owner decision groups = 44 lines (the 38 matrix owner-decision rows are grouped). Not deployed: 0.
+Total listed rows: 5 owner browser checks, 20 not built, 1 not merged (docs), 17 owner decision groups = 43 lines (the 38 matrix owner-decision rows are grouped). Not deployed: 0.
