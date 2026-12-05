@@ -1,13 +1,18 @@
 # Communities: remaining work (2026-12-05)
 
-Live `6739965de546`. Main `9dcd1a3`. Nothing here was built in this closeout.
+Live `f648848cf2eb` (deployed 2026-12-05 14:28 UTC; product code equals `9dcd1a3`, only `docs/closeout` differs). Main `f648848`. Nothing here was built in this closeout. Nothing is waiting to be deployed.
 
-## Not deployed
+## Owner browser checks (P2)
+
+These rows are deployed but Verified live is ❓. Health, home page, `/participation`, the admin status 401 gate migrations 0011 to 0013, react-router 7.18.7, the active service and a clean journal (no ERROR in the last 10 minutes) are already proven (see `CHECKLIST.md`).
 
 | Item | Kind | Priority | Size | What it needs |
 |---|---|---|---|---|
-| Deploy main `9dcd1a3` (PRs 42 to 62, migrations 0011 to 0013, react-router 7.18.7) | not deployed | P1 | M | Owner runs `DEPLOY_NOW_9dcd1a3_part1` to `part3`. Health must then read `9dcd1a3`. Keep `EVENTS_ENABLED` and `PAYMOB_ENABLED` off |
-| Live checks after the deploy (sheet 3A and 3B) | not deployed | P1 | S | Owner pastes results to chat-3. No feature-level live check exists yet for any PR |
+| Walk the live site: intro and logo (FE-08, UI-01), Back button and admin tabs in the address (FE-01, FE-01b), moderation screens and mute view (ADM-06), `/help` and `/privacy` (NF-15, NF-16), first-run tour (FE-10), member filters (NF-03), emoji picker (SHC-05) | owner browser check | P2 | M | Owner or a tester with a browser |
+| Signed-in admin: status and inbox (ADM-11, ADM-12), Cmd+K palette (ADM-09), hub content edit with draft, preview, publish, rollback (ADM-14), export centre (ADM-13), community health (ADM-10), role and audit screens (ADM-01) | owner browser check | P2 | M | Owner with an admin account; staff MFA on (`REQUIRE_ADMIN_MFA`) |
+| Motion with reduced motion on and off: dialog scale-in, list stagger, chart draw (FE-05, PR 62) | owner browser check | P2 | S | Owner eye check |
+| Shared dialog, tabs, toast and states (SHC-02 to SHC-04); contrast and tokens (FE-06b, FE-09) | owner browser check | P2 | S | Owner eye check, 320 px and dark mode included |
+| Public and admin URL codes not yet read: `/api/v1/hub-content` (200 expected), `/api/v1/admin/health` (401 expected) | owner browser check | P2 | S | Owner runs the section 3 commands in `VERIFY_COMMANDS.md` |
 
 ## Not built (parked or not started)
 
@@ -31,18 +36,18 @@ Live `6739965de546`. Main `9dcd1a3`. Nothing here was built in this closeout.
 | Docs for PR 62: add an entry to `CHANGELOG_SINCE_START.md`; fix matrix line 25 ("#62 and later: none") | not built | P2 | S | Lead. PRS.md, DEPLOY_BATCH.md and the FE-05 matrix row already have PR 62 |
 | Moderation: single toast slot, days-field hint placement | not built | P3 | S | parked by chat-3 (PRS.md line 88) |
 | O19-14a: read the previous audit uploads row by row, add missing rows to the matrix | not built | P3 | S | queued in PRS.md |
-| Land `docs/closeout` on main (branch `origin/closeout/2026-12-05`, and pass 2) | not merged | P2 | S | Lead merges one of them; docs only |
+| Land this update branch `closeout/2026-12-05-live` on main (docs only) | not merged | P2 | S | Lead merges it. Pass 1 and pass 2 docs are already on main in `f648848` |
 | Lint count and docs:api count after PR 61 not recorded | not built | P3 | S | run `npm run lint` and `npm run docs:api` |
 
 ## Not merged
 
-No feature branch is unmerged. The only listed branch is `origin/closeout/2026-12-05` (docs only), see the first row above in this file's "Land docs/closeout" line. No branch is open as a PR in PRS.md.
+No feature branch is unmerged. The closeout branches from pass 1 and pass 2 are merged (PR 64 is in `f648848`). The only open branch is `closeout/2026-12-05-live` (docs only), see the "Land this update branch" row above. No branch is open as a PR in PRS.md.
 
 ## Owner decision
 
 | Item | Kind | Priority | Size | What it needs |
 |---|---|---|---|---|
-| Turn on `EVENTS_ENABLED` | owner decision | P2 | S | only after the 9dcd1a3 deploy and its live checks pass |
+| Turn on `EVENTS_ENABLED` | owner decision | P2 | S | off on live. Migrations 0012 and 0013 are applied. Owner decides when; turn on only after the owner browser checks pass |
 | ADM-15 plan prices, ADM-16 finance, NF-09 to NF-11, NF-19 | owner decision | P2 | L | money, provider (D3), no invented prices |
 | NF-10 real Paymob checkout, SEC-12 payment security | owner decision | P2 | L | provider choice; `PAYMENTS_ENABLED` stays off |
 | O19-10a wallet, O19-10b points | owner decision | P3 | L | one shared service, rules |
@@ -60,4 +65,4 @@ No feature branch is unmerged. The only listed branch is `origin/closeout/2026-1
 | TST-11 staging journeys | owner decision | P3 | M | staging host |
 | AUD-02 mentions, AUD-03 split main.jsx, AUD-04 pen test, AUD-05 shared rate store, AUD-06 MFA gaps, AUD-08 Dependabot, AUD-12 branch protection | owner decision | P3 | L | see `AUDIT_ROWS_O19-14a.md` |
 
-Total listed rows: 2 not deployed, 20 not built, 1 not merged (docs), 17 owner decision groups = 40 lines (the 38 matrix owner-decision rows are grouped).
+Total listed rows: 5 owner browser checks, 20 not built, 1 not merged (docs), 17 owner decision groups = 43 lines (the 38 matrix owner-decision rows are grouped). Not deployed: 0.
