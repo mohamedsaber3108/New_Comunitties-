@@ -28,7 +28,7 @@ Migrations (read only):
 sudo -u usam bash -c "set -a; . /etc/usam-communities/env; set +a; cd /opt/usam-communities/app; /opt/usam-communities/node/bin/node server/migrate.js status"
 ```
 
-Expect: before deploy 0001 to 0010 applied. After deploy 0001 to 0013 applied.
+Expect (matches `DEPLOY_NOW_9dcd1a3_part1.md` line 52 and part 2 line 15): before deploy 0001 to 0010 applied. After deploy 0001 to 0013 applied.
 
 ## 3. Public checks
 
