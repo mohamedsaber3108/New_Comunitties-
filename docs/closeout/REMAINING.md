@@ -66,3 +66,12 @@ No feature branch is unmerged. The closeout branches from pass 1 and pass 2 are 
 | AUD-02 mentions, AUD-03 split main.jsx, AUD-04 pen test, AUD-05 shared rate store, AUD-06 MFA gaps, AUD-08 Dependabot, AUD-12 branch protection | owner decision | P3 | L | see `AUDIT_ROWS_O19-14a.md` |
 
 Total listed rows: 5 owner browser checks, 20 not built, 1 not merged (docs), 17 owner decision groups = 43 lines (the 38 matrix owner-decision rows are grouped). Not deployed: 0.
+
+## Frozen work in flight (owner freeze)
+
+Read from the GitHub API (read-only): 0 open pull requests; all 65 pull requests ever opened are merged. Every remote branch except `docs/technical-report-v2` is merged into main.
+
+- Technical report v2 (full platform): branch `docs/technical-report-v2`, docs only (`docs/TECHNICAL_REPORT.md` and this file). Committed locally, not published. Left: chat-3 publishes it and opens the pull request.
+- Closeout branch `closeout/2026-12-05-live`: merged as PR 65. The "Land this update branch" row above is done.
+- No code branch holds unmerged feature work. No item given by chat-3 for this project.
+- Parked items (COM-FE-02c, AUD-01, AUD-07, AUD-10, ADM-06b and the other "Not built" rows above) have no branch and no pull request. They are listed above, not in flight.
