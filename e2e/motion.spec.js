@@ -42,9 +42,12 @@ test("motion tokens load and a page change fades the page in", async ({ browser 
   await expect(page).toHaveURL(/\/pricing$/);
   expect(await page.evaluate(() => window.__noReload)).toBe(true);
   await expect.poll(() => page.evaluate(() => window.__fades)).toBe(1);
+  // Motion PR 1: a client-side page change also rises 8px.
+  await expect(main).toHaveClass(/page-rise/);
+  expect(await main.evaluate((m) => getComputedStyle(m).animationName)).toBe("usam-fade-in, usam-page-rise");
   // After the fade, main keeps no opacity fill (no lasting stacking context).
   await expect.poll(() => main.evaluate((m) => getComputedStyle(m).opacity)).toBe("1");
-  expect(await main.evaluate((m) => getComputedStyle(m).animationFillMode)).toBe("backwards");
+  expect(await main.evaluate((m) => getComputedStyle(m).animationFillMode)).toBe("backwards, backwards");
 
   // Hover uses the token.
   const btn = page.locator(".button").first();

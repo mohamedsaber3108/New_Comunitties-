@@ -16,6 +16,14 @@
   --usam-motion-distance-rise: 8px;
   --usam-motion-distance-slide: 16px;
   --usam-motion-dialog-scale-from: 0.96;
+
+  /* Spring presets. Mirrored in src/motion/motionTokens.js. */
+  --usam-spring-soft: 140 20 1; /* stiffness damping mass */
+  --usam-spring-snappy: 380 30 0.8;
+
+  /* Scroll motion. */
+  --usam-scroll-reveal-distance: 16px;
+  --usam-scroll-reveal-margin: 40px;
 }
 
 @media (prefers-reduced-motion: reduce) {

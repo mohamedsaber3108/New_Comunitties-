@@ -29,6 +29,7 @@
     "cookie-parser": "^1.4.7",
     "express": "^5.2.1",
     "lucide-react": "^0.468.0",
+    "motion": "^14.14.0",
     "mysql2": "^3.15.3",
     "pg": "8.23.1",
     "pg-hstore": "2.3.4",
