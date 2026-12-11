@@ -84,7 +84,7 @@ import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, Toast
 import "./styles/fonts.css";
 // Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
 import "./styles/motion-tokens.css";
-import { CountUp, Magnetic, Marquee, MotionProvider, useScrollReveal } from "./motion/index.js";
+import { Burst, CountUp, Magnetic, Marquee, MorphIcon, MotionProvider, useScrollReveal } from "./motion/index.js";
 import "./motion/motion.css";
 import { useLenis } from "./landing/useLenis.js";
 import { HeroScene } from "./landing/HeroScene.jsx";
@@ -1348,6 +1348,8 @@ function CommunityDetail() {
   // The ref blocks a second click in the same tick; the state disables the button.
   const joinBusy = React.useRef(false);
   const [joining, setJoining] = useState(false);
+  // Motion PR 5: joining bursts confetti from the button.
+  const [joinedBurst, setJoinedBurst] = useState(0);
   if (!item) return <NotFound />;
   const Icon = item.icon;
   async function membership() {
@@ -1362,7 +1364,10 @@ function CommunityDetail() {
       });
       setRefresh((x) => x + 1);
       if (data?.joined) setToast(L("غادرت المجتمع", "You left the community"));
-      else celebrate(L("أهلًا بك في المجتمع", "Welcome to the community"));
+      else {
+        setJoinedBurst((n) => n + 1);
+        celebrate(L("أهلًا بك في المجتمع", "Welcome to the community"));
+      }
     } catch (e) {
       setToast(e.message);
     } finally {
@@ -1383,9 +1388,10 @@ function CommunityDetail() {
               <span>{L(item.ar, item.en)}</span>
               <h1>{item.name}</h1>
               <p>{L(item.descAr, item.descEn)}</p>
-              <button className="button button-dark" onClick={membership} disabled={joining} aria-disabled={joining} aria-busy={joining}>
+              <button className="button button-dark join-button" onClick={membership} disabled={joining} aria-disabled={joining} aria-busy={joining}>
                 {data?.joined ? t.leave : t.join}
-                <ArrowUpLeft size={17} />
+                <MorphIcon done={!!data?.joined} idle={<ArrowUpLeft size={17} />} doneIcon={<Check size={17} />} />
+                <Burst fire={joinedBurst} kind="confetti" />
               </button>
             </div>
             <div className="big-community-icon">
@@ -1565,7 +1571,7 @@ function AppShell({ children }) {
             <Icon size={19} strokeWidth={1.8} />
             {label}
             {badge[to] > 0 && (
-              <span className="unread-badge side-badge" data-testid={`badge-${to.slice(1)}`}>
+              <span key={badge[to]} className="unread-badge side-badge" data-testid={`badge-${to.slice(1)}`}>
                 {badge[to] > 99 ? "99+" : badge[to]}
               </span>
             )}
@@ -2303,12 +2309,38 @@ function PostImages({ images }) {
     </div>
   );
 }
+// How recent your own post must be to slide in when a list first mounts.
+const JUST_POSTED_MS = 15000;
 function PostList({ posts, onChange, stagger }) {
   const { user, setToast } = useApp();
   const [t, L] = useText();
   const askSignIn = useAskSignIn();
+  // Motion PR 5: a like pops the heart and bursts a few sparks.
+  const [bursts, setBursts] = useState({});
+  // Posts that arrive at the top after the list first showed (a new post,
+  // a refresh) slide in with a highlight. Load more adds at the end, so it
+  // never counts.
+  const [known, setKnown] = useState(() => ({ ids: new Set(posts.map((p) => p.id)), fresh: new Set() }));
+  const lead = [];
+  for (const p of posts) {
+    if (known.ids.has(p.id)) break;
+    lead.push(p.id);
+  }
+  const unseen = posts.filter((p) => !known.ids.has(p.id));
+  if (unseen.length) {
+    const ids = new Set(known.ids);
+    const fresh = new Set(known.fresh);
+    unseen.forEach((p) => ids.add(p.id));
+    if (known.ids.size) lead.forEach((id) => fresh.add(id));
+    setKnown({ ids, fresh });
+  }
+  // Your own post from the last few seconds also counts, for the case where
+  // the list was empty and only now mounts with it.
+  const [mountedAt] = useState(() => Date.now());
+  const justPosted = (p) => p.own && new Date(p.createdAt).getTime() > mountedAt - JUST_POSTED_MS;
   async function toggle(p, type) {
     if (!user) return askSignIn();
+    if (type === "reaction" && !p.liked) setBursts((b) => ({ ...b, [p.id]: (b[p.id] || 0) + 1 }));
     try {
       await api(`/posts/${p.id}/${type}`, {
         method: (type === "reaction" ? p.liked : p.saved) ? "DELETE" : "PUT",
@@ -2323,7 +2355,7 @@ function PostList({ posts, onChange, stagger }) {
       {posts.map((p, i) => {
         const st = stagger?.(p.id, i);
         return (
-        <article className={`post-card${st?.className || ""}`} style={st?.style} key={p.id}>
+        <article className={`post-card${st?.className || ""}${known.fresh.has(p.id) || justPosted(p) ? " post-new" : ""}`} style={st?.style} key={p.id}>
           <div className="post-top">
             <Link to={`/members/${p.author?.username}`} className="avatar">
               {p.author?.name?.charAt(0) || "U"}
@@ -2363,9 +2395,13 @@ function PostList({ posts, onChange, stagger }) {
           <div className="post-actions">
             <button
               onClick={() => toggle(p, "reaction")}
-              className={p.liked ? "selected" : ""}
+              className={`post-react${p.liked ? " selected" : ""}`}
+              aria-pressed={!!p.liked}
             >
-              <Heart size={17} fill={p.liked ? "currentColor" : "none"} />
+              <span className={bursts[p.id] ? "usam-pop" : ""} key={bursts[p.id] || 0}>
+                <Heart size={17} fill={p.liked ? "currentColor" : "none"} />
+              </span>
+              <Burst fire={bursts[p.id] || 0} />
               {p.reactionsCount}
             </button>
             <Link to={`/posts/${p.id}`}>
