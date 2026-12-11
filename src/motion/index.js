@@ -10,3 +10,6 @@ export { useScrollReveal } from "./useScrollReveal.js";
 export { CountUp } from "./CountUp.jsx";
 export { Magnetic } from "./Magnetic.jsx";
 export { Marquee } from "./Marquee.jsx";
+export { Burst } from "./Burst.jsx";
+export { MorphIcon } from "./MorphIcon.jsx";
+export { LottieStage } from "./LottieStage.jsx";

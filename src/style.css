@@ -1064,16 +1064,36 @@ strong {
   display: grid;
   gap: var(--space-3);
 }
+/* Skeleton shimmer: a light band slides across (transform only). */
 .skeleton {
+  position: relative;
+  overflow: hidden;
   height: 170px;
-  background: linear-gradient(100deg, var(--soft), var(--surface), var(--soft));
-  background-size: 200% 100%;
-  animation: shimmer 1.5s infinite;
+  background: var(--soft);
   border: 1px solid var(--line);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--surface) 70%, transparent) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: shimmer 1.5s ease-in-out infinite;
+}
+[dir="rtl"] .skeleton::after {
+  animation-direction: reverse;
 }
 @keyframes shimmer {
   to {
-    background-position-x: -200%;
+    transform: translateX(100%);
+  }
+}
+/* The global reduced rule shortens every animation to 0.01ms; an endless
+   loop would then flicker, so the shimmer stops instead. */
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after {
+    animation: none;
+    display: none;
   }
 }
 /* SHC-03: the region holds up to 3 toasts, newest at the bottom. It sits above
@@ -1106,7 +1126,8 @@ strong {
   gap: 10px;
   align-items: center;
   font-size: 14px;
-  animation: usam-toast-in var(--usam-motion-duration-dialog) var(--usam-motion-easing-standard) backwards;
+  /* Springs in: a small overshoot, then settles (motion PR 5). */
+  animation: usam-toast-in calc(var(--usam-motion-duration-dialog) * 2) var(--usam-easing-spring) backwards;
 }
 /* FE-09 (COM-FE-06): every toast rises in; a success toast (joined,
    registered, posted) draws a ring and a tick and bursts six dots once.
@@ -3290,9 +3311,10 @@ strong {
     transform: scaleX(0);
   }
 }
+/* The kit scale-in, with a spring curve (motion PR 5). */
 .admin-palette-box,
 .tour-card {
-  animation: usam-dialog-in var(--usam-motion-duration-dialog) var(--usam-motion-easing-standard) backwards;
+  animation: usam-dialog-in calc(var(--usam-motion-duration-dialog) * 1.5) var(--usam-easing-spring) backwards;
 }
 /* The script adds .usam-stagger (with --i = 0..7) only to the first 8 cards of
    the first load, so Load more and filter changes never stagger. */
