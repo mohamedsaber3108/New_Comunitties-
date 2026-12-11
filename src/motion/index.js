@@ -6,3 +6,7 @@ export { Stagger } from "./Stagger.jsx";
 export { MotionProvider } from "./MotionProvider.jsx";
 export { Tilt } from "./Tilt.jsx";
 export { useDeviceTier, readDeviceTier, useMedia } from "./useDeviceTier.js";
+export { useScrollReveal } from "./useScrollReveal.js";
+export { CountUp } from "./CountUp.jsx";
+export { Magnetic } from "./Magnetic.jsx";
+export { Marquee } from "./Marquee.jsx";

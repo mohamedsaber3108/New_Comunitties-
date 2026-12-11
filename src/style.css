@@ -457,15 +457,60 @@ strong {
     sans-serif;
   letter-spacing: 0.14em;
 }
-.ticker div {
-  min-width: max-content;
-  animation: marquee 35s linear infinite;
+/* The ticker is a Marquee (src/motion): it pauses on hover and focus and
+   stops under reduced motion. */
+.ticker .usam-marquee-track {
+  --usam-marquee-duration: 70s;
+}
+.ticker li {
+  padding-inline-start: 35px;
 }
 .ticker span {
   color: #d9ad47;
   font-size: 24px;
-  padding: 0 35px;
+  padding-inline-start: 35px;
   vertical-align: middle;
+}
+/* Landing stats band and ecosystem marquee. */
+.landing-stats {
+  padding-block: 80px;
+}
+.landing-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 24px;
+  margin: 0 0 48px;
+}
+.landing-stats-grid > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 6px;
+  padding-block-start: 18px;
+  border-top: 1px solid var(--line);
+}
+.landing-stats-grid dd {
+  margin: 0;
+  font:
+    800 clamp(40px, 4.4vw, 64px) / 1 "Manrope",
+    sans-serif;
+  letter-spacing: -0.04em;
+  color: var(--ink);
+}
+:lang(ar) .landing-stats-grid dd {
+  letter-spacing: 0;
+}
+.landing-stats-grid dt {
+  color: var(--muted);
+  font-weight: 700;
+}
+.landing-partners li {
+  padding: 12px 28px;
+  margin-inline-end: 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-weight: 700;
+  white-space: nowrap;
 }
 @keyframes marquee {
   to {

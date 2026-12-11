@@ -1,0 +1,81 @@
+/* Shared motion primitives (src/motion). Timings from motion-tokens.css.
+   Only transform, opacity and filter animate. */
+
+/* useScrollReveal: hidden only once the hook is ready, so no-JS shows all. */
+.usam-reveal-ready [data-reveal]:not([data-revealed]) {
+  opacity: 0;
+  transform: translateY(var(--usam-scroll-reveal-distance));
+}
+.usam-reveal-ready [data-reveal] {
+  transition:
+    opacity var(--usam-motion-duration-page-fade) var(--usam-motion-easing-standard),
+    transform var(--usam-motion-duration-page-fade) var(--usam-motion-easing-standard);
+  transition-delay: calc(var(--reveal-i, 0) * var(--usam-motion-duration-stagger));
+}
+@media (prefers-reduced-motion: reduce) {
+  .usam-reveal-ready [data-reveal]:not([data-revealed]) {
+    transform: none;
+  }
+}
+
+/* Marquee: two copies of the list slide by one copy width. */
+.usam-marquee {
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+.usam-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: usam-marquee var(--usam-marquee-duration) linear infinite;
+}
+.usam-marquee.speed-fast .usam-marquee-track {
+  animation-duration: calc(var(--usam-marquee-duration) / 2);
+}
+.usam-marquee:hover .usam-marquee-track,
+.usam-marquee:focus-within .usam-marquee-track {
+  animation-play-state: paused;
+}
+[dir="rtl"] .usam-marquee-track {
+  animation-direction: reverse;
+}
+.usam-marquee-list {
+  display: flex;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.usam-marquee-list li {
+  flex: none;
+}
+@keyframes usam-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .usam-marquee {
+    mask-image: none;
+    -webkit-mask-image: none;
+  }
+  .usam-marquee-track {
+    animation: none;
+    width: auto;
+  }
+  .usam-marquee-list {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .usam-marquee-list[aria-hidden="true"] {
+    display: none;
+  }
+}
+
+/* Tilt and magnetic surfaces keep their 3D context. */
+.usam-tilt {
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.usam-countup {
+  font-variant-numeric: tabular-nums;
+}
