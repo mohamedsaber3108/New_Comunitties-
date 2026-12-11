@@ -124,6 +124,10 @@
 .hero-copy > p.hero-in {
   animation-name: usam-hero-rise-only;
 }
+/* The CTAs only fade: they never move, so they can be clicked at once. */
+.hero-actions.hero-in {
+  animation-name: usam-fade-in;
+}
 @keyframes usam-hero-rise-only {
   from {
     transform: translateY(var(--usam-motion-distance-slide));
