@@ -24,6 +24,20 @@
   /* Scroll motion. */
   --usam-scroll-reveal-distance: 16px;
   --usam-scroll-reveal-margin: 40px;
+
+  /* Landing hero, Act 1 (about 1.6 s in all). */
+  --usam-hero-word-duration: 640ms;
+  --usam-hero-word-stagger: 55ms;
+  --usam-hero-copy-duration: 420ms;
+  --usam-hero-copy-stagger: 70ms;
+  --usam-hero-thread-delay: 380ms;
+  --usam-hero-thread-duration: 820ms;
+  --usam-hero-card-delay: 820ms;
+  --usam-hero-card-stagger: 90ms;
+  --usam-hero-float-duration: 7s;
+  --usam-hero-mesh-duration: 26s;
+  --usam-hero-spark-duration: 3.2s;
+  --usam-hero-parallax-max: 12px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -36,5 +50,14 @@
     --usam-motion-duration-stagger: 0.01ms;
     --usam-motion-duration-chart-draw: 0.01ms;
     --usam-motion-duration-hero: 0.01ms;
+    --usam-hero-word-duration: 0.01ms;
+    --usam-hero-word-stagger: 0ms;
+    --usam-hero-copy-duration: 0.01ms;
+    --usam-hero-copy-stagger: 0ms;
+    --usam-hero-thread-delay: 0ms;
+    --usam-hero-thread-duration: 0.01ms;
+    --usam-hero-card-delay: 0ms;
+    --usam-hero-card-stagger: 0ms;
+    --usam-hero-parallax-max: 0px;
   }
 }
