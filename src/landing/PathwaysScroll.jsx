@@ -1,0 +1,216 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { m } from "motion/react";
+import { Tilt, motionTokens, useDeviceTier, useMedia, useMotionPrefs } from "../motion/index.js";
+import "./pathways.css";
+
+// Landing Acts 2 and 3. Loaded lazily (own chunk with GSAP).
+//
+// Act 2 (wide screens, full tier, no reduced motion): the section pins for
+// about 200vh. The four cards travel in from where the hero cards float
+// and settle into a 2x2 grid; then each card takes its turn as the active
+// one and shows its value, with live numbers when the API has them.
+// Progress dots show the active card.
+// Act 3: once the pin releases (and always on the static fallback) the
+// cards lift and tilt on hover or focus and reveal their CTA.
+// Fallback (reduced motion, low-end device, narrow screen): a static grid
+// with everything shown. All content is in the DOM in every mode, so it
+// reads without animation and every link stays in the tab order.
+
+// Where each card starts, as a share of the viewport, before it travels
+// into the grid (roughly the hero card spots, above the section).
+const FROM = [
+  { x: -0.18, y: -0.55, r: -8 },
+  { x: 0.2, y: -0.62, r: 7 },
+  { x: -0.22, y: -0.28, r: 6 },
+  { x: 0.24, y: -0.3, r: -6 },
+];
+
+function useLiveStats(pathways, loadStats) {
+  const [stats, setStats] = useState({});
+  useEffect(() => {
+    let alive = true;
+    Promise.all(pathways.map((p) => loadStats(p.slug).catch(() => null))).then((rows) => {
+      if (!alive) return;
+      const next = {};
+      rows.forEach((row, i) => {
+        if (row) next[pathways[i].slug] = row;
+      });
+      setStats(next);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [pathways, loadStats]);
+  return stats;
+}
+
+export default function PathwaysScroll({ L, title, body, pathways, loadStats }) {
+  const rootRef = useRef(null);
+  const pinRef = useRef(null);
+  const { reduced, rtl } = useMotionPrefs();
+  const tier = useDeviceTier();
+  const wide = useMedia("(min-width: 801px)");
+  const canPin = !reduced && tier === "full" && wide;
+  const [mode, setMode] = useState("static");
+  const [active, setActive] = useState(-1);
+  const stats = useLiveStats(pathways, loadStats);
+
+  useEffect(() => {
+    if (!canPin) return undefined;
+    let alive = true;
+    let mm = null;
+    Promise.all([import("gsap"), import("gsap/ScrollTrigger")]).then(([{ gsap }, { ScrollTrigger }]) => {
+      if (!alive || !rootRef.current) return;
+      gsap.registerPlugin(ScrollTrigger);
+      mm = gsap.matchMedia();
+      // matchMedia undoes everything when reduced motion turns on or the
+      // screen gets narrow, and restores the static grid.
+      mm.add("(prefers-reduced-motion: no-preference) and (min-width: 801px)", () => {
+        const slots = gsap.utils.toArray(".pathway-slot", rootRef.current);
+        const { pinLength, scrub, enterShare } = motionTokens.scroll;
+        const dir = rtl ? -1 : 1;
+        // Pin below the sticky site header.
+        const offset = document.querySelector(".site-header")?.offsetHeight || 0;
+        rootRef.current.style.setProperty("--pin-offset", `${offset}px`);
+        setMode("pinned");
+        // Keyboard: focusing a card before the cards have arrived jumps to
+        // the point where the grid is in place, so the focused card shows.
+        const onFocusIn = () => {
+          const st = tl.scrollTrigger;
+          if (st && st.progress < enterShare) window.scrollTo(0, st.start + (st.end - st.start) * enterShare);
+        };
+        rootRef.current.addEventListener("focusin", onFocusIn);
+        const tl = gsap.timeline({
+          scrollTrigger: {
+            trigger: rootRef.current,
+            pin: pinRef.current,
+            start: `top top+=${offset}`,
+            end: pinLength,
+            scrub,
+            onUpdate(self) {
+              const p = self.progress;
+              // Until the cards have arrived they take no clicks, so a card
+              // on its way in never covers the hero buttons.
+              rootRef.current?.toggleAttribute("data-entered", p >= enterShare);
+              const next = p < enterShare ? -1 : Math.min(3, Math.floor(((p - enterShare) / (1 - enterShare)) * 4));
+              setActive(next);
+            },
+            onLeave: () => setActive(-1),
+            onLeaveBack: () => setActive(-1),
+          },
+        });
+        tl.from(slots, {
+          x: (i) => FROM[i].x * window.innerWidth * dir,
+          y: (i) => FROM[i].y * window.innerHeight,
+          rotate: (i) => FROM[i].r * dir,
+          scale: 0.6,
+          opacity: 0,
+          duration: enterShare,
+          ease: "power2.out",
+          stagger: motionTokens.duration.stagger,
+        });
+        tl.to({}, { duration: 1 - enterShare });
+        return () => {
+          rootRef.current?.removeEventListener("focusin", onFocusIn);
+          rootRef.current?.removeAttribute("data-entered");
+          setMode("static");
+          setActive(-1);
+        };
+      });
+    });
+    return () => {
+      alive = false;
+      mm?.revert();
+    };
+  }, [canPin, rtl]);
+
+  const pinned = mode === "pinned";
+  return (
+    <section
+      ref={rootRef}
+      className={`pathways${pinned ? " is-pinned" : " is-static"}`}
+      data-mode={mode}
+      data-active={active}
+      aria-labelledby="pathways-title"
+    >
+      <div ref={pinRef} className="pathways-pin">
+        <div className="pathways-inner wrap">
+          <header className="pathways-head">
+            <h2 id="pathways-title">{title}</h2>
+            <p>{body}</p>
+          </header>
+          <ul className="pathways-grid">
+            {pathways.map((p, i) => (
+              <li key={p.slug} className="pathway-slot">
+                <PathwayCard
+                  L={L}
+                  p={p}
+                  stats={stats[p.slug]}
+                  state={!pinned || active < 0 ? "idle" : active === i ? "active" : "dim"}
+                />
+              </li>
+            ))}
+          </ul>
+          {pinned && (
+            <ol className="pathway-dots" aria-hidden="true">
+              {pathways.map((p, i) => (
+                <li key={p.slug} className={active === i ? "on" : ""} />
+              ))}
+            </ol>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PathwayCard({ L, p, stats, state }) {
+  const { reduced } = useMotionPrefs();
+  const Icon = p.icon;
+  const members = stats?.membersCount;
+  const latest = stats?.latestTitle;
+  return (
+    <Tilt className={`pathway-card tone-${p.color} state-${state}`}>
+      {(lifted) => (
+        <>
+          <div className="pathway-top">
+            <span className="pathway-icon" aria-hidden="true">
+              <Icon size={22} />
+            </span>
+            <span className="pathway-num" aria-hidden="true">
+              {p.num}
+            </span>
+          </div>
+          <h3>
+            <Link to={`/communities/${p.slug}`} className="pathway-link">
+              {p.name}
+            </Link>
+          </h3>
+          <p className="pathway-audience">{p.audience}</p>
+          <p className="pathway-desc">{p.desc}</p>
+          <dl className="pathway-stats">
+            <div>
+              <dt>{L("الأعضاء", "Members")}</dt>
+              <dd>{members > 0 ? members.toLocaleString(L("ar-EG", "en-US")) : L("كن من أوائل الأعضاء", "Be among the first")}</dd>
+            </div>
+            <div>
+              <dt>{L("آخر منشور", "Latest post")}</dt>
+              <dd className="pathway-latest">{latest || L("لا منشورات بعد. ابدأ أنت.", "No posts yet. Start the first.")}</dd>
+            </div>
+          </dl>
+          {/* Decorative: the heading link is the real link and covers the card. */}
+          <m.span
+            className="pathway-cta"
+            aria-hidden="true"
+            initial={false}
+            animate={reduced || lifted || state === "active" ? { opacity: 1, y: 0 } : { opacity: 0, y: motionTokens.distance.rise }}
+            transition={motionTokens.spring.snappy}
+          >
+            {p.cta}
+          </m.span>
+        </>
+      )}
+    </Tilt>
+  );
+}

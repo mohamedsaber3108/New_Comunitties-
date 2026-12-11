@@ -87,6 +87,17 @@ import "./styles/motion-tokens.css";
 import { MotionProvider } from "./motion/index.js";
 import { HeroScene } from "./landing/HeroScene.jsx";
 import "./landing/hero-scene.css";
+// Landing Acts 2 and 3 (with GSAP) load in their own chunk.
+const PathwaysScroll = React.lazy(() => import("./landing/PathwaysScroll.jsx"));
+// Live numbers for one landing pathway card: member count and latest post.
+async function loadPathwayStats(slug) {
+  const [c, posts] = await Promise.all([
+    api(`/communities/${encodeURIComponent(slug)}`),
+    api(`/posts?community=${encodeURIComponent(slug)}&limit=1`).catch(() => ({ items: [] })),
+  ]);
+  const body = String(posts.items?.[0]?.body || "").trim().split("\n")[0];
+  return { membersCount: c.membersCount, latestTitle: body.length > 90 ? `${body.slice(0, 89)}…` : body };
+}
 import "./style.css";
 import previewApi from "./preview-api.js";
 import { guides } from "./resources-data.js";
@@ -710,8 +721,24 @@ function PersonaCard({ item, large = false, st }) {
   );
 }
 function Home() {
-  const { user } = useApp();
+  const { user, lang } = useApp();
   const [t, L] = useText();
+  const landingPathways = React.useMemo(
+    () =>
+      personaData.map((p) => ({
+        slug: p.slug,
+        num: p.num,
+        name: p.name,
+        icon: p.icon,
+        color: p.color,
+        audience: L(p.ar, p.en),
+        desc: L(p.descAr, p.descEn),
+        cta: user ? L("استكشف ←", "Explore →") : L("انضم ←", "Join →"),
+      })),
+    // L only changes with lang.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lang, user],
+  );
   return (
     <>
       <HeroScene
@@ -757,6 +784,18 @@ function Home() {
           icon: <ArrowDown size={18} />,
         }}
       />
+      <React.Suspense fallback={<div className="pathways" style={{ minHeight: 640 }} aria-hidden="true" />}>
+        <PathwaysScroll
+          L={L}
+          title={L("مساحة واحدة، أربعة مسارات.", "One space, four pathways.")}
+          body={L(
+            "كل مسار مجتمع حي له أعضاؤه ومنشوراته. مرّر لترى ما يقدمه كل واحد.",
+            "Each pathway is a live community with its own members and posts. Scroll to see what each one offers.",
+          )}
+          pathways={landingPathways}
+          loadStats={loadPathwayStats}
+        />
+      </React.Suspense>
       <section className="ticker" aria-label="USAM pathways">
         <div>
           IDEAS <span>✳</span> PEOPLE <span>✳</span> SKILLS <span>✳</span>{" "}

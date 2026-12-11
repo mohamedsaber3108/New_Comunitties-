@@ -24,6 +24,8 @@
   /* Scroll motion. */
   --usam-scroll-reveal-distance: 16px;
   --usam-scroll-reveal-margin: 40px;
+  --usam-scroll-pin-length: 200vh; /* JS: motionTokens.scroll.pinLength */
+  --usam-tilt-max: 6deg; /* JS: motionTokens.tilt.max */
 
   /* Landing hero, Act 1 (about 1.6 s in all). */
   --usam-hero-word-duration: 640ms;
