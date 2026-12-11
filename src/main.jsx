@@ -84,13 +84,28 @@ import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, Toast
 import "./styles/fonts.css";
 // Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
 import "./styles/motion-tokens.css";
-import { MotionProvider } from "./motion/index.js";
+import { CountUp, Magnetic, Marquee, MotionProvider, useScrollReveal } from "./motion/index.js";
+import "./motion/motion.css";
+import { useLenis } from "./landing/useLenis.js";
 import { HeroScene } from "./landing/HeroScene.jsx";
 import "./landing/hero-scene.css";
 // Landing Acts 2 and 3 (with GSAP) load in their own chunk.
 const PathwaysScroll = React.lazy(() => import("./landing/PathwaysScroll.jsx"));
 // Live numbers for one landing pathway card: member count and latest post.
-async function loadPathwayStats(slug) {
+// Cached per page load, so the cards and the stats band share one request.
+const pathwayStatsCache = new Map();
+function loadPathwayStats(slug) {
+  if (!pathwayStatsCache.has(slug))
+    pathwayStatsCache.set(
+      slug,
+      fetchPathwayStats(slug).catch((e) => {
+        pathwayStatsCache.delete(slug);
+        throw e;
+      }),
+    );
+  return pathwayStatsCache.get(slug);
+}
+async function fetchPathwayStats(slug) {
   const [c, posts] = await Promise.all([
     api(`/communities/${encodeURIComponent(slug)}`),
     api(`/posts?community=${encodeURIComponent(slug)}&limit=1`).catch(() => ({ items: [] })),
@@ -739,8 +754,11 @@ function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lang, user],
   );
+  const landingRef = React.useRef(null);
+  useScrollReveal(landingRef, LANDING_REVEAL);
+  useLenis();
   return (
-    <>
+    <div className="landing" ref={landingRef}>
       <HeroScene
         L={L}
         eyebrow={L(
@@ -796,13 +814,17 @@ function Home() {
           loadStats={loadPathwayStats}
         />
       </React.Suspense>
-      <section className="ticker" aria-label="USAM pathways">
-        <div>
-          IDEAS <span>✳</span> PEOPLE <span>✳</span> SKILLS <span>✳</span>{" "}
-          OPPORTUNITY <span>✳</span> IDEAS <span>✳</span> PEOPLE{" "}
-          <span>✳</span> SKILLS <span>✳</span> OPPORTUNITY
-        </div>
-      </section>
+      <Marquee
+        className="ticker"
+        speed="fast"
+        label="USAM pathways"
+        items={["IDEAS", "PEOPLE", "SKILLS", "OPPORTUNITY"].map((w) => (
+          <>
+            {w}
+            <span aria-hidden="true">✳</span>
+          </>
+        ))}
+      />
       <section className="section wrap" id="communities">
         <SectionHead
           eyebrow={L("اختر مساحتك", "FIND YOUR SPACE")}
@@ -891,6 +913,7 @@ function Home() {
           </div>
         </div>
       </section>
+      <LandingStats L={L} lang={lang} />
       <section className="section wrap">
         <SectionHead
           eyebrow={L("داخل المنصة", "INSIDE THE HUB")}
@@ -1023,14 +1046,78 @@ function Home() {
               "Choose your community and start a conversation worth building on.",
             )}
           </p>
-          <Link className="button button-light" to={user ? "/home" : "/signup"}>
-            {user ? t.dashboard : t.signup}
-            <ArrowUpLeft />
-          </Link>
+          <Magnetic>
+            <Link className="button button-light" to={user ? "/home" : "/signup"}>
+              {user ? t.dashboard : t.signup}
+              <ArrowUpLeft />
+            </Link>
+          </Magnetic>
           <span className="cta-decor">✳</span>
         </div>
       </section>
-    </>
+    </div>
+  );
+}
+// Landing parts that reveal on scroll (useScrollReveal), by selector so the
+// markup stays as it is. The hero is never in this list: it shows at once.
+const LANDING_REVEAL = [
+  ".section-head",
+  ".persona-grid > *",
+  ".philosophy-copy > *",
+  ".step",
+  ".landing-stats-grid > *",
+  ".feature-grid > *",
+  ".integration-inner > div:first-child > *",
+  ".integration-map > *",
+  ".cta-card > :not(.cta-decor)",
+].join(", ");
+// Real numbers only: live member total plus counts from the catalogue.
+function LandingStats({ L, lang }) {
+  const [members, setMembers] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.all(personaData.map((p) => loadPathwayStats(p.slug).catch(() => null))).then((rows) => {
+      if (!alive) return;
+      const known = rows.filter(Boolean);
+      setMembers(known.length ? known.reduce((n, r) => n + (r.membersCount || 0), 0) : null);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const locale = lang === "ar" ? "ar-EG" : "en-US";
+  const items = [
+    { n: personaData.length, label: L("مجتمعات", "Communities") },
+    ...(members > 0 ? [{ n: members, label: L("عضو", "Members") }] : []),
+    { n: programs.length, label: L("برامج", "Programs") },
+    { n: rooms.length, label: L("غرف منسقة", "Curated rooms") },
+  ];
+  return (
+    <section className="section landing-stats" aria-label={L("المنصة بالأرقام", "The platform in numbers")}>
+      <div className="wrap">
+        <dl className="landing-stats-grid">
+          {items.map((it) => (
+            <div key={it.label}>
+              <dt>{it.label}</dt>
+              <dd>
+                <CountUp value={it.n} locale={locale} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <Marquee
+          className="landing-partners"
+          label={L("منظومة USAM وشركاؤها", "The USAM ecosystem and its partners")}
+          items={[
+            "USAM Education",
+            "USAM Career & Jobs",
+            "USAM Freelancing",
+            "USAM Communities",
+            ...partners.map((p) => L(p.titleAr, p.titleEn)),
+          ]}
+        />
+      </div>
+    </section>
   );
 }
 function PageHero({ eyebrow, title, body, icon: Icon }) {
