@@ -85,6 +85,8 @@ import "./styles/fonts.css";
 // Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
 import "./styles/motion-tokens.css";
 import { MotionProvider } from "./motion/index.js";
+import { HeroScene } from "./landing/HeroScene.jsx";
+import "./landing/hero-scene.css";
 import "./style.css";
 import previewApi from "./preview-api.js";
 import { guides } from "./resources-data.js";
@@ -707,180 +709,54 @@ function PersonaCard({ item, large = false, st }) {
     </Link>
   );
 }
-function HeroVisual() {
-  const [t, L] = useText();
-  return (
-    <div
-      className="hero-visual"
-      aria-label={L(
-        "تصوير لمسارات المنصة الأربعة",
-        "Illustration of the four community pathways",
-      )}
-    >
-      <div className="orbit orbit-one" />
-      <div className="orbit orbit-two" />
-      <div className="hero-visual-head">
-        <span className="tiny-dot" />
-        {L("مساحة واحدة · مسارات متعددة", "ONE SPACE · MANY PATHWAYS")}
-      </div>
-      <div className="visual-line line-a" />
-      <div className="visual-line line-b" />
-      <div className="visual-center">
-        <UsamLogo className="visual-logo on-dark" decorative />
-        <strong>COMMUNITIES</strong>
-      </div>
-      <div className="visual-chip chip-a">
-        <span className="chip-icon orange">
-          <Rocket size={18} />
-        </span>
-        <span>
-          LaunchPad<small>{L("ابنِ فكرتك", "Build an idea")}</small>
-        </span>
-      </div>
-      <div className="visual-chip chip-b">
-        <span className="chip-icon blue">
-          <PenLine size={18} />
-        </span>
-        <span>
-          FreelanceSpace<small>{L("أظهر خبرتك", "Show your craft")}</small>
-        </span>
-      </div>
-      <div className="visual-chip chip-c">
-        <span className="chip-icon purple">
-          <BriefcaseBusiness size={18} />
-        </span>
-        <span>
-          HR Connect<small>{L("اكتشف المواهب", "Find talent")}</small>
-        </span>
-      </div>
-      <div className="visual-chip chip-d">
-        <span className="chip-icon green">
-          <GraduationCap size={18} />
-        </span>
-        <span>
-          StudentZone<small>{L("ابدأ رحلتك", "Start your path")}</small>
-        </span>
-      </div>
-      <div className="visual-index">
-        01 — 04 <span>✳</span>
-      </div>
-    </div>
-  );
-}
-// FE-08 (COM-FE-05): the landing intro plays once per tab session for
-// about 5 s, can be skipped, and never plays under reduced motion.
-// Must match --usam-motion-duration-hero (shared kit, 5000ms). If the kit
-// value grows past INTRO_MS + 200, the intro is cut short (nothing hides).
-const INTRO_MS = 5000;
-const INTRO_KEY = "usam-intro-seen";
-// Ends by the timer, the Skip button or Esc. Focus moves to the first hero
-// action only when Skip itself has focus at the moment the intro ends (the
-// button then leaves the page); otherwise focus is left alone.
-function useLandingIntro(heroRef, skipRef) {
-  const [on, setOn] = useState(() => {
-    try {
-      if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
-      return !sessionStorage.getItem(INTRO_KEY);
-    } catch {
-      return false;
-    }
-  });
-  const refocus = React.useRef(false);
-  const end = React.useCallback(() => {
-    refocus.current = !!skipRef.current && document.activeElement === skipRef.current;
-    setOn(false);
-  }, [skipRef]);
-  useEffect(() => {
-    if (!on) {
-      if (refocus.current) {
-        refocus.current = false;
-        heroRef.current?.querySelector(".hero-actions a")?.focus();
-      }
-      return undefined;
-    }
-    try {
-      sessionStorage.setItem(INTRO_KEY, "1");
-    } catch {
-      /* private mode: plays again next time, harmless */
-    }
-    const id = setTimeout(end, INTRO_MS + 200);
-    const onKey = (e) => {
-      if (e.key === "Escape" && !e.defaultPrevented) end();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => {
-      clearTimeout(id);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [on, end, heroRef]);
-  return [on, end];
-}
 function Home() {
   const { user } = useApp();
   const [t, L] = useText();
-  const heroRef = React.useRef(null);
-  const skipRef = React.useRef(null);
-  const [intro, skipIntro] = useLandingIntro(heroRef, skipRef);
   return (
     <>
-      <section ref={heroRef} className={`hero wrap${intro ? " intro" : ""}`}>
-        {intro && (
-          <button
-            ref={skipRef}
-            type="button"
-            className="intro-skip"
-            aria-keyshortcuts="Escape"
-            onClick={skipIntro}
-          >
-            {L("تخطي المقدمة", "Skip intro")}
-          </button>
+      <HeroScene
+        L={L}
+        eyebrow={L(
+          "الشبكة المهنية داخل منظومة USAM",
+          "THE PROFESSIONAL NETWORK INSIDE USAM",
         )}
-        <div className="hero-copy">
-          <span className="eyebrow">
-            <span className="eyebrow-line" />
-            {L(
-              "الشبكة المهنية داخل منظومة USAM",
-              "THE PROFESSIONAL NETWORK INSIDE USAM",
-            )}
-          </span>
-          <h1>
-            {L("المكان الذي", "The place where")}
-            <br />
-            <em>{L("تلتقي فيه", "people and")}</em>
-            <br />
-            {L("الفرص.", "possibilities meet.")}
-          </h1>
-          <p>
-            {L(
-              "أربع مجتمعات، هوية مهنية واحدة. تواصل مع أشخاص يشاركونك الطموح، وانقل فكرتك أو مهارتك إلى خطوتها التالية.",
-              "Four communities, one professional identity. Meet people who share your ambition and take your idea or skill to its next step.",
-            )}
-          </p>
-          <div className="hero-actions">
-            <Link
-              className="button button-accent"
-              to={user ? "/home" : "/signup"}
-            >
-              {user ? t.dashboard : t.signup}
-              <ArrowUpLeft size={19} />
-            </Link>
-            <Link className="button button-outline" to="/communities">
-              {L("استكشف المجتمعات", "Explore communities")}
-              <ArrowDown size={18} />
-            </Link>
-          </div>
-          <div className="hero-foot">
-            <span className="asterisk">✳</span>
-            <span>
-              {L(
-                "مساحة مبنية لروّاد الأعمال، المستقلين، المؤسسات، والطلاب.",
-                "Made for founders, independents, organizations, and students.",
-              )}
-            </span>
-          </div>
-        </div>
-        <HeroVisual />
-      </section>
+        lines={[
+          { text: L("المكان الذي", "The place where") },
+          { text: L("تلتقي فيه", "people and"), em: true },
+          { text: L("الفرص.", "possibilities meet.") },
+        ]}
+        body={L(
+          "أربع مجتمعات، هوية مهنية واحدة. تواصل مع أشخاص يشاركونك الطموح، وانقل فكرتك أو مهارتك إلى خطوتها التالية.",
+          "Four communities, one professional identity. Meet people who share your ambition and take your idea or skill to its next step.",
+        )}
+        foot={L(
+          "مساحة مبنية لروّاد الأعمال، المستقلين، المؤسسات، والطلاب.",
+          "Made for founders, independents, organizations, and students.",
+        )}
+        logo={<UsamLogo className="visual-logo on-dark" decorative />}
+        pathways={personaData.map((p, n) => ({
+          slug: p.slug,
+          name: p.name,
+          icon: p.icon,
+          color: p.color,
+          tagline: [
+            L("ابنِ فكرتك", "Build an idea"),
+            L("أظهر خبرتك", "Show your craft"),
+            L("اكتشف المواهب", "Find talent"),
+            L("ابدأ رحلتك", "Start your path"),
+          ][n],
+        }))}
+        primary={{
+          to: user ? "/home" : "/signup",
+          label: user ? t.dashboard : t.signup,
+          icon: <ArrowUpLeft size={19} />,
+        }}
+        secondary={{
+          to: "/communities",
+          label: L("استكشف المجتمعات", "Explore communities"),
+          icon: <ArrowDown size={18} />,
+        }}
+      />
       <section className="ticker" aria-label="USAM pathways">
         <div>
           IDEAS <span>✳</span> PEOPLE <span>✳</span> SKILLS <span>✳</span>{" "}

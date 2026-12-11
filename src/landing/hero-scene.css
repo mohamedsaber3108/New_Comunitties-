@@ -1,0 +1,480 @@
+/* Landing hero, Act 1: "One space, four pathways".
+   Timings come from styles/motion-tokens.css (--usam-hero-*). Only
+   transform, opacity and filter animate. Under reduced motion every
+   duration is 0.01ms and the loops (mesh, float, spark) are off, so the
+   final frame shows at once. Nothing here blocks pointer input. */
+
+.hero.hero-scene {
+  /* The hero is a deep green stage in both themes, so it carries its own
+     text colours (the dark theme palette). */
+  --ink: #e9f5ef;
+  --muted: #b8cbc2;
+  --soft: #1b3e38;
+  --line: #31524b;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: block;
+  min-height: 0;
+  padding: 0;
+  gap: 0;
+  background: var(--brand-deep);
+  color: var(--ink);
+}
+.hero-grid {
+  position: relative;
+  z-index: 1;
+  min-height: 660px;
+  display: grid;
+  grid-template-columns: 1fr 1.06fr;
+  gap: 50px;
+  align-items: center;
+  padding-block: 77px 82px;
+}
+.hero.hero-scene h1 {
+  color: var(--ink);
+}
+.hero.hero-scene h1 em {
+  color: var(--brand-gold);
+}
+.hero.hero-scene .eyebrow {
+  color: var(--muted);
+}
+.hero.hero-scene .button-outline:hover:not(:disabled):not([aria-disabled="true"]) {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+/* Background: a slow gradient mesh plus a light grain. */
+.hero-mesh {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.mesh-blob {
+  position: absolute;
+  width: 62vmax;
+  height: 62vmax;
+  border-radius: 50%;
+  /* Soft radial gradients, no blur filter: a large blur repaints every
+     frame and doubled main-thread work on mobile. */
+  opacity: 0.6;
+  will-change: transform;
+  animation: usam-mesh-drift var(--usam-hero-mesh-duration) ease-in-out infinite alternate;
+}
+.mesh-a {
+  background: radial-gradient(circle, #16736dcc 0%, #16736d44 35%, transparent 68%);
+  top: -30%;
+  inset-inline-start: -18%;
+}
+.mesh-b {
+  background: radial-gradient(circle, #d9ad4755 0%, #d9ad4718 38%, transparent 66%);
+  top: 10%;
+  inset-inline-end: -25%;
+  animation-delay: calc(var(--usam-hero-mesh-duration) / -3);
+}
+.mesh-c {
+  background: radial-gradient(circle, #0e5752 0%, #0e575255 36%, transparent 64%);
+  bottom: -45%;
+  inset-inline-start: 25%;
+  animation-delay: calc(var(--usam-hero-mesh-duration) / -1.5);
+}
+.mesh-grain {
+  position: absolute;
+  inset: -50%;
+  opacity: 0.07;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+@keyframes usam-mesh-drift {
+  0% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(6%, 4%, 0) scale(1.08);
+  }
+  100% {
+    transform: translate3d(-4%, 7%, 0) scale(0.96);
+  }
+}
+
+/* Headline: each word rises out of a mask. */
+.split-word {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  /* Room for descenders and Arabic marks inside the mask. */
+  padding-block: 0.06em 0.14em;
+  margin-block: -0.06em -0.14em;
+}
+.split-word-inner {
+  display: inline-block;
+  animation: usam-word-rise var(--usam-hero-word-duration) var(--usam-motion-easing-standard)
+    calc(var(--i, 0) * var(--usam-hero-word-stagger)) backwards;
+}
+@keyframes usam-word-rise {
+  from {
+    transform: translateY(105%);
+  }
+}
+
+/* Copy and CTAs fade up after the words. The body text only rises: it
+   is often the largest text on mobile (LCP), so it is never transparent. */
+.hero-copy > p.hero-in {
+  animation-name: usam-hero-rise-only;
+}
+/* The CTAs only fade: they never move, so they can be clicked at once. */
+.hero-actions.hero-in {
+  animation-name: usam-fade-in;
+}
+@keyframes usam-hero-rise-only {
+  from {
+    transform: translateY(var(--usam-motion-distance-slide));
+  }
+}
+.hero-in {
+  animation: usam-hero-fade-up var(--usam-hero-copy-duration) var(--usam-motion-easing-standard)
+    calc(var(--d, 0) * var(--usam-hero-copy-stagger)) backwards;
+}
+.hero-after-words {
+  animation-delay: calc(
+    var(--hero-words, 6) * var(--usam-hero-word-stagger) + var(--d, 0) * var(--usam-hero-copy-stagger)
+  );
+}
+@keyframes usam-hero-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(var(--usam-motion-distance-slide));
+  }
+}
+
+/* Visual: logo core, threads, four cards. Layout is physical (ltr): the
+   picture is the same in both languages. */
+.hero-stage {
+  --px: 0;
+  --py: 0;
+  position: relative;
+  height: 560px;
+  direction: ltr;
+}
+.hero-threads {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* No non-scaling-stroke: it would break the pathLength-based dashes. */
+.thread-line,
+.thread-spark {
+  fill: none;
+  stroke-linecap: round;
+}
+.thread-line {
+  stroke: #7fe0b4;
+  stroke-opacity: 0.55;
+  stroke-width: 0.25;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: usam-thread-draw var(--usam-hero-thread-duration) var(--usam-motion-easing-standard)
+    calc(var(--usam-hero-thread-delay) + var(--t, 0) * var(--usam-hero-card-stagger)) backwards;
+}
+@keyframes usam-thread-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+/* A short light that runs along each thread, slowly. */
+.thread-spark {
+  stroke: #f6e3ad;
+  stroke-width: 0.45;
+  stroke-dasharray: 0.08 0.92;
+  stroke-dashoffset: 1;
+  opacity: 0;
+  filter: drop-shadow(0 0 1px #f6e3ad);
+  animation: usam-thread-spark var(--usam-hero-spark-duration) linear infinite;
+  animation-delay: calc(var(--usam-hero-card-delay) + var(--t, 0) * 0.7s);
+}
+@keyframes usam-thread-spark {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0.08;
+    opacity: 0;
+  }
+}
+
+.hero-core {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 168px;
+  height: 168px;
+  translate: -50% -50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+}
+.core-ring {
+  position: absolute;
+  inset: -26px;
+  border-radius: 50%;
+  border: 1px solid #7fe0b44d;
+  box-shadow:
+    0 0 40px #16736d88,
+    inset 0 0 30px #16736d55;
+  animation: usam-core-pulse 5s ease-in-out infinite;
+}
+.core-ring-2 {
+  inset: -70px;
+  border-color: #d9ad4733;
+  box-shadow: none;
+  animation-delay: -2.5s;
+}
+@keyframes usam-core-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 0.5;
+  }
+}
+.core-disc {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #16736d, #0b4b45 70%);
+  color: #fff;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-shadow: 0 19px 50px #00000055;
+  animation: usam-core-in calc(var(--usam-hero-thread-duration) * 0.8) var(--usam-motion-easing-standard) backwards;
+}
+.core-disc .usam-logo {
+  width: 92px;
+  height: auto;
+}
+.core-disc strong {
+  font:
+    800 9px "Manrope",
+    sans-serif;
+  letter-spacing: 0.18em;
+}
+@keyframes usam-core-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+.hero-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.hero-card-slot {
+  position: absolute;
+  z-index: 3;
+  /* Pointer parallax: up to --usam-hero-parallax-max, less for far cards. */
+  translate: calc(var(--px) * var(--depth, 1) * var(--usam-hero-parallax-max))
+    calc(var(--py) * var(--depth, 1) * var(--usam-hero-parallax-max));
+  transition: translate var(--usam-motion-duration-page-fade) var(--usam-motion-easing-standard);
+  animation: usam-card-in calc(var(--usam-hero-thread-duration) * 0.7) var(--usam-motion-easing-standard)
+    calc(var(--usam-hero-card-delay) + var(--t, 0) * var(--usam-hero-card-stagger)) backwards;
+}
+.pos-a {
+  top: 18%;
+  left: 2%;
+}
+.pos-b {
+  top: 12%;
+  right: 2%;
+}
+.pos-c {
+  bottom: 14%;
+  left: 0;
+}
+.pos-d {
+  bottom: 12%;
+  right: 3%;
+}
+@keyframes usam-card-in {
+  from {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+}
+.hero-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3, 12px);
+  min-width: 190px;
+  padding: 12px 16px;
+  border-radius: var(--radius-md, 12px);
+  background: color-mix(in srgb, #ffffff 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, #ffffff22);
+  box-shadow: 0 14px 40px #00000040;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--ink);
+  text-decoration: none;
+  animation: usam-card-float var(--usam-hero-float-duration) ease-in-out infinite;
+  animation-delay: calc(var(--t, 0) * -1.7s);
+  transition:
+    box-shadow var(--usam-motion-duration-hover) var(--usam-motion-easing-standard),
+    border-color var(--usam-motion-duration-hover) var(--usam-motion-easing-standard);
+}
+.hero-card:hover,
+.hero-card:focus-visible {
+  border-color: var(--tone);
+  box-shadow:
+    0 0 0 1px var(--tone),
+    0 18px 50px #00000055,
+    0 0 36px color-mix(in srgb, var(--tone) 40%, transparent);
+}
+.hero-card:focus-visible {
+  outline: var(--focus-ring-width, 3px) solid var(--brand-gold);
+  outline-offset: 3px;
+}
+@keyframes usam-card-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+.hero-card-icon {
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm, 8px);
+  background: color-mix(in srgb, var(--tone) 24%, transparent);
+  color: var(--tone-ink);
+}
+.hero-card-name {
+  display: block;
+  font:
+    800 14px "Manrope",
+    sans-serif;
+}
+.hero-card small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font:
+    600 11px "DM Sans",
+    sans-serif;
+}
+:lang(ar) .hero-card small {
+  font-family: inherit;
+}
+.tone-terracotta {
+  --tone: #dc7653;
+  --tone-ink: #ffb79c;
+}
+.tone-blue {
+  --tone: #5b9bc2;
+  --tone-ink: #a9d3ee;
+}
+.tone-violet {
+  --tone: #9a7bc4;
+  --tone-ink: #d4c0f0;
+}
+.tone-green {
+  --tone: #4fae80;
+  --tone-ink: #9fe6c1;
+}
+
+/* Arabic headings: joined letters, so no negative tracking. */
+:lang(ar) .hero.hero-scene h1 {
+  letter-spacing: 0;
+  line-height: 1.3;
+}
+
+@media (max-width: 1150px) {
+  .hero-grid {
+    gap: 25px;
+  }
+}
+@media (max-width: 800px) {
+  .hero-grid {
+    grid-template-columns: 1fr;
+    padding-block: 60px;
+    gap: 40px;
+    min-height: 0;
+  }
+  .hero-stage {
+    height: 440px;
+  }
+}
+@media (max-width: 560px) {
+  .hero-grid {
+    padding-block: 48px 56px;
+  }
+  .hero-stage {
+    height: 380px;
+  }
+  .hero-core {
+    width: 112px;
+    height: 112px;
+  }
+  .core-disc .usam-logo {
+    width: 62px;
+  }
+  .core-disc strong {
+    font-size: 6px;
+  }
+  .core-ring-2 {
+    inset: -46px;
+  }
+  .hero-card {
+    min-width: 0;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .hero-card-icon {
+    width: 28px;
+    height: 28px;
+  }
+  .hero-card-name {
+    font-size: 11px;
+  }
+  .hero-card small {
+    font-size: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mesh-blob,
+  .core-ring,
+  .hero-card,
+  .thread-spark {
+    animation: none;
+  }
+  .thread-spark {
+    display: none;
+  }
+  .hero-card-slot {
+    transition: none;
+  }
+}
