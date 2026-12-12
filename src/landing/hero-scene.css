@@ -194,7 +194,7 @@
   opacity: 0;
   filter: drop-shadow(0 0 1px #f6e3ad);
   animation: usam-thread-spark var(--usam-hero-spark-duration) linear infinite;
-  animation-delay: calc(var(--usam-hero-card-delay) + var(--t, 0) * 0.7s);
+  animation-delay: calc(var(--usam-hero-card-delay) + var(--t, 0) * var(--usam-hero-spark-duration) / 4);
 }
 @keyframes usam-thread-spark {
   0% {
@@ -232,13 +232,13 @@
   box-shadow:
     0 0 40px #16736d88,
     inset 0 0 30px #16736d55;
-  animation: usam-core-pulse 5s ease-in-out infinite;
+  animation: usam-core-pulse var(--usam-core-pulse-duration) ease-in-out infinite;
 }
 .core-ring-2 {
   inset: -70px;
   border-color: #d9ad4733;
   box-shadow: none;
-  animation-delay: -2.5s;
+  animation-delay: calc(var(--usam-core-pulse-duration) / -2);
 }
 @keyframes usam-core-pulse {
   0%,
@@ -335,18 +335,26 @@
   color: var(--ink);
   text-decoration: none;
   animation: usam-card-float var(--usam-hero-float-duration) ease-in-out infinite;
-  animation-delay: calc(var(--t, 0) * -1.7s);
-  transition:
-    box-shadow var(--usam-motion-duration-hover) var(--usam-motion-easing-standard),
-    border-color var(--usam-motion-duration-hover) var(--usam-motion-easing-standard);
+  animation-delay: calc(var(--t, 0) * var(--usam-card-float-offset) * -1);
+  position: relative;
 }
-.hero-card:hover,
-.hero-card:focus-visible {
-  border-color: var(--tone);
+/* Hover glow: a pseudo-element fades in (opacity only). */
+.hero-card::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
   box-shadow:
     0 0 0 1px var(--tone),
     0 18px 50px #00000055,
     0 0 36px color-mix(in srgb, var(--tone) 40%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--usam-motion-duration-hover) var(--usam-motion-easing-standard);
+}
+.hero-card:hover::after,
+.hero-card:focus-visible::after {
+  opacity: 1;
 }
 .hero-card:focus-visible {
   outline: var(--focus-ring-width, 3px) solid var(--brand-gold);

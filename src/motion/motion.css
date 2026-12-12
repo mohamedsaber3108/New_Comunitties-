@@ -36,8 +36,17 @@
 .usam-marquee:focus-within .usam-marquee-track {
   animation-play-state: paused;
 }
+/* RTL runs the other way from a full track, so no half starts blank. */
 [dir="rtl"] .usam-marquee-track {
-  animation-direction: reverse;
+  animation-name: usam-marquee-rtl;
+}
+@keyframes usam-marquee-rtl {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(50%);
+  }
 }
 .usam-marquee-list {
   display: flex;
@@ -58,7 +67,8 @@
     mask-image: none;
     -webkit-mask-image: none;
   }
-  .usam-marquee-track {
+  .usam-marquee-track,
+  [dir="rtl"] .usam-marquee-track {
     animation: none;
     width: auto;
   }
@@ -167,8 +177,8 @@
   }
 }
 
-/* Unread badges bounce when their number changes (remounted by key). */
-.unread-badge {
+/* Unread badges bounce when their number goes up (useRiseKey). */
+.unread-badge.usam-bounce {
   animation: usam-badge-bounce calc(var(--usam-motion-duration-page-fade) * 2) var(--usam-easing-spring);
 }
 @keyframes usam-badge-bounce {
@@ -228,7 +238,7 @@
     display: none;
   }
   .usam-pop,
-  .unread-badge,
+  .unread-badge.usam-bounce,
   .post-card.post-new,
   .post-card.post-new::after {
     animation: none;

@@ -68,18 +68,26 @@
   transform-style: preserve-3d;
   transition:
     opacity var(--usam-motion-duration-page-fade) var(--usam-motion-easing-standard),
-    box-shadow var(--usam-motion-duration-hover) var(--usam-motion-easing-standard),
-    border-color var(--usam-motion-duration-hover) var(--usam-motion-easing-standard),
     filter var(--usam-motion-duration-page-fade) var(--usam-motion-easing-standard);
 }
-.pathway-card:hover,
-.pathway-card:focus-within,
-.pathway-card.state-active {
-  border-color: var(--tone);
+/* Glow: a pseudo-element fades in (opacity only). */
+.pathway-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
   box-shadow:
     0 0 0 1px var(--tone),
     0 22px 60px #00000055,
     0 0 48px color-mix(in srgb, var(--tone) 35%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--usam-motion-duration-hover) var(--usam-motion-easing-standard);
+}
+.pathway-card:hover::before,
+.pathway-card:focus-within::before,
+.pathway-card.state-active::before {
+  opacity: 1;
 }
 /* While pinned, the other cards step back so the active one leads. */
 .pathway-card.state-dim:not(:focus-within) {
@@ -127,7 +135,9 @@
 .pathway-link:focus-visible {
   outline: none;
 }
-.pathway-card:has(.pathway-link:focus-visible) {
+/* The ring sits on the link's card-sized ::after, so it shows in every
+   browser (no :has() needed). */
+.pathway-link:focus-visible::after {
   outline: var(--focus-ring-width, 3px) solid var(--brand-gold);
   outline-offset: 4px;
 }
@@ -190,12 +200,14 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: #ffffff40;
-  transition: transform var(--usam-motion-duration-hover) var(--usam-motion-easing-standard),
-    background-color var(--usam-motion-duration-hover) var(--usam-motion-easing-standard);
+  background: var(--brand-gold);
+  opacity: 0.3;
+  transition:
+    transform var(--usam-motion-duration-hover) var(--usam-motion-easing-standard),
+    opacity var(--usam-motion-duration-hover) var(--usam-motion-easing-standard);
 }
 .pathway-dots li.on {
-  background: var(--brand-gold);
+  opacity: 1;
   transform: scale(1.5);
 }
 /* Pinned: the grid must fit one screen under the sticky header. The

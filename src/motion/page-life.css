@@ -66,7 +66,7 @@
   border-radius: 50%;
   background: radial-gradient(circle, color-mix(in srgb, currentColor 22%, transparent), transparent 65%);
   opacity: 0.8;
-  animation: usam-glow-drift 14s ease-in-out infinite alternate;
+  animation: usam-glow-drift var(--usam-glow-drift-duration) ease-in-out infinite alternate;
 }
 @keyframes usam-glow-drift {
   to {
@@ -101,7 +101,7 @@
   background: conic-gradient(from 0deg, var(--accent), var(--brand-gold), transparent 60%, var(--accent));
   filter: blur(4px);
   opacity: 0.7;
-  animation: usam-spin 9s linear infinite;
+  animation: usam-spin var(--usam-spin-duration) linear infinite;
 }
 @keyframes usam-spin {
   to {
@@ -181,7 +181,7 @@
 .usam-bell {
   display: inline-grid;
   transform-origin: 50% 10%;
-  animation: usam-bell-ring 900ms var(--usam-motion-easing-standard);
+  animation: usam-bell-ring var(--usam-bell-duration) var(--usam-motion-easing-standard);
 }
 @keyframes usam-bell-ring {
   0%,
@@ -217,7 +217,7 @@
   background: linear-gradient(120deg, var(--accent), var(--brand-gold), var(--accent));
   opacity: 0.55;
   filter: blur(10px);
-  animation: usam-glow-pulse 3.6s ease-in-out infinite;
+  animation: usam-glow-pulse var(--usam-glow-pulse-duration) ease-in-out infinite;
 }
 @keyframes usam-glow-pulse {
   50% {
@@ -241,7 +241,7 @@
   z-index: -1;
 }
 .usam-shake {
-  animation: usam-shake 420ms var(--usam-motion-easing-standard);
+  animation: usam-shake var(--usam-shake-duration) var(--usam-motion-easing-standard);
 }
 @keyframes usam-shake {
   0%,
@@ -292,8 +292,8 @@
 }
 .not-found-code b {
   display: inline-block;
-  animation: usam-bob 2.4s ease-in-out infinite;
-  animation-delay: calc(var(--i, 0) * 0.18s);
+  animation: usam-bob var(--usam-bob-duration) ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * var(--usam-bob-stagger));
 }
 @keyframes usam-bob {
   0%,

@@ -23,6 +23,8 @@ export function useLenis() {
         };
         frame = requestAnimationFrame(loop);
         document.documentElement.setAttribute("data-lenis", "on");
+      }).catch(() => {
+        /* Lenis failed to load: native scrolling stays */
       });
     }, 0);
     return () => {

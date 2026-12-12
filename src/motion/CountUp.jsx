@@ -10,7 +10,7 @@ import { useMotionPrefs } from "./useMotionPrefs.js";
 // shows the final number only. Screen readers get the final number
 // (a visually hidden copy while it counts; aria-label is not allowed on a
 // plain span). At rest the text is the one real number.
-const AHEAD = 160; // px below the fold where the count starts
+const AHEAD = motionTokens.countUpAhead; // px below the fold where the count starts
 
 export function CountUp({ value, locale, plain = false, duration = motionTokens.duration.countUp, className = "" }) {
   const ref = useRef(null);
