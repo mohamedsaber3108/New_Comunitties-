@@ -1,3 +1,4 @@
+/* eslint-disable react/prop-types -- internal components; each one documents its props in the comment above it */
 import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { motionTokens, readDeviceTier } from "../motion/index.js";
 import { Link } from "react-router-dom";
