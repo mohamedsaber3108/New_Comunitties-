@@ -1,15 +1,26 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motionTokens } from "./motionTokens.js";
 import { useMotionPrefs } from "./useMotionPrefs.js";
 
-// Counts from 0 to `value` once, when it first scrolls into view.
-// Reduced motion shows the final number at once. Screen readers always
-// get the final number (aria-label), never the moving one.
-export function CountUp({ value, locale, duration = motionTokens.duration.countUp, className = "" }) {
+// Counts from 0 to `value` once, when it first comes into view. Until then
+// it shows the real number, so text that is never scrolled to (find in
+// page, copy, tests) is never a fake 0. The reset to 0 happens just before
+// the number reaches the screen, so the jump is not seen. `plain` keeps
+// the digits as String(n) (no grouping, no locale digits). Reduced motion
+// shows the final number only. Screen readers get the final number.
+const AHEAD = 160; // px below the fold where the count starts
+
+export function CountUp({ value, locale, plain = false, duration = motionTokens.duration.countUp, className = "" }) {
   const ref = useRef(null);
   const { reduced } = useMotionPrefs();
-  const [shown, setShown] = useState(reduced ? value : 0);
-  const fmt = (n) => Math.round(n).toLocaleString(locale);
+  const [shown, setShown] = useState(value);
+  const fmt = (n) => (plain ? String(Math.round(n)) : Math.round(n).toLocaleString(locale));
+  // Already on screen at mount: start from 0 before the first paint.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || reduced || typeof IntersectionObserver === "undefined") return;
+    if (el.getBoundingClientRect().top < window.innerHeight + AHEAD) setShown(0);
+  }, [reduced]);
   useEffect(() => {
     const el = ref.current;
     if (!el || reduced || typeof IntersectionObserver === "undefined") {
@@ -30,12 +41,13 @@ export function CountUp({ value, locale, duration = motionTokens.duration.countU
         };
         frame = requestAnimationFrame(step);
       },
-      { threshold: 0.4 },
+      { rootMargin: `0px 0px ${AHEAD}px 0px` },
     );
     io.observe(el);
     return () => {
       io.disconnect();
       cancelAnimationFrame(frame);
+      setShown(value);
     };
   }, [value, reduced, duration]);
   return (

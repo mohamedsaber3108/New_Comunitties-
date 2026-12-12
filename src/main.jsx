@@ -84,7 +84,11 @@ import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, Toast
 import "./styles/fonts.css";
 // Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
 import "./styles/motion-tokens.css";
-import { Burst, CountUp, Magnetic, Marquee, MorphIcon, MotionProvider, useScrollReveal } from "./motion/index.js";
+import { Burst, CountUp, Magnetic, Marquee, MorphIcon, MotionProvider, useScrollReveal, useTiltGroup } from "./motion/index.js";
+import { APP_REVEAL, APP_TILT } from "./motion/appMotion.js";
+import { ProgressRing } from "./motion/ProgressRing.jsx";
+import { Countdown } from "./motion/Countdown.jsx";
+import { LottieStage } from "./motion/LottieStage.jsx";
 import "./motion/motion.css";
 import { useLenis } from "./landing/useLenis.js";
 import { HeroScene } from "./landing/HeroScene.jsx";
@@ -114,6 +118,8 @@ async function fetchPathwayStats(slug) {
   return { membersCount: c.membersCount, latestTitle: body.length > 90 ? `${body.slice(0, 89)}…` : body };
 }
 import "./style.css";
+// Every-page motion moments (after style.css, so they win on equal weight).
+import "./motion/page-life.css";
 import previewApi from "./preview-api.js";
 import { guides } from "./resources-data.js";
 import { programs, rooms, partners } from "./hub-content.js";
@@ -1657,7 +1663,10 @@ function AppShell({ children }) {
               className="icon-btn"
               aria-label={t.notifications}
             >
-              <Bell size={19} />
+              {/* Shakes when the unread count goes up (remounted by key). */}
+              <span className={badge["/notifications"] > 0 ? "usam-bell" : ""} key={badge["/notifications"] || 0}>
+                <Bell size={19} />
+              </span>
             </Link>
             <Link to="/me" className="topbar-avatar" title={user?.name}>
               <AvatarImage person={user} className="topbar-avatar-img" />
@@ -1856,6 +1865,7 @@ function Auth({ mode = "login", prompt, redirect }) {
           </p>
           {sent && (
             <div className="auth-sent" role="status" data-testid="signup-check-email">
+              <LottieStage name="success" size={56} className="auth-sent-mark" />
               <p>
                 {sent === "signin"
                   ? L(
@@ -1979,7 +1989,7 @@ function Auth({ mode = "login", prompt, redirect }) {
               </>
             )}
             {error && (
-              <div className="form-error" role="alert">
+              <div className="form-error usam-shake" role="alert" key={error}>
                 <AlertCircle size={17} />
                 {error}
               </div>
@@ -2046,6 +2056,13 @@ function Auth({ mode = "login", prompt, redirect }) {
         </div>
       </div>
       <div className="auth-art">
+        {/* Motion PR 6a: the same slow mesh as the landing hero. */}
+        <div className="hero-mesh auth-mesh" aria-hidden="true">
+          <span className="mesh-blob mesh-a" />
+          <span className="mesh-blob mesh-b" />
+          <span className="mesh-blob mesh-c" />
+          <span className="mesh-grain" />
+        </div>
         <div className="auth-art-ring" />
         <div className="auth-art-content">
           <span>✳</span>
@@ -2153,6 +2170,7 @@ function Dashboard() {
             </h2>
           </div>
           <span className="onboarding-progress">
+            <ProgressRing value={steps.filter((x) => x.done).length} max={3} size={34} />
             {steps.filter((x) => x.done).length} / 3
           </span>
         </div>
@@ -2308,6 +2326,11 @@ function PostImages({ images }) {
       ))}
     </div>
   );
+}
+// A stat value: plain numbers count up once when seen; text (money, %) shows
+// as it is. Same digits as before (no grouping), so the value reads the same.
+function Num({ value }) {
+  return typeof value === "number" && Number.isFinite(value) ? <CountUp value={value} plain /> : value;
 }
 // How recent your own post must be to slide in when a list first mounts.
 const JUST_POSTED_MS = 15000;
@@ -3619,6 +3642,12 @@ function EventDetail() {
                   })}{" "}
                   · {e.timezone}
                 </span>
+                <Countdown
+                  to={e.startsAt}
+                  locale={lang === "ar" ? "ar-EG" : "en-GB"}
+                  title={L("يبدأ بعد", "Starts in")}
+                  labels={{ d: L("يوم", "days"), h: L("ساعة", "hours"), m: L("دقيقة", "min") }}
+                />
               </div>
               <p dir="auto">{e.description}</p>
               <div className="event-properties">
@@ -5768,7 +5797,7 @@ function OrganizationAnalytics({ orgId }) {
             ].map(([value, label, Icon]) => (
               <div className="stat-card" key={label}>
                 <Icon size={20} />
-                <strong>{value}</strong>
+                <strong><Num value={value} /></strong>
                 <span>{label}</span>
               </div>
             ))}
@@ -6733,7 +6762,7 @@ function AdminAnalyticsPanel() {
                 return (
                   <div className="stat-card" key={key}>
                     <Icon size={20} />
-                    <strong>{v}</strong>
+                    <strong><Num value={v} /></strong>
                     <span>{label}</span>
                     {def && (
                       <details className="kpi-def">
@@ -6780,7 +6809,7 @@ function AdminAnalyticsPanel() {
                 [L("دفعوا", "Paid"), data.funnel.paid],
               ].map(([label, v]) => (
                 <div key={label}>
-                  <strong>{v}</strong>
+                  <strong><Num value={v} /></strong>
                   <span>{label}</span>
                   <small>{data.funnel.signedUp ? Math.round((v / data.funnel.signedUp) * 100) : 0}%</small>
                 </div>
@@ -9223,7 +9252,7 @@ function AdminHealthPanel() {
                 return (
                   <div className="stat-card" key={key}>
                     <Icon size={20} />
-                    <strong>{v}</strong>
+                    <strong><Num value={v} /></strong>
                     <span>{label}</span>
                     {key === "week4Return" && (
                       <small className="muted">
@@ -10589,7 +10618,14 @@ function NotFound() {
   const [t, L] = useText();
   return (
     <div className="not-found">
-      <span>404</span>
+      <LottieStage name="empty" loop size={140} className="not-found-orbit" />
+      <span className="not-found-code">
+        {[..."404"].map((d, i) => (
+          <b key={i} style={{ "--i": i }}>
+            {d}
+          </b>
+        ))}
+      </span>
       <h1>{L("الصفحة مش هنا.", "This page isn’t here.")}</h1>
       <p>
         {L(
@@ -10608,7 +10644,14 @@ function Forbidden() {
   const [t, L] = useText();
   return (
     <div className="not-found">
-      <span>403</span>
+      <LottieStage name="empty" loop size={140} className="not-found-orbit" />
+      <span className="not-found-code">
+        {[..."403"].map((d, i) => (
+          <b key={i} style={{ "--i": i }}>
+            {d}
+          </b>
+        ))}
+      </span>
       <h1>{L("لا تملك صلاحية الوصول لهذه الصفحة.", "You don't have access to this page.")}</h1>
       <p>
         {L(
@@ -10882,6 +10925,11 @@ function usePageFade() {
     el.classList.add(pathname.startsWith("/admin") ? "page-fade-admin" : "page-fade");
     if (pathname !== firstPagePath) el.classList.add("page-rise");
   }, [pathname]);
+  // Motion PR 6a: every page gets life. Cards and list rows fade up as they
+  // load or scroll in (faster in admin), and public card grids tilt on hover.
+  const admin = pathname.startsWith("/admin");
+  useScrollReveal(ref, APP_REVEAL, { live: true, key: pathname });
+  useTiltGroup(ref, admin ? "" : APP_TILT);
   return ref;
 }
 function PublicLayout({ children }) {
@@ -12866,7 +12914,9 @@ function PricingPage() {
                     {lang === "ar" ? plan.descriptionAr : plan.descriptionEn}
                   </p>
                   <div className="price-line">
-                    <strong>{formatEgp(amount, lang)}</strong>
+                    <strong className="price-amount" key={`${cycle}-${amount}`}>
+                      {formatEgp(amount, lang)}
+                    </strong>
                     <span>
                       {amount
                         ? cycle === "yearly"

@@ -2674,7 +2674,7 @@ strong {
   text-align: center;
   padding: 125px 30px;
 }
-.not-found > span {
+.not-found > span:not(.usam-lottie) {
   font:
     800 125px "Manrope",
     sans-serif;

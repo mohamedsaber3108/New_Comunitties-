@@ -13,3 +13,4 @@ export { Marquee } from "./Marquee.jsx";
 export { Burst } from "./Burst.jsx";
 export { MorphIcon } from "./MorphIcon.jsx";
 export { LottieStage } from "./LottieStage.jsx";
+export { useTiltGroup } from "./useTiltGroup.js";

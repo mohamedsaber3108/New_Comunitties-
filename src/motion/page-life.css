@@ -1,0 +1,329 @@
+/* Motion PR 6a: every page gets one purposeful motion moment. Timings and
+   curves come from motion-tokens.css. Only transform, opacity and filter
+   animate. Each loop or entrance below is off under reduced motion (end of
+   file). */
+
+/* Tabs: a sliding underline under the open tab (ui.jsx Tabs). */
+.usam-tabs {
+  position: relative;
+}
+.usam-tab-ink {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100px;
+  height: 2px;
+  background: var(--accent);
+  transform-origin: 0 0;
+  pointer-events: none;
+  transition:
+    transform var(--usam-motion-duration-page-fade) var(--usam-easing-spring),
+    opacity var(--usam-motion-duration-hover) linear;
+}
+
+/* Onboarding: a ring draws to the share of steps done. */
+.onboarding-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.usam-ring {
+  transform: rotate(-90deg);
+}
+.usam-ring circle {
+  fill: none;
+  stroke-width: 4;
+}
+.usam-ring-track {
+  stroke: var(--line);
+}
+.usam-ring-fill {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: calc(1 - var(--share, 0));
+  animation: usam-ring-draw var(--usam-motion-duration-chart-draw) var(--usam-motion-easing-standard) backwards;
+  transition: stroke-dashoffset var(--usam-motion-duration-chart-draw) var(--usam-motion-easing-standard);
+}
+@keyframes usam-ring-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+/* Community page: the banner glows in its colour and its big icon drifts
+   with the scroll (scroll-driven, where the browser supports it). */
+.community-banner {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.community-banner::before {
+  content: "";
+  position: absolute;
+  inset: -40% 40% 10% -20%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(circle, color-mix(in srgb, currentColor 22%, transparent), transparent 65%);
+  opacity: 0.8;
+  animation: usam-glow-drift 14s ease-in-out infinite alternate;
+}
+@keyframes usam-glow-drift {
+  to {
+    transform: translate3d(12%, 8%, 0) scale(1.1);
+  }
+}
+@supports (animation-timeline: scroll()) {
+  .big-community-icon,
+  .profile-avatar {
+    animation: usam-parallax linear both;
+    animation-timeline: scroll(root);
+    animation-range: 0 60vh;
+  }
+  @keyframes usam-parallax {
+    to {
+      transform: translateY(40px) scale(0.96);
+    }
+  }
+}
+
+/* Profile: the avatar has a soft turning glow ring. */
+.profile-avatar {
+  position: relative;
+  isolation: isolate;
+}
+.profile-avatar::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  z-index: -1;
+  border-radius: 50%;
+  background: conic-gradient(from 0deg, var(--accent), var(--brand-gold), transparent 60%, var(--accent));
+  filter: blur(4px);
+  opacity: 0.7;
+  animation: usam-spin 9s linear infinite;
+}
+@keyframes usam-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Events: the date card flips in; the countdown digits roll when they
+   change. */
+.event-date-card {
+  animation: usam-flip-in calc(var(--usam-motion-duration-page-fade) * 2) var(--usam-easing-spring) backwards;
+  transform-origin: 50% 0;
+}
+@keyframes usam-flip-in {
+  from {
+    opacity: 0;
+    transform: perspective(700px) rotateX(-70deg);
+  }
+}
+.usam-countdown {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 12px;
+}
+.usam-countdown-title {
+  color: var(--muted);
+  font-weight: 700;
+  font-size: 13px;
+}
+.usam-countdown-cell {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.usam-countdown-digit {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  animation: usam-digit-roll var(--usam-motion-duration-page-fade) var(--usam-easing-spring) backwards;
+}
+@keyframes usam-digit-roll {
+  from {
+    opacity: 0;
+    transform: translateY(-60%);
+  }
+}
+
+/* Messages: bubbles spring in. */
+.message-bubble {
+  animation: usam-bubble-in calc(var(--usam-motion-duration-page-fade) * 1.4) var(--usam-easing-spring) backwards;
+  transform-origin: 0 100%;
+}
+.message-bubble.mine {
+  transform-origin: 100% 100%;
+}
+[dir="rtl"] .message-bubble {
+  transform-origin: 100% 100%;
+}
+[dir="rtl"] .message-bubble.mine {
+  transform-origin: 0 100%;
+}
+@keyframes usam-bubble-in {
+  from {
+    opacity: 0;
+    transform: scale(0.8) translateY(8px);
+  }
+}
+
+/* Comments open with a spring. */
+.comments-panel {
+  animation: usam-stagger-in calc(var(--usam-motion-duration-page-fade) * 1.4) var(--usam-easing-spring) backwards;
+}
+
+/* The notification bell rings when the unread count goes up. */
+.usam-bell {
+  display: inline-grid;
+  transform-origin: 50% 10%;
+  animation: usam-bell-ring 900ms var(--usam-motion-easing-standard);
+}
+@keyframes usam-bell-ring {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  15% {
+    transform: rotate(14deg);
+  }
+  35% {
+    transform: rotate(-12deg);
+  }
+  55% {
+    transform: rotate(8deg);
+  }
+  75% {
+    transform: rotate(-4deg);
+  }
+}
+
+/* Pricing: the featured plan has a slow glowing edge; prices roll when
+   monthly / yearly changes. */
+.pricing-card.featured {
+  position: relative;
+  isolation: isolate;
+}
+.pricing-card.featured::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  z-index: -1;
+  border-radius: inherit;
+  background: linear-gradient(120deg, var(--accent), var(--brand-gold), var(--accent));
+  opacity: 0.55;
+  filter: blur(10px);
+  animation: usam-glow-pulse 3.6s ease-in-out infinite;
+}
+@keyframes usam-glow-pulse {
+  50% {
+    opacity: 0.9;
+    transform: scale(1.01);
+  }
+}
+.price-amount {
+  display: inline-block;
+  animation: usam-digit-roll var(--usam-motion-duration-page-fade) var(--usam-easing-spring) backwards;
+}
+
+/* Auth: the same slow mesh as the hero behind the art panel; errors shake
+   gently once. */
+.auth-art {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.auth-mesh {
+  z-index: -1;
+}
+.usam-shake {
+  animation: usam-shake 420ms var(--usam-motion-easing-standard);
+}
+@keyframes usam-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+.auth-sent-mark {
+  display: block;
+  margin-bottom: 8px;
+}
+
+/* 404 and 403: the digits bob one after another over a Lottie orbit. */
+.not-found {
+  position: relative;
+}
+.not-found-orbit {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  opacity: 0.8;
+  pointer-events: none;
+}
+[dir="rtl"] .not-found-orbit {
+  translate: 50% 0;
+}
+.not-found-code {
+  position: relative;
+  display: inline-flex;
+  direction: ltr;
+  font:
+    800 125px "Manrope",
+    sans-serif;
+  color: var(--accent);
+}
+.not-found-code b {
+  display: inline-block;
+  animation: usam-bob 2.4s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 0.18s);
+}
+@keyframes usam-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .usam-tab-ink,
+  .usam-ring-fill {
+    transition: none;
+  }
+  .usam-ring-fill,
+  .community-banner::before,
+  .big-community-icon,
+  .profile-avatar,
+  .profile-avatar::after,
+  .event-date-card,
+  .usam-countdown-digit,
+  .message-bubble,
+  .comments-panel,
+  .usam-bell,
+  .pricing-card.featured::before,
+  .price-amount,
+  .usam-shake,
+  .not-found-code b {
+    animation: none;
+  }
+}
