@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { m } from "motion/react";
-import { Tilt, motionTokens, useDeviceTier, useMedia, useMotionPrefs } from "../motion/index.js";
+import { MotionProvider, Tilt, motionTokens, useDeviceTier, useMedia, useMotionPrefs } from "../motion/index.js";
 import "./pathways.css";
 
 // Landing Acts 2 and 3. Loaded lazily (own chunk with GSAP).
@@ -126,7 +126,9 @@ export default function PathwaysScroll({ L, title, body, pathways, loadStats }) 
   }, [canPin, rtl]);
 
   const pinned = mode === "pinned";
+  // Motion (for the Act 3 tilt and CTA) lives only in this lazy chunk.
   return (
+    <MotionProvider>
     <section
       ref={rootRef}
       className={`pathways${pinned ? " is-pinned" : " is-static"}`}
@@ -162,6 +164,7 @@ export default function PathwaysScroll({ L, title, body, pathways, loadStats }) 
         </div>
       </div>
     </section>
+    </MotionProvider>
   );
 }
 

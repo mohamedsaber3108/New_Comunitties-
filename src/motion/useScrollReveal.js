@@ -31,24 +31,30 @@ export function useScrollReveal(ref, selector = "", { live = false, key = "" } =
       },
       { rootMargin: "0px 0px -40px 0px", threshold: 0.01 },
     );
+    // Reads first, then writes, so one scan forces at most one layout. Only
+    // new elements are touched, so a DOM change does not restyle old ones.
     const scan = (initial) => {
-      if (selector) root.querySelectorAll(selector).forEach((el) => el.setAttribute("data-reveal", ""));
-      for (const el of root.querySelectorAll("[data-reveal]:not([data-revealed])")) {
-        if (seen.has(el)) continue;
+      const fresh = [];
+      if (selector) for (const el of root.querySelectorAll(selector)) if (!seen.has(el)) fresh.push(el);
+      for (const el of root.querySelectorAll("[data-reveal]:not([data-revealed])")) if (!seen.has(el) && !fresh.includes(el)) fresh.push(el);
+      if (!fresh.length) return;
+      const fold = window.innerHeight;
+      const tops = initial ? fresh.map((el) => el.getBoundingClientRect().top) : null;
+      fresh.forEach((el, i) => {
         seen.add(el);
-        // Late arrivals that are already on screen stagger in; on the very
-        // first scan nothing above the fold is hidden.
-        const r = el.getBoundingClientRect();
-        if (initial && r.top < window.innerHeight) {
+        if (!el.hasAttribute("data-reveal")) el.setAttribute("data-reveal", "");
+        // On the very first scan nothing above the fold is hidden; late
+        // arrivals that are already on screen stagger in.
+        if (initial && tops[i] < fold) {
           el.setAttribute("data-revealed", "");
-          continue;
+          return;
         }
         const n = counts.get(el.parentElement) || 0;
         counts.set(el.parentElement, n + 1);
         el.style.setProperty("--reveal-i", String(Math.min(n, 12)));
         pending.add(el);
         io.observe(el);
-      }
+      });
     };
     scan(true);
     let mo = null;

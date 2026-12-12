@@ -7,13 +7,17 @@ import { useMotionPrefs } from "./useMotionPrefs.js";
 // page, copy, tests) is never a fake 0. The reset to 0 happens just before
 // the number reaches the screen, so the jump is not seen. `plain` keeps
 // the digits as String(n) (no grouping, no locale digits). Reduced motion
-// shows the final number only. Screen readers get the final number.
+// shows the final number only. Screen readers get the final number
+// (a visually hidden copy while it counts; aria-label is not allowed on a
+// plain span). At rest the text is the one real number.
 const AHEAD = 160; // px below the fold where the count starts
 
 export function CountUp({ value, locale, plain = false, duration = motionTokens.duration.countUp, className = "" }) {
   const ref = useRef(null);
   const { reduced } = useMotionPrefs();
   const [shown, setShown] = useState(value);
+  // Counting while shown differs from the real value.
+  const counting = Math.round(shown) !== Math.round(value);
   const fmt = (n) => (plain ? String(Math.round(n)) : Math.round(n).toLocaleString(locale));
   // Already on screen at mount: start from 0 before the first paint.
   useLayoutEffect(() => {
@@ -51,8 +55,15 @@ export function CountUp({ value, locale, plain = false, duration = motionTokens.
     };
   }, [value, reduced, duration]);
   return (
-    <span ref={ref} className={`usam-countup ${className}`} aria-label={fmt(value)}>
-      <span aria-hidden="true">{fmt(shown)}</span>
+    <span ref={ref} className={`usam-countup ${className}`}>
+      {counting ? (
+        <>
+          <span className="usam-sr-only">{fmt(value)}</span>
+          <span aria-hidden="true">{fmt(shown)}</span>
+        </>
+      ) : (
+        fmt(value)
+      )}
     </span>
   );
 }

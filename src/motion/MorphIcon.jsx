@@ -1,27 +1,14 @@
 import React from "react";
-import { AnimatePresence, m } from "motion/react";
-import { motionTokens } from "./motionTokens.js";
-import { useMotionPrefs } from "./useMotionPrefs.js";
 
 // Swaps one icon for another with a spring (for example Join -> a check).
-// `done` picks the icon. Decorative: the button label carries the meaning.
+// Both icons stay in place; CSS turns one out and the other in with the
+// spring curve, so the main chunk needs no animation library. `done` picks
+// the icon. Decorative: the button label carries the meaning.
 export function MorphIcon({ done, idle, doneIcon }) {
-  const { reduced } = useMotionPrefs();
-  const from = reduced ? { opacity: 0 } : { opacity: 0, scale: 0.4, rotate: -45 };
   return (
-    <span className="usam-morph" aria-hidden="true">
-      <AnimatePresence mode="popLayout" initial={false}>
-        <m.span
-          key={done ? "done" : "idle"}
-          className="usam-morph-icon"
-          initial={from}
-          animate={{ opacity: 1, scale: 1, rotate: 0 }}
-          exit={from}
-          transition={motionTokens.spring.snappy}
-        >
-          {done ? doneIcon : idle}
-        </m.span>
-      </AnimatePresence>
+    <span className={`usam-morph${done ? " is-done" : ""}`} aria-hidden="true">
+      <span className="usam-morph-icon usam-morph-idle">{idle}</span>
+      <span className="usam-morph-icon usam-morph-done">{doneIcon}</span>
     </span>
   );
 }
