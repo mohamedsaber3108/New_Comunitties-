@@ -114,7 +114,24 @@ export default function PathwaysScroll({ L, title, body, pathways, loadStats }) 
           stagger: motionTokens.duration.stagger,
         });
         tl.to({}, { duration: 1 - enterShare });
+        // The pin's scroll points are measured once. When the page grows or
+        // shrinks above or around it (fonts, lazy sections, images), measure
+        // again, at most once a frame.
+        let refreshFrame = 0;
+        const ro =
+          typeof ResizeObserver !== "undefined"
+            ? new ResizeObserver(() => {
+                if (!refreshFrame)
+                  refreshFrame = requestAnimationFrame(() => {
+                    refreshFrame = 0;
+                    ScrollTrigger.refresh();
+                  });
+              })
+            : null;
+        ro?.observe(document.body);
         return () => {
+          ro?.disconnect();
+          cancelAnimationFrame(refreshFrame);
           rootRef.current?.removeEventListener("focusin", onFocusIn);
           rootRef.current?.removeAttribute("data-entered");
           setMode("static");
