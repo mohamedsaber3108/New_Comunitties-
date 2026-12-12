@@ -1,3 +1,4 @@
+/* eslint-disable react/prop-types -- internal components; each one documents its props in the comment above it */
 import React, { useRef } from "react";
 import { Link } from "react-router-dom";
 import { SplitWords, countWords } from "./SplitWords.jsx";
