@@ -1,3 +1,5 @@
+/* eslint-disable react/prop-types -- internal components; each one documents its props in the comment above it */
+// eslint-disable-next-line no-unused-vars -- classic JSX runtime (no React plugin in vite.config.js) needs React in scope
 import React, { useEffect, useState } from "react";
 
 // Time left until `to`, as days, hours and minutes, ticking once a minute
