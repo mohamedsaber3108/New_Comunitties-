@@ -3,7 +3,7 @@
 // Empty and ErrorState. No package; plain React. (The Menu was removed: no
 // screen uses it. Bring it back with its first screen.)
 // eslint-disable-next-line no-unused-vars -- the build uses the classic JSX transform, which needs React in scope
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Layers, RefreshCcw, X } from "lucide-react";
 import { LottieStage } from "./motion/LottieStage.jsx";
 
@@ -130,9 +130,32 @@ export function Tabs({ id, label, tabs, value, onChange, className }) {
     e.preventDefault();
     list[(to + list.length) % list.length].focus();
   }
+  // Motion PR 6a: a sliding underline under the open tab (transform only).
+  const listRef = useRef(null);
+  const inkRef = useRef(null);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const ink = inkRef.current;
+    if (!list || !ink) return undefined;
+    const place = () => {
+      const on = list.querySelector('[role="tab"][aria-selected="true"]');
+      if (!on) {
+        ink.style.opacity = "0";
+        return;
+      }
+      ink.style.opacity = "1";
+      ink.style.transform = `translateX(${on.offsetLeft}px) scaleX(${on.offsetWidth / 100})`;
+      ink.style.top = `${on.offsetTop + on.offsetHeight - 2}px`;
+    };
+    place();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
+    ro?.observe(list);
+    return () => ro?.disconnect();
+  }, [value, tabs.length]);
   return (
     // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- the focusable parts are the tabs inside
-    <div role="tablist" className={className} aria-label={label} onKeyDown={onKeyDown}>
+    <div role="tablist" ref={listRef} className={`usam-tabs${className ? ` ${className}` : ""}`} aria-label={label} onKeyDown={onKeyDown}>
+      <span className="usam-tab-ink" ref={inkRef} aria-hidden="true" />
       {tabs.map(([key, text], i) => {
         const on = key === value;
         return (

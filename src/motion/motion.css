@@ -236,3 +236,31 @@
 .empty-art .empty-icon {
   background: var(--surface);
 }
+
+/* App-wide: admin reveals are shorter and travel less. */
+.page-fade-admin [data-reveal],
+.page-fade-admin.usam-reveal-ready [data-reveal] {
+  transition-duration: var(--usam-motion-duration-page-fade-admin);
+}
+.usam-reveal-ready .page-fade-admin [data-reveal]:not([data-revealed]) {
+  transform: translateY(var(--usam-motion-distance-rise));
+}
+
+/* Tilt-on-hover cards (useTiltGroup): a small 3D tilt and a lift. Keyboard
+   focus inside a card gives the same lift. */
+.usam-tilt-card {
+  transition: transform var(--usam-motion-duration-page-fade) var(--usam-easing-spring);
+}
+.usam-tilt-card.is-tilting {
+  transform: perspective(900px) rotateX(calc(var(--tilt-y, 0) * -1 * var(--usam-tilt-max)))
+    rotateY(calc(var(--tilt-x, 0) * var(--usam-tilt-max))) translateY(-4px);
+}
+:is(.directory-grid, .resource-grid, .perks-grid, .explore-grid, .persona-grid) > :focus-within {
+  transform: translateY(-4px);
+  transition: transform var(--usam-motion-duration-page-fade) var(--usam-easing-spring);
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.directory-grid, .resource-grid, .perks-grid, .explore-grid, .persona-grid) > :focus-within {
+    transform: none;
+  }
+}
