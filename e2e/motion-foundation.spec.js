@@ -21,14 +21,12 @@ for (const lang of ["en", "ar"]) {
       const dir = await page.evaluate(() => document.documentElement.dir);
       expect(dir).toBe(lang === "ar" ? "rtl" : "ltr");
 
-      // The hero heading and its CTAs show within 1s. The old hero still
-      // rises in, so the click check waits for it; the hero PR tightens
-      // this to clickable within 1s.
+      // The hero heading and its CTAs show and are clickable within 1s.
       const h1 = page.locator("main h1").first();
       await expect(h1).toBeVisible({ timeout: 1000 });
       const cta = page.locator(".hero-actions a, .hero-actions button").first();
       await expect(cta).toBeVisible({ timeout: 1000 });
-      await cta.click({ trial: true });
+      await cta.click({ trial: true, timeout: 1000 });
 
       // Content is fully opaque once the page settles.
       await expect.poll(() => h1.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
