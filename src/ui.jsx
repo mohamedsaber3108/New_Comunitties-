@@ -5,6 +5,7 @@
 // eslint-disable-next-line no-unused-vars -- the build uses the classic JSX transform, which needs React in scope
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Layers, RefreshCcw, X } from "lucide-react";
+import { LottieStage } from "./motion/LottieStage.jsx";
 
 const FOCUSABLE =
   "button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex=\"-1\"])";
@@ -314,8 +315,12 @@ export function Loading({ label }) {
 export function Empty({ icon: Icon = Layers, title, body, action }) {
   return (
     <div className="empty">
-      <span className="empty-icon">
-        <Icon size={30} strokeWidth={1.4} />
+      {/* Motion PR 5: a small looping Lottie orbit behind the icon. */}
+      <span className="empty-art">
+        <LottieStage name="empty" loop size={96} className="empty-lottie" />
+        <span className="empty-icon">
+          <Icon size={30} strokeWidth={1.4} />
+        </span>
       </span>
       <h3 aria-level="2">{title}</h3>
       {body && <p>{body}</p>}
