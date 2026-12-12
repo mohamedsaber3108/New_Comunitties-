@@ -1,0 +1,22 @@
+// JS mirror of src/styles/motion-tokens.css. Keep both files in sync.
+export const motionTokens = {
+  duration: {
+    hover: 0.16,
+    page: 0.25,
+    pageAdmin: 0.15,
+    dialog: 0.2,
+    sidebar: 0.25,
+    stagger: 0.04,
+    chartDraw: 0.6,
+  },
+  ease: {
+    standard: [0.22, 1, 0.36, 1],
+    drawer: [0.32, 0.72, 0, 1],
+  },
+  distance: { rise: 8, slide: 16 },
+  spring: {
+    soft: { type: "spring", stiffness: 140, damping: 20, mass: 1 },
+    snappy: { type: "spring", stiffness: 380, damping: 30, mass: 0.8 },
+  },
+  staggerCap: 12,
+};

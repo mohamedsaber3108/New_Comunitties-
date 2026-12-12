@@ -84,6 +84,7 @@ import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, Toast
 import "./styles/fonts.css";
 // Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
 import "./styles/motion-tokens.css";
+import { MotionProvider } from "./motion/index.js";
 import "./style.css";
 import previewApi from "./preview-api.js";
 import { guides } from "./resources-data.js";
@@ -10829,15 +10830,19 @@ function AnnouncementBanner() {
 // FE-05 (COM-FE-02): a short fade on every page change. It restarts a CSS
 // animation on <main> and does not remount the page, so no state is lost.
 // Admin pages use the shorter admin fade. Off under reduced motion (CSS).
+// Motion PR 1: after the first client-side page change, the fade also rises
+// 8px (.page-rise). The first page load only fades.
+const firstPagePath = typeof window === "undefined" ? "" : window.location.pathname;
 function usePageFade() {
   const ref = React.useRef(null);
   const { pathname } = useLocation();
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    el.classList.remove("page-fade", "page-fade-admin");
+    el.classList.remove("page-fade", "page-fade-admin", "page-rise");
     void el.offsetWidth; // restart the animation
     el.classList.add(pathname.startsWith("/admin") ? "page-fade-admin" : "page-fade");
+    if (pathname !== firstPagePath) el.classList.add("page-rise");
   }, [pathname]);
   return ref;
 }
@@ -10884,6 +10889,7 @@ function RouteApp() {
     return () => window.removeEventListener("keydown", key);
   }, [navigate]);
   return (
+    <MotionProvider>
     <Routes>
       <Route
         path="/"
@@ -11317,6 +11323,7 @@ function RouteApp() {
         }
       />
     </Routes>
+    </MotionProvider>
   );
 }
 function MessagesPage() {

@@ -3522,6 +3522,21 @@ strong {
     opacity: 0;
   }
 }
+/* Page change rise (motion PR 1). Only after a client-side page change, never
+   on first load, so first paint and hover stay still. Backwards fill only. */
+@keyframes usam-page-rise {
+  from {
+    translate: 0 var(--usam-motion-distance-rise);
+  }
+}
+.page-fade.page-rise {
+  animation: usam-fade-in var(--usam-motion-duration-page-fade) var(--usam-motion-easing-standard) backwards,
+    usam-page-rise var(--usam-motion-duration-page-fade) var(--usam-motion-easing-standard) backwards;
+}
+.page-fade-admin.page-rise {
+  animation: usam-fade-in var(--usam-motion-duration-page-fade-admin) var(--usam-motion-easing-standard) backwards,
+    usam-page-rise var(--usam-motion-duration-page-fade-admin) var(--usam-motion-easing-standard) backwards;
+}
 @keyframes usam-slide-in-end {
   from {
     opacity: 0;
