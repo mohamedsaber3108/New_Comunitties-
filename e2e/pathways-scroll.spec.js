@@ -3,7 +3,7 @@
 // cards with progress dots. Low-end devices, reduced motion and narrow
 // screens get a static grid with everything shown. In every mode the four
 // card links are in the tab order and reach their community.
-/* global document, scrollTo, scrollY, getComputedStyle */ // only inside evaluate() callbacks
+/* global document, scrollTo, scrollY, getComputedStyle, window */ // only inside evaluate() callbacks
 import { test, expect } from "@playwright/test";
 
 async function open(browser, { lang = "en", tier = "full", ...opts } = {}) {
