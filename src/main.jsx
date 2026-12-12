@@ -2321,13 +2321,15 @@ function PostList({ posts, onChange, stagger }) {
   // Posts that arrive at the top after the list first showed (a new post,
   // a refresh) slide in with a highlight. Load more adds at the end, so it
   // never counts.
-  const [known, setKnown] = useState(() => ({ ids: new Set(posts.map((p) => p.id)), fresh: new Set() }));
+  // The list as given (an alias, so the motion code reads one name).
+  const list = posts || [];
+  const [known, setKnown] = useState(() => ({ ids: new Set(list.map((p) => p.id)), fresh: new Set() }));
   const lead = [];
-  for (const p of posts) {
+  for (const p of list) {
     if (known.ids.has(p.id)) break;
     lead.push(p.id);
   }
-  const unseen = posts.filter((p) => !known.ids.has(p.id));
+  const unseen = list.filter((p) => !known.ids.has(p.id));
   if (unseen.length) {
     const ids = new Set(known.ids);
     const fresh = new Set(known.fresh);
