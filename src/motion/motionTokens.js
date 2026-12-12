@@ -23,6 +23,8 @@ export const motionTokens = {
   // Act 3 cards and other tilt surfaces.
   tilt: { max: 6, lift: 6 },
   magnetic: { strength: 10 },
+  // Landing WebGL layer: pixel ratio range and the wait after first paint.
+  webgl: { dpr: [1, 1.5], delayMs: 1200 },
   // Landing Act 2: pinned pathways scroll (mirrors --usam-scroll-*).
   scroll: { pinLength: "+=200%", scrub: 0.6, enterShare: 0.3 },
 };
