@@ -4,9 +4,19 @@
 /* global document, scrollTo, getComputedStyle */ // only inside evaluate() callbacks
 import { test, expect } from "@playwright/test";
 
-async function open(browser, opts = {}, lang = "en") {
+// lenis: false turns smooth scroll off, for tests that jump to exact
+// positions. Every test forces the full device tier, so CI runners with 4
+// cores behave like a desktop.
+async function open(browser, opts = {}, lang = "en", { lenis = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...opts });
-  await ctx.addInitScript((l) => localStorage.setItem("usam-lang", l), lang);
+  await ctx.addInitScript(
+    ([l, smooth]) => {
+      localStorage.setItem("usam-lang", l);
+      localStorage.setItem("usam-motion-tier", "full");
+      if (!smooth) localStorage.setItem("usam-lenis", "off");
+    },
+    [lang, lenis],
+  );
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -64,7 +74,7 @@ test("marquees pause on hover, and the copy is hidden from screen readers", asyn
 });
 
 test("desktop gets Lenis and a magnetic CTA", async ({ browser }) => {
-  const { ctx, page } = await open(browser);
+  const { ctx, page } = await open(browser, {}, "en", { lenis: true });
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.lenis || "")).toBe("on");
   const cta = page.locator(".cta-card .usam-magnetic");
   await cta.scrollIntoViewIfNeeded();

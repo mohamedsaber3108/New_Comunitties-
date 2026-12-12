@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 import { m } from "motion/react";
 import { MotionProvider, Tilt, motionTokens, useDeviceTier, useMedia, useMotionPrefs } from "../motion/index.js";
 import "./pathways.css";
+import { scrollToY } from "./useLenis.js";
 
 // Landing Acts 2 and 3. Loaded lazily (own chunk with GSAP).
 //
@@ -84,7 +85,7 @@ export default function PathwaysScroll({ L, title, body, pathways, loadStats }) 
         // the point where the grid is in place, so the focused card shows.
         const onFocusIn = () => {
           const st = tl.scrollTrigger;
-          if (st && st.progress < enterShare) window.scrollTo(0, st.start + (st.end - st.start) * enterShare);
+          if (st && st.progress < enterShare) scrollToY(st.start + (st.end - st.start) * enterShare);
         };
         const host = rootRef.current;
         host.addEventListener("focusin", onFocusIn);
