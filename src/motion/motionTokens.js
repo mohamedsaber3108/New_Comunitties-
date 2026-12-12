@@ -8,6 +8,7 @@ export const motionTokens = {
     sidebar: 0.25,
     stagger: 0.04,
     chartDraw: 0.6,
+    countUp: 1.4,
   },
   ease: {
     standard: [0.22, 1, 0.36, 1],
@@ -21,6 +22,7 @@ export const motionTokens = {
   staggerCap: 12,
   // Act 3 cards and other tilt surfaces.
   tilt: { max: 6, lift: 6 },
+  magnetic: { strength: 10 },
   // Landing Act 2: pinned pathways scroll (mirrors --usam-scroll-*).
   scroll: { pinLength: "+=200%", scrub: 0.6, enterShare: 0.3 },
 };
