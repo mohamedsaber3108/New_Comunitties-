@@ -19,4 +19,8 @@ export const motionTokens = {
     snappy: { type: "spring", stiffness: 380, damping: 30, mass: 0.8 },
   },
   staggerCap: 12,
+  // Act 3 cards and other tilt surfaces.
+  tilt: { max: 6, lift: 6 },
+  // Landing Act 2: pinned pathways scroll (mirrors --usam-scroll-*).
+  scroll: { pinLength: "+=200%", scrub: 0.6, enterShare: 0.3 },
 };
