@@ -1,7 +1,7 @@
 // Motion PR 1 (foundation): the landing works at once, with and without
 // reduced motion, in Arabic (RTL) and English (LTR), with no console errors.
 // The lazy motion feature chunk must not delay or hide content.
-/* global document */ // only inside page.evaluate() callbacks
+/* global document, getComputedStyle */ // only inside page.evaluate() callbacks
 import { test, expect } from "@playwright/test";
 
 for (const lang of ["en", "ar"]) {
