@@ -23,9 +23,14 @@ test("sections reveal on scroll, and a jump to the end leaves nothing hidden", a
   // Below the fold starts hidden, the hero never is.
   expect(await hiddenCount(page)).toBeGreaterThan(5);
   expect(await page.locator(".hero [data-reveal]").count()).toBe(0);
-  // Jump straight to the bottom: everything above is shown too.
-  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
-  await expect.poll(() => hiddenCount(page)).toBe(0);
+  // Jump straight to the bottom: everything above is shown too. Wait for
+  // the page to settle first: the pinned section adds its scroll length
+  // when it loads, which makes the page taller.
+  await expect(page.locator("section.pathways[data-mode]")).toBeAttached();
+  await expect.poll(async () => {
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    return hiddenCount(page);
+  }).toBe(0);
   expect(errors).toEqual([]);
   await ctx.close();
 });
@@ -33,9 +38,11 @@ test("sections reveal on scroll, and a jump to the end leaves nothing hidden", a
 test("stats count up to real numbers, and screen readers get the final value", async ({ browser }) => {
   const { ctx, page } = await open(browser);
   const first = page.locator(".landing-stats-grid .usam-countup").first();
-  await expect(first).toHaveAttribute("aria-label", "4");
+  // Off screen it is the real number, never a fake 0.
+  await expect(first).toHaveText("4");
   await page.locator(".landing-stats").scrollIntoViewIfNeeded();
-  await expect(first.locator("[aria-hidden]")).toHaveText("4", { timeout: 5000 });
+  // While it counts, screen readers get the final number.
+  await expect(first).toHaveText("4", { timeout: 5000 });
   await expect(page.locator(".landing-stats-grid dt").first()).toHaveText("Communities");
   await ctx.close();
 });
@@ -75,7 +82,7 @@ for (const lang of ["en", "ar"]) {
     expect(await page.evaluate(() => document.documentElement.dataset.lenis || "")).toBe("");
     expect(await page.locator(".landing-partners .usam-marquee-track").evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
     // The stats show final numbers at once.
-    await expect(page.locator(".landing-stats-grid .usam-countup [aria-hidden]").first()).toHaveText(lang === "ar" ? "٤" : "4");
+    await expect(page.locator(".landing-stats-grid .usam-countup").first()).toHaveText(lang === "ar" ? "٤" : "4");
     // Hidden items have no offset, so a jump shows them in place.
     await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
     await expect.poll(() => hiddenCount(page)).toBe(0);

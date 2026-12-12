@@ -84,7 +84,7 @@ import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, Toast
 import "./styles/fonts.css";
 // Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
 import "./styles/motion-tokens.css";
-import { Burst, CountUp, Magnetic, Marquee, MorphIcon, MotionProvider, useScrollReveal, useTiltGroup } from "./motion/index.js";
+import { Burst, CountUp, Magnetic, Marquee, MorphIcon, useScrollReveal, useTiltGroup } from "./motion/index.js";
 import { APP_REVEAL, APP_TILT } from "./motion/appMotion.js";
 import { ProgressRing } from "./motion/ProgressRing.jsx";
 import { Countdown } from "./motion/Countdown.jsx";
@@ -761,7 +761,8 @@ function Home() {
     [lang, user],
   );
   const landingRef = React.useRef(null);
-  useScrollReveal(landingRef, LANDING_REVEAL);
+  const below = useAfterFirstPaint();
+  useScrollReveal(landingRef, LANDING_REVEAL, { key: below ? "below" : "hero" });
   useLenis();
   return (
     <div className="landing" ref={landingRef}>
@@ -808,6 +809,10 @@ function Home() {
           icon: <ArrowDown size={18} />,
         }}
       />
+      {/* Everything below the hero renders one frame after the hero paints,
+          so the first paint (and LCP) waits only for the hero. */}
+      {below ? (
+        <>
       <React.Suspense fallback={<div className="pathways" style={{ minHeight: 640 }} aria-hidden="true" />}>
         <PathwaysScroll
           L={L}
@@ -1061,8 +1066,28 @@ function Home() {
           <span className="cta-decor">✳</span>
         </div>
       </section>
+        </>
+      ) : (
+        <div className="landing-below-placeholder" aria-hidden="true" />
+      )}
     </div>
   );
+}
+// True from the frame after the first paint (two rAFs: the first runs
+// before that paint, the second after it).
+function useAfterFirstPaint() {
+  const [done, setDone] = useState(false);
+  useEffect(() => {
+    let b = 0;
+    const a = requestAnimationFrame(() => {
+      b = requestAnimationFrame(() => setDone(true));
+    });
+    return () => {
+      cancelAnimationFrame(a);
+      cancelAnimationFrame(b);
+    };
+  }, []);
+  return done;
 }
 // Landing parts that reveal on scroll (useScrollReveal), by selector so the
 // markup stays as it is. The hero is never in this list: it shows at once.
@@ -10975,7 +11000,7 @@ function RouteApp() {
     return () => window.removeEventListener("keydown", key);
   }, [navigate]);
   return (
-    <MotionProvider>
+    <>
     <Routes>
       <Route
         path="/"
@@ -11409,7 +11434,7 @@ function RouteApp() {
         }
       />
     </Routes>
-    </MotionProvider>
+    </>
   );
 }
 function MessagesPage() {

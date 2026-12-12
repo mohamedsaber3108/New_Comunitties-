@@ -5778,6 +5778,11 @@ html[lang="ar"] *:not(kbd)::before,
 html[lang="ar"] *:not(kbd)::after {
   letter-spacing: normal !important;
 }
+/* Motion PR 7: Arabic headings get room for their marks (line-height 1.3
+   or more). Letter-spacing is already normal above. */
+html[lang="ar"] :is(h1, h2, h3, h4) {
+  line-height: max(1.3, 1em);
+}
 /* FE-10 first-run tour. Reduced motion is handled by the global rule. */
 .tour-overlay {
   position: fixed;
@@ -5817,4 +5822,9 @@ html[lang="ar"] *:not(kbd)::after {
 }
 .tour-actions .button-accent {
   margin-inline-start: auto;
+}
+
+/* Holds the space of the landing below the hero for one frame. */
+.landing-below-placeholder {
+  min-height: 100vh;
 }

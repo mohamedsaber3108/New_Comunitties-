@@ -1,36 +1,30 @@
-import React from "react";
-import { m, useMotionValue, useSpring } from "motion/react";
-import { motionTokens } from "./motionTokens.js";
-import { useMotionPrefs } from "./useMotionPrefs.js";
-import { useMedia } from "./useDeviceTier.js";
+import React, { useRef } from "react";
 
-// Pulls its child a little toward the pointer (max `strength` px), then
-// springs back. Desktop only; off for reduced motion. The child keeps its
-// own focus ring and click target.
-export function Magnetic({ children, strength = motionTokens.magnetic.strength, className = "" }) {
-  const { reduced } = useMotionPrefs();
-  const fine = useMedia("(hover: hover) and (pointer: fine)");
-  const x = useMotionValue(0);
-  const y = useMotionValue(0);
-  const sx = useSpring(x, motionTokens.spring.snappy);
-  const sy = useSpring(y, motionTokens.spring.snappy);
-  const on = fine && !reduced;
+// Pulls its child a little toward the pointer (max --usam-magnetic-strength),
+// then springs back with the CSS spring curve. Desktop only (CSS media
+// query); off for reduced motion. Plain DOM and CSS, so the main chunk
+// carries no animation library for it. The child keeps its own focus ring
+// and click target.
+export function Magnetic({ children, className = "" }) {
+  const ref = useRef(null);
+  const set = (x, y) => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.setProperty("--mx", x.toFixed(3));
+    el.style.setProperty("--my", y.toFixed(3));
+  };
   return (
-    <m.span
+    <span
+      ref={ref}
       className={`usam-magnetic ${className}`}
-      style={on ? { x: sx, y: sy, display: "inline-block" } : { display: "inline-block" }}
       onPointerMove={(e) => {
-        if (!on) return;
+        if (e.pointerType !== "mouse") return;
         const r = e.currentTarget.getBoundingClientRect();
-        x.set(((e.clientX - r.left) / r.width - 0.5) * 2 * strength);
-        y.set(((e.clientY - r.top) / r.height - 0.5) * 2 * strength);
+        set(((e.clientX - r.left) / r.width) * 2 - 1, ((e.clientY - r.top) / r.height) * 2 - 1);
       }}
-      onPointerLeave={() => {
-        x.set(0);
-        y.set(0);
-      }}
+      onPointerLeave={() => set(0, 0)}
     >
       {children}
-    </m.span>
+    </span>
   );
 }
