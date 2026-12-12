@@ -1,4 +1,3 @@
-/* eslint-disable react/prop-types -- internal components; each one documents its props in the comment above it */
 import React from "react";
 
 // Splits text into words for a masked rise. Words only, never letters:

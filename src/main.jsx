@@ -1072,6 +1072,7 @@ const LANDING_REVEAL = [
   ".cta-card > :not(.cta-decor)",
 ].join(", ");
 // Real numbers only: live member total plus counts from the catalogue.
+// eslint-disable-next-line react/prop-types -- internal component, props are the app text helpers
 function LandingStats({ L, lang }) {
   const [members, setMembers] = useState(null);
   useEffect(() => {
