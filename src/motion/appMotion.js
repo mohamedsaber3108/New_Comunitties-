@@ -26,6 +26,8 @@ export const APP_REVEAL = [
   ...lists.map((c) => `.${c} > :not(.usam-stagger)`),
   ".page-hero > *",
   ".section-head",
+  // Admin tables: rows rise in fast (admin timing), first 12 staggered.
+  ".page-fade-admin tbody > tr",
 ].join(", ");
 
 export const APP_TILT = ["directory-grid", "resource-grid", "perks-grid", "explore-grid", "persona-grid"]

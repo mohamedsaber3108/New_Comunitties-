@@ -131,6 +131,8 @@ export function Tabs({ id, label, tabs, value, onChange, className }) {
     list[(to + list.length) % list.length].focus();
   }
   // Motion PR 6a: a sliding underline under the open tab (transform only).
+  // It re-places when the open tab or any label changes (a language switch).
+  const tabsKey = tabs.map(([k, text]) => `${k}:${typeof text === "string" ? text : ""}`).join("|");
   const listRef = useRef(null);
   const inkRef = useRef(null);
   useLayoutEffect(() => {
@@ -151,7 +153,7 @@ export function Tabs({ id, label, tabs, value, onChange, className }) {
     const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(place) : null;
     ro?.observe(list);
     return () => ro?.disconnect();
-  }, [value, tabs.length]);
+  }, [value, tabsKey]);
   return (
     // eslint-disable-next-line jsx-a11y/interactive-supports-focus -- the focusable parts are the tabs inside
     <div role="tablist" ref={listRef} className={`usam-tabs${className ? ` ${className}` : ""}`} aria-label={label} onKeyDown={onKeyDown}>

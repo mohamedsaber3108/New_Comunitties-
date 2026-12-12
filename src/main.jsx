@@ -84,9 +84,12 @@ import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, Toast
 import "./styles/fonts.css";
 // Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
 import "./styles/motion-tokens.css";
-import { Burst, CountUp, Magnetic, Marquee, MorphIcon, MotionProvider, useScrollReveal, useTiltGroup } from "./motion/index.js";
+import { Burst, CountUp, Magnetic, Marquee, MorphIcon, useScrollReveal, useTiltGroup } from "./motion/index.js";
 import { APP_REVEAL, APP_TILT } from "./motion/appMotion.js";
 import { ProgressRing } from "./motion/ProgressRing.jsx";
+import { useAfterFirstPaint, useRiseKey } from "./motion/useAfterFirstPaint.js";
+import { makePathwayStats } from "./landing/pathwayStats.js";
+import { LANDING_REVEAL, LandingStats } from "./landing/LandingStats.jsx";
 import { Countdown } from "./motion/Countdown.jsx";
 import { LottieStage } from "./motion/LottieStage.jsx";
 import "./motion/motion.css";
@@ -95,28 +98,6 @@ import { HeroScene } from "./landing/HeroScene.jsx";
 import "./landing/hero-scene.css";
 // Landing Acts 2 and 3 (with GSAP) load in their own chunk.
 const PathwaysScroll = React.lazy(() => import("./landing/PathwaysScroll.jsx"));
-// Live numbers for one landing pathway card: member count and latest post.
-// Cached per page load, so the cards and the stats band share one request.
-const pathwayStatsCache = new Map();
-function loadPathwayStats(slug) {
-  if (!pathwayStatsCache.has(slug))
-    pathwayStatsCache.set(
-      slug,
-      fetchPathwayStats(slug).catch((e) => {
-        pathwayStatsCache.delete(slug);
-        throw e;
-      }),
-    );
-  return pathwayStatsCache.get(slug);
-}
-async function fetchPathwayStats(slug) {
-  const [c, posts] = await Promise.all([
-    api(`/communities/${encodeURIComponent(slug)}`),
-    api(`/posts?community=${encodeURIComponent(slug)}&limit=1`).catch(() => ({ items: [] })),
-  ]);
-  const body = String(posts.items?.[0]?.body || "").trim().split("\n")[0];
-  return { membersCount: c.membersCount, latestTitle: body.length > 90 ? `${body.slice(0, 89)}…` : body };
-}
 import "./style.css";
 // Every-page motion moments (after style.css, so they win on equal weight).
 import "./motion/page-life.css";
@@ -257,6 +238,9 @@ const personaData = [
     tagsEn: ["Campus", "Learning", "Challenges"],
   },
 ];
+// Landing live numbers (cards and stats band share one cache).
+const loadPathwayStats = makePathwayStats(api);
+const LANDING_SLUGS = personaData.map((p) => p.slug);
 const labels = {
   ar: {
     home: "الرئيسية",
@@ -761,7 +745,14 @@ function Home() {
     [lang, user],
   );
   const landingRef = React.useRef(null);
-  useScrollReveal(landingRef, LANDING_REVEAL);
+  const below = useAfterFirstPaint();
+  useScrollReveal(landingRef, LANDING_REVEAL, { key: below ? "below" : "hero" });
+  // A deep link such as /#communities targets a section that renders one
+  // frame late, so scroll to it once it exists.
+  useEffect(() => {
+    if (!below || !window.location.hash) return;
+    document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView();
+  }, [below]);
   useLenis();
   return (
     <div className="landing" ref={landingRef}>
@@ -808,6 +799,10 @@ function Home() {
           icon: <ArrowDown size={18} />,
         }}
       />
+      {/* Everything below the hero renders one frame after the hero paints,
+          so the first paint (and LCP) waits only for the hero. */}
+      {below ? (
+        <>
       <React.Suspense fallback={<div className="pathways" style={{ minHeight: 640 }} aria-hidden="true" />}>
         <PathwaysScroll
           L={L}
@@ -919,7 +914,15 @@ function Home() {
           </div>
         </div>
       </section>
-      <LandingStats L={L} lang={lang} />
+      <LandingStats
+        L={L}
+        lang={lang}
+        slugs={LANDING_SLUGS}
+        programsCount={programs.length}
+        roomsCount={rooms.length}
+        partners={partners}
+        loadStats={loadPathwayStats}
+      />
       <section className="section wrap">
         <SectionHead
           eyebrow={L("داخل المنصة", "INSIDE THE HUB")}
@@ -1061,70 +1064,11 @@ function Home() {
           <span className="cta-decor">✳</span>
         </div>
       </section>
+        </>
+      ) : (
+        <div className="landing-below-placeholder" aria-hidden="true" />
+      )}
     </div>
-  );
-}
-// Landing parts that reveal on scroll (useScrollReveal), by selector so the
-// markup stays as it is. The hero is never in this list: it shows at once.
-const LANDING_REVEAL = [
-  ".section-head",
-  ".persona-grid > *",
-  ".philosophy-copy > *",
-  ".step",
-  ".landing-stats-grid > *",
-  ".feature-grid > *",
-  ".integration-inner > div:first-child > *",
-  ".integration-map > *",
-  ".cta-card > :not(.cta-decor)",
-].join(", ");
-// Real numbers only: live member total plus counts from the catalogue.
-// eslint-disable-next-line react/prop-types -- internal component, props are the app text helpers
-function LandingStats({ L, lang }) {
-  const [members, setMembers] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    Promise.all(personaData.map((p) => loadPathwayStats(p.slug).catch(() => null))).then((rows) => {
-      if (!alive) return;
-      const known = rows.filter(Boolean);
-      setMembers(known.length ? known.reduce((n, r) => n + (r.membersCount || 0), 0) : null);
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
-  const locale = lang === "ar" ? "ar-EG" : "en-US";
-  const items = [
-    { n: personaData.length, label: L("مجتمعات", "Communities") },
-    ...(members > 0 ? [{ n: members, label: L("عضو", "Members") }] : []),
-    { n: programs.length, label: L("برامج", "Programs") },
-    { n: rooms.length, label: L("غرف منسقة", "Curated rooms") },
-  ];
-  return (
-    <section className="section landing-stats" aria-label={L("المنصة بالأرقام", "The platform in numbers")}>
-      <div className="wrap">
-        <dl className="landing-stats-grid">
-          {items.map((it) => (
-            <div key={it.label}>
-              <dt>{it.label}</dt>
-              <dd>
-                <CountUp value={it.n} locale={locale} />
-              </dd>
-            </div>
-          ))}
-        </dl>
-        <Marquee
-          className="landing-partners"
-          label={L("منظومة USAM وشركاؤها", "The USAM ecosystem and its partners")}
-          items={[
-            "USAM Education",
-            "USAM Career & Jobs",
-            "USAM Freelancing",
-            "USAM Communities",
-            ...partners.map((p) => L(p.titleAr, p.titleEn)),
-          ]}
-        />
-      </div>
-    </section>
   );
 }
 function PageHero({ eyebrow, title, body, icon: Icon }) {
@@ -1506,6 +1450,10 @@ function AppShell({ children }) {
   useEffect(() => setNavTick((x) => x + 1), [location.pathname]);
   const unread = useData("/me/unread", liveTick + navTick, !PREVIEW_MODE && !!user).data;
   const badge = { "/messages": unread?.messages, "/notifications": unread?.notifications };
+  // Bell and badge animations replay only when a count goes up.
+  const riseMessages = useRiseKey(badge["/messages"]);
+  const riseNotes = useRiseKey(badge["/notifications"]);
+  const rise = { "/messages": riseMessages, "/notifications": riseNotes };
   const nav = [
     ["/home", LayoutDashboard, t.dashboard],
     ["/feed", MessageCircle, t.feed],
@@ -1578,7 +1526,7 @@ function AppShell({ children }) {
             <Icon size={19} strokeWidth={1.8} />
             {label}
             {badge[to] > 0 && (
-              <span key={badge[to]} className="unread-badge side-badge" data-testid={`badge-${to.slice(1)}`}>
+              <span key={rise[to] || 0} className={`unread-badge side-badge${rise[to] ? " usam-bounce" : ""}`} data-testid={`badge-${to.slice(1)}`}>
                 {badge[to] > 99 ? "99+" : badge[to]}
               </span>
             )}
@@ -1665,7 +1613,7 @@ function AppShell({ children }) {
               aria-label={t.notifications}
             >
               {/* Shakes when the unread count goes up (remounted by key). */}
-              <span className={badge["/notifications"] > 0 ? "usam-bell" : ""} key={badge["/notifications"] || 0}>
+              <span className={rise["/notifications"] ? "usam-bell" : ""} key={rise["/notifications"]}>
                 <Bell size={19} />
               </span>
             </Link>
@@ -2328,11 +2276,11 @@ function PostImages({ images }) {
     </div>
   );
 }
-// A stat value: plain numbers count up once when seen; text (money, %) shows
-// as it is. Same digits as before (no grouping), so the value reads the same.
+// A stat value: whole numbers count up once when seen; anything else (money,
+// %, decimals) shows as it is. Same digits as before (no grouping).
 // eslint-disable-next-line react/prop-types -- internal component, a number or text
 function Num({ value }) {
-  return typeof value === "number" && Number.isFinite(value) ? <CountUp value={value} plain /> : value;
+  return Number.isInteger(value) ? <CountUp value={value} plain /> : value;
 }
 // How recent your own post must be to slide in when a list first mounts.
 const JUST_POSTED_MS = 15000;
@@ -2358,7 +2306,9 @@ function PostList({ posts, onChange, stagger }) {
     const ids = new Set(known.ids);
     const fresh = new Set(known.fresh);
     unseen.forEach((p) => ids.add(p.id));
-    if (known.ids.size) lead.forEach((id) => fresh.add(id));
+    // A filter switch brings a whole new list: nothing in it is "new".
+    const sameList = lead.length < list.length;
+    if (known.ids.size && sameList) lead.forEach((id) => fresh.add(id));
     setKnown({ ids, fresh });
   }
   // Your own post from the last few seconds also counts, for the case where
@@ -10979,7 +10929,7 @@ function RouteApp() {
     return () => window.removeEventListener("keydown", key);
   }, [navigate]);
   return (
-    <MotionProvider>
+    <>
     <Routes>
       <Route
         path="/"
@@ -11413,7 +11363,7 @@ function RouteApp() {
         }
       />
     </Routes>
-    </MotionProvider>
+    </>
   );
 }
 function MessagesPage() {

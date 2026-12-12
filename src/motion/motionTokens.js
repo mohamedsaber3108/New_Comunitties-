@@ -13,6 +13,8 @@ export const motionTokens = {
   ease: {
     standard: [0.22, 1, 0.36, 1],
     drawer: [0.32, 0.72, 0, 1],
+    // GSAP name for the pathways travel in.
+    gsapOut: "power2.out",
   },
   distance: { rise: 8, slide: 16 },
   spring: {
@@ -23,6 +25,8 @@ export const motionTokens = {
   // Act 3 cards and other tilt surfaces.
   tilt: { max: 6, lift: 6 },
   magnetic: { strength: 10 },
+  // CountUp resets to 0 this many px before the number reaches the screen.
+  countUpAhead: 160,
   // Landing WebGL layer: pixel ratio range and the wait after first paint.
   webgl: { dpr: [1, 1.5], delayMs: 1200 },
   // Landing Act 2: pinned pathways scroll (mirrors --usam-scroll-*).

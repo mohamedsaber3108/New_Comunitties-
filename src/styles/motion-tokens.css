@@ -33,6 +33,16 @@
      small overshoot, then settles. */
   --usam-easing-spring: linear(0, 0.13 4%, 0.5 11%, 0.86 19%, 1.05 27%, 1.09 32%, 1.07 38%, 1.01 50%, 0.99 62%, 1);
   --usam-burst-duration: 520ms;
+  /* Every-page moments (page-life.css) and hero loops. */
+  --usam-bell-duration: 900ms;
+  --usam-shake-duration: 420ms;
+  --usam-glow-pulse-duration: 3.6s;
+  --usam-glow-drift-duration: 14s;
+  --usam-spin-duration: 9s;
+  --usam-bob-duration: 2.4s;
+  --usam-bob-stagger: 0.18s;
+  --usam-core-pulse-duration: 5s;
+  --usam-card-float-offset: 1.7s;
 
   /* Landing hero, Act 1 (about 1.6 s in all). */
   --usam-hero-word-duration: 640ms;

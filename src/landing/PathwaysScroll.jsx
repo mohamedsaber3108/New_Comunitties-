@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { m } from "motion/react";
-import { Tilt, motionTokens, useDeviceTier, useMedia, useMotionPrefs } from "../motion/index.js";
+import { MotionProvider, Tilt, motionTokens, useDeviceTier, useMedia, useMotionPrefs } from "../motion/index.js";
 import "./pathways.css";
 import { scrollToY } from "./useLenis.js";
 
@@ -29,6 +29,9 @@ const FROM = [
   { x: 0.24, y: -0.3, r: -6 },
 ];
 
+// Where the pin runs. Below this size the static grid shows instead.
+const PIN_QUERY = "(min-width: 801px) and (min-height: 700px)";
+
 function useLiveStats(pathways, loadStats) {
   const [stats, setStats] = useState({});
   useEffect(() => {
@@ -53,7 +56,8 @@ export default function PathwaysScroll({ L, title, body, pathways, loadStats }) 
   const pinRef = useRef(null);
   const { reduced, rtl } = useMotionPrefs();
   const tier = useDeviceTier();
-  const wide = useMedia("(min-width: 801px)");
+  // The pinned grid must fit one screen: wide and tall enough (also at zoom).
+  const wide = useMedia(PIN_QUERY);
   const canPin = !reduced && tier === "full" && wide;
   const [mode, setMode] = useState("static");
   const [active, setActive] = useState(-1);
@@ -69,7 +73,7 @@ export default function PathwaysScroll({ L, title, body, pathways, loadStats }) 
       mm = gsap.matchMedia();
       // matchMedia undoes everything when reduced motion turns on or the
       // screen gets narrow, and restores the static grid.
-      mm.add("(prefers-reduced-motion: no-preference) and (min-width: 801px)", () => {
+      mm.add(`(prefers-reduced-motion: no-preference) and ${PIN_QUERY}`, () => {
         const slots = gsap.utils.toArray(".pathway-slot", rootRef.current);
         const { pinLength, scrub, enterShare } = motionTokens.scroll;
         const dir = rtl ? -1 : 1;
@@ -83,7 +87,8 @@ export default function PathwaysScroll({ L, title, body, pathways, loadStats }) 
           const st = tl.scrollTrigger;
           if (st && st.progress < enterShare) scrollToY(st.start + (st.end - st.start) * enterShare);
         };
-        rootRef.current.addEventListener("focusin", onFocusIn);
+        const host = rootRef.current;
+        host.addEventListener("focusin", onFocusIn);
         const tl = gsap.timeline({
           scrollTrigger: {
             trigger: rootRef.current,
@@ -109,8 +114,10 @@ export default function PathwaysScroll({ L, title, body, pathways, loadStats }) 
           rotate: (i) => FROM[i].r * dir,
           scale: 0.6,
           opacity: 0,
-          duration: enterShare,
-          ease: "power2.out",
+          // The last card lands exactly at enterShare, so the turns that
+          // follow start with the grid in place.
+          duration: enterShare - motionTokens.duration.stagger * (slots.length - 1),
+          ease: motionTokens.ease.gsapOut,
           stagger: motionTokens.duration.stagger,
         });
         tl.to({}, { duration: 1 - enterShare });
@@ -132,12 +139,14 @@ export default function PathwaysScroll({ L, title, body, pathways, loadStats }) 
         return () => {
           ro?.disconnect();
           cancelAnimationFrame(refreshFrame);
-          rootRef.current?.removeEventListener("focusin", onFocusIn);
-          rootRef.current?.removeAttribute("data-entered");
+          host.removeEventListener("focusin", onFocusIn);
+          host.removeAttribute("data-entered");
           setMode("static");
           setActive(-1);
         };
       });
+    }).catch(() => {
+      /* GSAP failed to load: the static grid stays */
     });
     return () => {
       alive = false;
@@ -146,7 +155,9 @@ export default function PathwaysScroll({ L, title, body, pathways, loadStats }) 
   }, [canPin, rtl]);
 
   const pinned = mode === "pinned";
+  // Motion (for the Act 3 tilt and CTA) lives only in this lazy chunk.
   return (
+    <MotionProvider>
     <section
       ref={rootRef}
       className={`pathways${pinned ? " is-pinned" : " is-static"}`}
@@ -182,6 +193,7 @@ export default function PathwaysScroll({ L, title, body, pathways, loadStats }) 
         </div>
       </div>
     </section>
+    </MotionProvider>
   );
 }
 
