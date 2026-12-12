@@ -2330,6 +2330,7 @@ function PostImages({ images }) {
 }
 // A stat value: plain numbers count up once when seen; text (money, %) shows
 // as it is. Same digits as before (no grouping), so the value reads the same.
+// eslint-disable-next-line react/prop-types -- internal component, a number or text
 function Num({ value }) {
   return typeof value === "number" && Number.isFinite(value) ? <CountUp value={value} plain /> : value;
 }
