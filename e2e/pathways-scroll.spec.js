@@ -12,6 +12,8 @@ async function open(browser, { lang = "en", tier = "full", ...opts } = {}) {
     ([l, t]) => {
       localStorage.setItem("usam-lang", l);
       localStorage.setItem("usam-motion-tier", t);
+      // Exact scroll positions: smooth scroll off (it has its own test).
+      localStorage.setItem("usam-lenis", "off");
     },
     [lang, tier],
   );
