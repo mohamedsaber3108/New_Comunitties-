@@ -478,3 +478,30 @@
     transition: none;
   }
 }
+
+/* WebGL layer (HeroGL.jsx): fades in over the CSS mesh once it draws, so a
+   slow or failed WebGL start never shows a blank stage. */
+.hero-gl {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity calc(var(--usam-motion-duration-page-fade) * 4) var(--usam-motion-easing-standard);
+}
+.hero-gl canvas {
+  display: block;
+}
+.hero-scene.gl-on .hero-gl {
+  opacity: 1;
+}
+.hero-scene.gl-on .hero-mesh .mesh-blob {
+  animation-play-state: paused;
+}
+/* The mesh grain still sits over the WebGL layer. */
+.hero-scene.gl-on .hero-mesh {
+  z-index: 0;
+}
+.hero-scene.gl-on .mesh-blob {
+  opacity: 0;
+}

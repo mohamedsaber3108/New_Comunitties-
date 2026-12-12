@@ -1,4 +1,5 @@
-import React, { useRef } from "react";
+import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { motionTokens, readDeviceTier } from "../motion/index.js";
 import { Link } from "react-router-dom";
 import { SplitWords, countWords } from "./SplitWords.jsx";
 import { usePointerParallax } from "./usePointerParallax.js";
@@ -21,6 +22,53 @@ const SPOTS = [
   { card: "pos-c", end: [24, 79] },
   { card: "pos-d", end: [73, 81] },
 ];
+// The WebGL layer (three + R3F) is its own chunk, fetched after first paint
+// and only where it helps: a wide screen, a full device tier, no reduced
+// motion and working WebGL. Anything else keeps the CSS mesh.
+const HeroGL = lazy(() => import("./HeroGL.jsx"));
+function canUseWebGL() {
+  if (typeof window === "undefined" || !window.matchMedia) return false;
+  if (!window.matchMedia("(prefers-reduced-motion: no-preference) and (min-width: 801px)").matches) return false;
+  if (readDeviceTier() === "low") return false;
+  try {
+    const c = document.createElement("canvas");
+    return Boolean(c.getContext("webgl2") || c.getContext("webgl"));
+  } catch {
+    return false;
+  }
+}
+class GLBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+function HeroGLGate({ onReady }) {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!canUseWebGL()) return undefined;
+    const go = () => setOn(true);
+    const id = window.requestIdleCallback
+      ? window.requestIdleCallback(go, { timeout: motionTokens.webgl.delayMs * 2 })
+      : setTimeout(go, motionTokens.webgl.delayMs);
+    return () => (window.cancelIdleCallback && window.requestIdleCallback ? window.cancelIdleCallback(id) : clearTimeout(id));
+  }, []);
+  if (!on) return null;
+  return (
+    <GLBoundary>
+      <Suspense fallback={null}>
+        <HeroGL onReady={onReady} />
+      </Suspense>
+    </GLBoundary>
+  );
+}
+
 // A soft curve from the logo (50, 50) to the end point.
 function threadPath([x, y]) {
   const cx = (50 + x) / 2 + (y < 50 ? -6 : 6);
@@ -31,12 +79,14 @@ function threadPath([x, y]) {
 export function HeroScene({ L, eyebrow, lines, body, foot, logo, pathways, primary, secondary }) {
   const visualRef = useRef(null);
   usePointerParallax(visualRef);
+  const [gl, setGl] = useState(false);
   const headline = lines.map((l) => l.text).join(" ");
   // Index of each line's first word, for the stagger.
   const starts = lines.map((_, n) => lines.slice(0, n).reduce((sum, l) => sum + countWords(l.text), 0));
   const copyStart = lines.reduce((sum, l) => sum + countWords(l.text), 0);
   return (
-    <section className="hero hero-scene" style={{ "--hero-words": copyStart }}>
+    <section className={`hero hero-scene${gl ? " gl-on" : ""}`} style={{ "--hero-words": copyStart }}>
+      <HeroGLGate onReady={() => setGl(true)} />
       <div className="hero-mesh" aria-hidden="true">
         <span className="mesh-blob mesh-a" />
         <span className="mesh-blob mesh-b" />
