@@ -1,4 +1,6 @@
 /* eslint-disable react/no-unknown-property -- R3F elements take three.js props, not DOM props */
+/* eslint-disable react/prop-types -- internal components; each one documents its props in the comment above it */
+// eslint-disable-next-line no-unused-vars -- classic JSX runtime (no React plugin in vite.config.js) needs React in scope
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import * as THREE from "three";
