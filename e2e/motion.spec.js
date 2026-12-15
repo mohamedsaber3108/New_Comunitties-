@@ -12,7 +12,8 @@ test("motion tokens load and a page change fades the page in", async ({ browser 
   const ctx = await browser.newContext();
   await en(ctx);
   const page = await ctx.newPage();
-  await page.goto("/");
+  // Not "/": the landing first paints from the static shell, with no fade.
+  await page.goto("/about");
   const root = await page.evaluate(() => {
     const s = getComputedStyle(document.documentElement);
     return {
@@ -60,7 +61,8 @@ test("reduced motion turns the fade and hover down to 0.01ms", async ({ browser 
   const ctx = await browser.newContext({ reducedMotion: "reduce" });
   await en(ctx);
   const page = await ctx.newPage();
-  await page.goto("/");
+  // Not "/": the landing first paints from the static shell, with no fade.
+  await page.goto("/about");
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--usam-motion-duration-page-fade").trim()).then(seconds)).toBeLessThan(0.001);
   const main = page.locator("main#main");
   await expect(main).toHaveClass(/page-fade/);

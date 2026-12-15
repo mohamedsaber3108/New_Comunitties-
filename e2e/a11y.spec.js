@@ -38,6 +38,8 @@ async function scan(page, url, lang, width) {
   // content instead: a heading is shown and no loading skeleton is left.
   // :visible so a hidden heading (a closed drawer) cannot pass the wait early.
   await page.locator("h1:visible, h2:visible").first().waitFor();
+  // The landing first paints a static shell; measure the app that replaces it.
+  await expect(page.locator(".boot-shell")).toHaveCount(0);
   await expect(page.locator(".skeleton-grid")).toHaveCount(0);
   // The page fade (FE-05) blends colours while it runs; measure after it.
   // Only animations that end: endless ones (the ticker) never finish.
