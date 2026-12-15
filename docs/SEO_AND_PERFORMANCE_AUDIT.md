@@ -1,6 +1,6 @@
 # SEO and performance audit
 
-Source: main `ba74431`. Numbers are copied from `docs/motion/LIGHTHOUSE.md` and from the message of commit `17cb6fc` (landing shell). No Lighthouse run and no build were done for this document: all numbers are "not re-run". Open pull requests could not be read (no network in this task), so no item below is marked "on PR"; items that are not on main are marked "not built".
+Source: main `ba74431`. Numbers are copied from `docs/motion/LIGHTHOUSE.md` and from the message of commit `17cb6fc` (landing shell). No Lighthouse run and no build were done for this document: all numbers are "not re-run". Rows for PRs 77 and 80 were updated after they merged on 2026-12-15.
 
 ## 1. Bundle chunks
 
@@ -65,17 +65,17 @@ The older table in `docs/motion/LIGHTHOUSE.md:5-10` (main `b06c726`, 78-90 perfo
 | `og:image`, `og:url`, `twitter:*` | no | |
 | `<link rel="canonical">`, `hreflang` | no | |
 | JSON-LD | no | |
-| favicon `<link rel="icon">` | no | (none in `index.html`) |
-| `robots.txt`, `sitemap.xml` | no | `public/` holds `boot.js`, `brand`, `fonts`, `usam-wordmark.png` only |
+| favicon `<link rel="icon">` | yes | `index.html`, `public/brand/favicon-*.png` (PR 77) |
+| `robots.txt`, `sitemap.xml` | yes | `public/robots.txt`, `server/seo.js` (PR 77) |
 
 Related behaviour:
 
 | Gap | Evidence | Status |
 |---|---|---|
-| No `document.title` per route | no assignment in `src/` (audit section 7) | not built |
-| Unknown URLs return 200 with the SPA page (soft 404) | `server/index.js:4543-4546` (`/{*path}` sends `index.html`) | not built |
+| No `document.title` per route | `src/seo/useDocumentMeta.js` (PR 77) | built |
+| Unknown URLs return 200 with the SPA page (soft 404) | `src/routePaths.js` + the `/{*path}` handler in `server/index.js` (PR 80) | built: 404 |
 | Crawlers without JavaScript see the landing shell on `/` only; other pages are an empty `#root` | `vite.config.js:43-52` | landing only |
-| Per-route SEO, sitemap, real 404, social previews | `docs/TOP_20_PLUS_ENHANCEMENT_OPPORTUNITIES.md` item 1 (HIGH, size M) | not built; FE-18 SEO pack waits on an owner decision (domain) |
+| Per-route SEO, sitemap, real 404, social previews | PRs 77 and 80 | built |
 
 ## 5. Remaining performance work
 

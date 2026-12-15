@@ -1,6 +1,6 @@
 # Autonomous enhancement changelog
 
-Source: `git log --oneline -60` on main `ba74431` (2026-12-15) and the commit messages it names. Dates are commit dates. Pull request numbers come from merge commits on main. Open pull requests could not be read (no network), so PRs without a merge commit are listed as "not on main".
+Source: `git log --oneline -60` on main `ba74431` (2026-12-15) and the commit messages it names. Dates are commit dates. Pull request numbers come from merge commits on main. Rows #77 and #79 to #84 were filled in after those PRs merged on 2026-12-15.
 
 ## 1. PRs 68 to 80
 
@@ -15,10 +15,14 @@ Source: `git log --oneline -60` on main `ba74431` (2026-12-15) and the commit me
 | #74 | `communities/feat-hero-webgl` | WebGL hero layer, three + R3F, lazy, CSS fallback (`862a389`). | 2026-12-12, `c9f71ad` |
 | #75 | `communities/feat-motion-polish` | Main chunk without animation library (135.48 to 116.71 KB gzip), below-hero render one frame later, reveal scan touches only new items, CountUp a11y fix (96 to 100), Arabic heading line-height, Lighthouse report (`2c1a49d`); Reality Checker fixes (`74b5648`); Lenis jumps and pin re-measure (`5cad415`, `4ab70ab`). | 2026-12-12, `508c13f` |
 | #76 | `communities/perf-landing-shell` | Static first-paint shell, deferred app script, smaller logos (`17cb6fc`). Mobile Lighthouse on the landing: performance 79 / 73 / 79 to 79 / 96 / 96, LCP 4.4-5.0 s to 2.3-2.4 s. | 2026-12-15, `ba74431` |
-| #77 | not found | No merge commit, branch name or file refers to it. | not on main |
+| #77 | `communities/feat-seo` | Favicons, manifest, og image, canonical, robots.txt, GET /sitemap.xml (`server/seo.js`), per-route titles (`src/seo/useDocumentMeta.js`). | 2026-12-15, merged |
 | #78 | `communities/docs-audit` | Full audit, route and journey inventory, 30 enhancement opportunities (`25bbf9c`): `docs/WEBSITE_COMPLETE_AUTONOMOUS_AUDIT.md`, `docs/ROUTE_AND_USER_JOURNEY_INVENTORY.md`, `docs/TOP_20_PLUS_ENHANCEMENT_OPPORTUNITIES.md`. | 2026-12-15, `23421bb` |
-| #79 | not found | No merge commit on main. | not on main |
-| #80 | not found | No merge commit on main. The 11 documents in this change (brand, components, motion, responsive, RTL, API, accessibility, SEO and performance, testing, deploy, changelog) are committed on branch `communities/docs-system` and have no PR number in this checkout. | not on main |
+| #79 | `communities/feat-cursor` | Desktop cursor ring and focus polish (`src/motion/CursorLayer.jsx`, `cursor.css`). | 2026-12-15, merged |
+| #80 | `communities/fix-p1-errors` | Plain error sentences (`src/errorText.js`), page error screen (`src/ErrorBoundary.jsx`), HTTP 404 for unknown pages (`src/routePaths.js`). | 2026-12-15, merged |
+| #81 | `communities/feat-image-alt` | Image descriptions in the post composer; optional `imageAlts` on POST /posts. | 2026-12-15, `514b449` |
+| #82 | `communities/docs-progress` | Root `PROGRESS.md`. | 2026-12-15, merged |
+| #83 | `communities/docs-system` | These 11 system docs. | 2026-12-15, merged |
+| #84 | `communities/docs-progress` | Deploy commands that survive main moving; an undo that really rolls back. | 2026-12-15, `daa87a4` |
 
 Lint: each of #68 to #75 carries a "keep the warning cap" commit (`chore(lint)`: mark internal props and the classic-runtime React import), 9 commits in the last 60. The cap is 228 (`package.json:25`).
 
