@@ -17,6 +17,8 @@ const MEMBER = ["/home", "/feed", "/settings", "/participation"];
 async function contrast(page, url, theme, lang) {
   await page.goto(url);
   await page.locator("h1:visible, h2:visible").first().waitFor();
+  // The landing first paints a static shell; measure the app that replaces it.
+  await expect(page.locator(".boot-shell")).toHaveCount(0);
   await expect(page.locator(".skeleton-grid")).toHaveCount(0);
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
   if (process.env.E2E_DIR) {

@@ -1,0 +1,88 @@
+/* global document, localStorage, window, location, setTimeout, PerformanceObserver */
+// First-paint boot (loaded in <head>, before the body). It sets the page
+// language, direction and theme from the saved choice, the same way the app
+// does later, so the first paint already matches. On the landing page it
+// marks <html> with boot-home, which shows the static hero shell that the
+// build put in #root (see scripts/landing-shell.mjs). React replaces the
+// shell when it starts. External file because the CSP allows no inline
+// script. Any error leaves the page as it was.
+(function () {
+  try {
+    var d = document.documentElement;
+    var lang = localStorage.getItem("usam-lang") || "ar";
+    if (lang !== "ar" && lang !== "en") lang = "ar";
+    d.lang = lang;
+    d.dir = lang === "ar" ? "rtl" : "ltr";
+    var theme = localStorage.getItem("usam-theme");
+    if (theme !== "light" && theme !== "dark")
+      theme = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    d.setAttribute("data-theme", theme);
+    var hash = location.hash;
+    var home = location.pathname === "/" && (!hash || hash === "#" || hash === "#/" || hash.charAt(1) !== "/");
+    if (home) d.className += (d.className ? " " : "") + "boot-home";
+  } catch {
+    /* storage blocked: the app sets everything when it starts */
+  }
+})();
+
+// Start the app one frame after the first paint (see deferAppScript in
+// vite.config.js). Kept apart from the block above, so an error there never
+// stops the app from loading.
+(function () {
+  // Longest wait for the shell's first paint before the app starts anyway.
+  var FALLBACK_MS = 1500;
+  start();
+  function start() {
+    var app = document.querySelector('meta[name="usam-app"]');
+    if (!app || window.__usamAppStarted) return;
+    window.__usamAppStarted = true;
+    var go = function () {
+      var pre = document.querySelector('meta[name="usam-app-preload"]');
+      var list = pre && pre.content ? pre.content.split(" ") : [];
+      for (var i = 0; i < list.length; i++) {
+        var l = document.createElement("link");
+        l.rel = "modulepreload";
+        l.crossOrigin = "";
+        l.href = list[i];
+        document.head.appendChild(l);
+      }
+      var s = document.createElement("script");
+      s.type = "module";
+      s.crossOrigin = "";
+      s.src = app.content;
+      document.head.appendChild(s);
+    };
+    // Other pages have nothing to paint before the app: start it now.
+    if (document.documentElement.className.indexOf("boot-home") < 0) return go();
+    // The landing: after the shell's first contentful paint. A timer is the
+    // fallback where paint timing is missing.
+    var done = false;
+    var painted = false;
+    var parsed = document.readyState !== "loading";
+    if (!parsed)
+      document.addEventListener("DOMContentLoaded", function () {
+        parsed = true;
+        if (painted) once();
+      });
+    var once = function () {
+      if (done) return;
+      done = true;
+      setTimeout(go, 0);
+    };
+    try {
+      var po = new PerformanceObserver(function (list) {
+        var e = list.getEntries();
+        for (var i = 0; i < e.length; i++)
+          if (e[i].name === "first-contentful-paint") {
+            po.disconnect();
+            painted = true;
+            if (parsed) once();
+          }
+      });
+      po.observe({ type: "paint", buffered: true });
+    } catch {
+      /* no paint timing: use the timer below */
+    }
+    setTimeout(once, FALLBACK_MS);
+  }
+})();

@@ -25,7 +25,7 @@ const hasWebGL = (page) =>
 test("desktop: the WebGL layer loads after first paint and the hero stays usable", async ({ browser }) => {
   const { ctx, page, errors } = await open(browser);
   // The hero is usable before the layer arrives.
-  await page.locator(".hero-actions .button-accent").click({ trial: true, timeout: 1000 });
+  await page.locator("main#main .hero-actions .button-accent").click({ trial: true, timeout: 1000 });
   if (await hasWebGL(page)) {
     await expect(page.locator(".hero-gl canvas")).toHaveCount(1, { timeout: 10000 });
     await expect(page.locator(".hero-scene")).toHaveClass(/gl-on/, { timeout: 10000 });
@@ -33,7 +33,7 @@ test("desktop: the WebGL layer loads after first paint and the hero stays usable
   }
   // The CSS mesh is always there underneath.
   await expect(page.locator(".hero-mesh .mesh-grain")).toHaveCount(1);
-  await page.locator(".hero-actions .button-accent").click({ trial: true });
+  await page.locator("main#main .hero-actions .button-accent").click({ trial: true });
   expect(errors).toEqual([]);
   await ctx.close();
 });

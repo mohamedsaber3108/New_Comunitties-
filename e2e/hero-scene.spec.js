@@ -14,7 +14,8 @@ async function open(browser, lang, opts = {}) {
   await ctx.addInitScript((l) => localStorage.setItem("usam-lang", l), lang);
   const page = await ctx.newPage();
   await page.goto("/");
-  return { ctx, page, hero: page.locator("section.hero.hero-scene") };
+  // main#main is the app; the static first-paint shell has no id.
+  return { ctx, page, hero: page.locator("main#main section.hero.hero-scene") };
 }
 
 for (const lang of ["en", "ar"]) {
@@ -62,14 +63,15 @@ for (const lang of ["en", "ar"]) {
 
 test("hero scene: reduced motion stops the loops and shows the final frame", async ({ browser }) => {
   const { ctx, page, hero } = await open(browser, "en", { reducedMotion: "reduce" });
+  await expect(hero).toBeVisible();
   const names = await page.evaluate(() =>
-    [".mesh-blob", ".hero-card", ".core-ring"].map((s) => getComputedStyle(document.querySelector(s)).animationName),
+    ["main#main .mesh-blob", "main#main .hero-card", "main#main .core-ring"].map((s) => getComputedStyle(document.querySelector(s)).animationName),
   );
   expect(names).toEqual(["none", "none", "none"]);
   await expect(hero.locator(".thread-spark").first()).toBeHidden();
   // Everything is in place and opaque straight away.
   const ops = await page.evaluate(() =>
-    [".hero h1 .split-word-inner", ".hero-actions", ".hero-card-slot"].map(
+    ["main#main .hero h1 .split-word-inner", "main#main .hero-actions", "main#main .hero-card-slot"].map(
       (s) => getComputedStyle(document.querySelector(s)).opacity,
     ),
   );

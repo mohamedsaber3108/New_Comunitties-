@@ -95,6 +95,7 @@ import { LottieStage } from "./motion/LottieStage.jsx";
 import "./motion/motion.css";
 import { useLenis } from "./landing/useLenis.js";
 import { HeroScene } from "./landing/HeroScene.jsx";
+import { HERO_COPY } from "./landing/heroCopy.js";
 import "./landing/hero-scene.css";
 // Landing Acts 2 and 3 (with GSAP) load in their own chunk.
 const PathwaysScroll = React.lazy(() => import("./landing/PathwaysScroll.jsx"));
@@ -487,10 +488,27 @@ function RestrictionNotice({ notice, lang }) {
 // has a white background; CSS blends it into light and dark surfaces
 // (multiply on light, invert + screen on dark), so the file stays untouched.
 // variant="nav" is the navigation file (1000x559), "full" the main one (900x491).
+// The official PNGs stay the src. Small copies (resized, not edited) serve
+// the small slots, so a phone loads 23 KB, not 209 KB, for the header logo.
+const LOGO_FILES = {
+  full: ["/brand/usam-logo.png", 900, 491, "/brand/usam-logo-320.png 320w, /brand/usam-logo.png 900w", "108px"],
+  nav: ["/brand/usam-navigation-logo.png", 1000, 559, "/brand/usam-navigation-logo-240.png 240w, /brand/usam-navigation-logo.png 1000w", "76px"],
+};
 // eslint-disable-next-line react/prop-types -- internal component
 function UsamLogo({ variant = "nav", className = "", decorative = false }) {
-  const [src, w, h] = variant === "full" ? ["/brand/usam-logo.png", 900, 491] : ["/brand/usam-navigation-logo.png", 1000, 559];
-  return <img className={`usam-logo ${className}`} src={src} width={w} height={h} alt={decorative ? "" : "USAM"} decoding="async" />;
+  const [src, w, h, srcSet, sizes] = LOGO_FILES[variant === "full" ? "full" : "nav"];
+  return (
+    <img
+      className={`usam-logo ${className}`}
+      src={src}
+      srcSet={srcSet}
+      sizes={sizes}
+      width={w}
+      height={h}
+      alt={decorative ? "" : "USAM"}
+      decoding="async"
+    />
+  );
 }
 function Brand({ compact = false }) {
   return (
@@ -758,35 +776,17 @@ function Home() {
     <div className="landing" ref={landingRef}>
       <HeroScene
         L={L}
-        eyebrow={L(
-          "الشبكة المهنية داخل منظومة USAM",
-          "THE PROFESSIONAL NETWORK INSIDE USAM",
-        )}
-        lines={[
-          { text: L("المكان الذي", "The place where") },
-          { text: L("تلتقي فيه", "people and"), em: true },
-          { text: L("الفرص.", "possibilities meet.") },
-        ]}
-        body={L(
-          "أربع مجتمعات، هوية مهنية واحدة. تواصل مع أشخاص يشاركونك الطموح، وانقل فكرتك أو مهارتك إلى خطوتها التالية.",
-          "Four communities, one professional identity. Meet people who share your ambition and take your idea or skill to its next step.",
-        )}
-        foot={L(
-          "مساحة مبنية لروّاد الأعمال، المستقلين، المؤسسات، والطلاب.",
-          "Made for founders, independents, organizations, and students.",
-        )}
+        eyebrow={L(HERO_COPY.eyebrow.ar, HERO_COPY.eyebrow.en)}
+        lines={HERO_COPY.lines.map((l) => ({ text: L(l.ar, l.en), em: l.em }))}
+        body={L(HERO_COPY.body.ar, HERO_COPY.body.en)}
+        foot={L(HERO_COPY.foot.ar, HERO_COPY.foot.en)}
         logo={<UsamLogo className="visual-logo on-dark" decorative />}
         pathways={personaData.map((p, n) => ({
           slug: p.slug,
           name: p.name,
           icon: p.icon,
           color: p.color,
-          tagline: [
-            L("ابنِ فكرتك", "Build an idea"),
-            L("أظهر خبرتك", "Show your craft"),
-            L("اكتشف المواهب", "Find talent"),
-            L("ابدأ رحلتك", "Start your path"),
-          ][n],
+          tagline: L(HERO_COPY.pathways[n].tagline.ar, HERO_COPY.pathways[n].tagline.en),
         }))}
         primary={{
           to: user ? "/home" : "/signup",
@@ -795,7 +795,7 @@ function Home() {
         }}
         secondary={{
           to: "/communities",
-          label: L("استكشف المجتمعات", "Explore communities"),
+          label: L(HERO_COPY.explore.ar, HERO_COPY.explore.en),
           icon: <ArrowDown size={18} />,
         }}
       />
@@ -10868,6 +10868,8 @@ function AnnouncementBanner() {
 // Motion PR 1: after the first client-side page change, the fade also rises
 // 8px (.page-rise). The first page load only fades.
 const firstPagePath = typeof window === "undefined" ? "" : window.location.pathname;
+// True when the static landing shell painted this page (public/boot.js).
+const BOOTED_HOME = typeof document !== "undefined" && document.documentElement.classList.contains("boot-home");
 function usePageFade() {
   const ref = React.useRef(null);
   const { pathname } = useLocation();
@@ -10876,6 +10878,8 @@ function usePageFade() {
     if (!el) return;
     el.classList.remove("page-fade", "page-fade-admin", "page-rise");
     void el.offsetWidth; // restart the animation
+    // The landing shell already painted the page: no fade over it.
+    if (pathname === firstPagePath && BOOTED_HOME) return;
     el.classList.add(pathname.startsWith("/admin") ? "page-fade-admin" : "page-fade");
     if (pathname !== firstPagePath) el.classList.add("page-rise");
   }, [pathname]);
