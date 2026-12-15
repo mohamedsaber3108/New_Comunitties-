@@ -96,7 +96,7 @@ test.describe.serial("member journey through the real UI", () => {
     await expect(page.getByText("Verify your email to post")).toHaveCount(0);
 
     await page.goto("/communities/launchpad");
-    await page.getByRole("button", { name: /join community/i }).click();
+    await page.getByRole("button", { name: /join community/i }).first().click();
     await expect(page.getByRole("button", { name: /leave community/i })).toBeVisible();
 
     const text = `E2E post ${Date.now()}: what was your hardest first customer?`;
