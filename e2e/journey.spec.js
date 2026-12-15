@@ -66,7 +66,8 @@ test.describe.serial("member journey through the real UI", () => {
 
     // Joining a community must be refused by the SERVER, and the UI must say so.
     await page.goto("/communities/launchpad");
-    await page.getByRole("button", { name: /join community/i }).click();
+    // An empty feed shows a second Join button; use the banner one.
+    await page.getByRole("button", { name: /join community/i }).first().click();
     await expect(page.getByRole("status").filter({ hasText: /email_verification_required|verify/i })).toBeVisible();
   });
 

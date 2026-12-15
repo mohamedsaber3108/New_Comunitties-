@@ -109,6 +109,7 @@ import { registerExportRoutes } from "./exports.js";
 import { registerEventRoutes, track, unlinkUserEvents } from "./events.js";
 import { registerSeoRoutes } from "./seo.js";
 import { migrateUp } from "./migrate.js";
+import { isAppRoute } from "../src/routePaths.js";
 
 // The signed-in user's own view: public profile + private security flags.
 const selfUser = (u) =>
@@ -4542,8 +4543,11 @@ app.use(
     },
   }),
 );
+// Unknown page URLs still get the app (it shows "page not found"), but with
+// HTTP 404, so search engines and link checkers see a missing page.
 app.get("/{*path}", (req, res) => {
   res.set("Cache-Control", "no-cache");
+  if (!isAppRoute(req.path)) res.status(404);
   res.sendFile(path.join(dist, "index.html"));
 });
 app.use((err, req, res, next) => {
