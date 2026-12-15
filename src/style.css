@@ -5828,3 +5828,28 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 .landing-below-placeholder {
   min-height: 100vh;
 }
+
+/* Image description field under each image in the post composer. */
+.compose-images figure {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 140px;
+  height: auto;
+  overflow: visible;
+  border: 0;
+}
+.compose-images figure img {
+  height: 84px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+.compose-image-alt {
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 12px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}

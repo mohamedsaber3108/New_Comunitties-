@@ -2749,7 +2749,13 @@ function Feed({ savedOnly = false }) {
     try {
       await api("/posts", {
         method: "POST",
-        body: JSON.stringify({ body, community, imageIds: images.map((i) => i.id) }),
+        body: JSON.stringify({
+          body,
+          community,
+          imageIds: images.map((i) => i.id),
+          // What each image shows, for screen readers (optional).
+          imageAlts: Object.fromEntries(images.filter((i) => i.alt?.trim()).map((i) => [i.id, i.alt.trim()])),
+        }),
       });
       setBody("");
       setImages([]);
@@ -2845,7 +2851,19 @@ function Feed({ savedOnly = false }) {
                     <div className="compose-images">
                       {images.map((img) => (
                         <figure key={img.id}>
-                          <img src={img.url} alt="" />
+                          <img src={img.url} alt={img.alt || ""} />
+                          <input
+                            className="compose-image-alt"
+                            type="text"
+                            maxLength={300}
+                            dir="auto"
+                            value={img.alt || ""}
+                            placeholder={L("صف الصورة (اختياري)", "Describe the image (optional)")}
+                            aria-label={L("وصف الصورة لقارئ الشاشة", "Image description for screen readers")}
+                            onChange={(e) =>
+                              setImages((xs) => xs.map((x) => (x.id === img.id ? { ...x, alt: e.target.value } : x)))
+                            }
+                          />
                           <button
                             type="button"
                             className="icon-btn"

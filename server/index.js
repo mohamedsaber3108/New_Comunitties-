@@ -1649,8 +1649,14 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
         { UserId: req.user.id, CommunityId: c.id, body },
         { transaction: t },
       );
-      for (const a of assets)
-        await a.update({ PostId: post.id, position: imageIds.indexOf(a.id) }, { transaction: t });
+      // Optional image descriptions for screen readers: { [imageId]: text }.
+      // Only for the images of this post; own keys only (no prototype keys).
+      const alts = req.body.imageAlts && typeof req.body.imageAlts === "object" ? req.body.imageAlts : {};
+      for (const a of assets) {
+        const patch = { PostId: post.id, position: imageIds.indexOf(a.id) };
+        if (Object.hasOwn(alts, a.id) && typeof alts[a.id] === "string") patch.alt = clean(alts[a.id], 300);
+        await a.update(patch, { transaction: t });
+      }
       return post;
     });
     track("post_create", req.user, { community: c.slug });
