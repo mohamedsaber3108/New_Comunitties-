@@ -231,6 +231,15 @@ test("post images: upload, attach to a post (max 4, own only), shown on the post
   assert.deepEqual(post.images.map((i) => i.id), [ids[2], ids[0], ids[1]], "order preserved");
   assert.equal(post.images[0].width, 12);
   assert.equal(post.images[1].alt, "pic 0");
+  // A description sent with the post replaces the upload-time one; others stay.
+  const withAlt = await req("/posts", "POST", {
+    community: "launchpad",
+    body: "described",
+    imageIds: [ids[3]],
+    imageAlts: { [ids[3]]: "  A team at a whiteboard  ", __proto__: { x: 1 } },
+  });
+  assert.equal(withAlt.status, 201);
+  assert.equal((await req(`/posts/${withAlt.body.id}`)).body.item.images[0].alt, "A team at a whiteboard");
   const feed = await req("/posts?community=launchpad");
   assert.equal(feed.body.items.find((p) => p.id === created.body.id).images.length, 3);
   // Already-attached images cannot be reused or deleted directly.

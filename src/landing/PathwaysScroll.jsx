@@ -215,7 +215,7 @@ function PathwayCard({ L, p, stats, state }) {
             </span>
           </div>
           <h3>
-            <Link to={`/communities/${p.slug}`} className="pathway-link">
+            <Link to={`/communities/${p.slug}`} className="pathway-link" data-cursor="view" data-cursor-label={L("افتح", "Open")}>
               {p.name}
             </Link>
           </h3>

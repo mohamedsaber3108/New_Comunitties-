@@ -107,7 +107,9 @@ import { registerModerationRoutes, restriction, restrictedBody } from "./moderat
 import { registerHubContentRoutes } from "./hub-content.js";
 import { registerExportRoutes } from "./exports.js";
 import { registerEventRoutes, track, unlinkUserEvents } from "./events.js";
+import { registerSeoRoutes } from "./seo.js";
 import { migrateUp } from "./migrate.js";
+import { isAppRoute } from "../src/routePaths.js";
 
 // The signed-in user's own view: public profile + private security flags.
 const selfUser = (u) =>
@@ -1647,8 +1649,14 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
         { UserId: req.user.id, CommunityId: c.id, body },
         { transaction: t },
       );
-      for (const a of assets)
-        await a.update({ PostId: post.id, position: imageIds.indexOf(a.id) }, { transaction: t });
+      // Optional image descriptions for screen readers: { [imageId]: text }.
+      // Only for the images of this post; own keys only (no prototype keys).
+      const alts = req.body.imageAlts && typeof req.body.imageAlts === "object" ? req.body.imageAlts : {};
+      for (const a of assets) {
+        const patch = { PostId: post.id, position: imageIds.indexOf(a.id) };
+        if (Object.hasOwn(alts, a.id) && typeof alts[a.id] === "string") patch.alt = clean(alts[a.id], 300);
+        await a.update(patch, { transaction: t });
+      }
       return post;
     });
     track("post_create", req.user, { community: c.slug });
@@ -4521,6 +4529,7 @@ registerModerationRoutes(app, routeDeps);
 registerHubContentRoutes(app, routeDeps);
 registerExportRoutes(app, { ...routeDeps, superAdmin });
 registerEventRoutes(app, routeDeps);
+registerSeoRoutes(app, routeDeps);
 
 app.use("/api", (req, res) => fail(res, 404, "not_found"));
 const dist = path.resolve(
@@ -4540,8 +4549,11 @@ app.use(
     },
   }),
 );
+// Unknown page URLs still get the app (it shows "page not found"), but with
+// HTTP 404, so search engines and link checkers see a missing page.
 app.get("/{*path}", (req, res) => {
   res.set("Cache-Control", "no-cache");
+  if (!isAppRoute(req.path)) res.status(404);
   res.sendFile(path.join(dist, "index.html"));
 });
 app.use((err, req, res, next) => {

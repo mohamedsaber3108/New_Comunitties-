@@ -1,5 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { useDocumentMeta, metaFor } from "./seo/useDocumentMeta.js";
 import { createRoot } from "react-dom/client";
+import { errorText, isErrorCode } from "./errorText.js";
+import { AppErrorBoundary } from "./ErrorBoundary.jsx";
 import {
   BrowserRouter,
   HashRouter,
@@ -93,6 +96,7 @@ import { LANDING_REVEAL, LandingStats } from "./landing/LandingStats.jsx";
 import { Countdown } from "./motion/Countdown.jsx";
 import { LottieStage } from "./motion/LottieStage.jsx";
 import "./motion/motion.css";
+import { CursorLayer } from "./motion/CursorLayer.jsx";
 import { useLenis } from "./landing/useLenis.js";
 import { HeroScene } from "./landing/HeroScene.jsx";
 import { HERO_COPY } from "./landing/heroCopy.js";
@@ -350,6 +354,9 @@ function AppState({ lang, setLang, children }) {
     // Many callers pass e.message straight through; a rate limit then shows
     // plain words in the reader's language instead of the bare code.
     if (v === "too_many_requests") v = { kind: "error", text: tooManyText((ar, en) => (lang === "ar" ? ar : en)) };
+    // Any other bare server code becomes a plain sentence (src/errorText.js).
+    // The toast kind stays what it was, so nothing else changes.
+    else if (isErrorCode(v)) v = errorText(v, lang);
     const id = show(v);
     if (id) shownIds.current = [...shownIds.current.slice(-9), id];
   }, [lang, show, dismiss]);
@@ -2742,7 +2749,13 @@ function Feed({ savedOnly = false }) {
     try {
       await api("/posts", {
         method: "POST",
-        body: JSON.stringify({ body, community, imageIds: images.map((i) => i.id) }),
+        body: JSON.stringify({
+          body,
+          community,
+          imageIds: images.map((i) => i.id),
+          // What each image shows, for screen readers (optional).
+          imageAlts: Object.fromEntries(images.filter((i) => i.alt?.trim()).map((i) => [i.id, i.alt.trim()])),
+        }),
       });
       setBody("");
       setImages([]);
@@ -2838,7 +2851,19 @@ function Feed({ savedOnly = false }) {
                     <div className="compose-images">
                       {images.map((img) => (
                         <figure key={img.id}>
-                          <img src={img.url} alt="" />
+                          <img src={img.url} alt={img.alt || ""} />
+                          <input
+                            className="compose-image-alt"
+                            type="text"
+                            maxLength={300}
+                            dir="auto"
+                            value={img.alt || ""}
+                            placeholder={L("صف الصورة (اختياري)", "Describe the image (optional)")}
+                            aria-label={L("وصف الصورة لقارئ الشاشة", "Image description for screen readers")}
+                            onChange={(e) =>
+                              setImages((xs) => xs.map((x) => (x.id === img.id ? { ...x, alt: e.target.value } : x)))
+                            }
+                          />
                           <button
                             type="button"
                             className="icon-btn"
@@ -10916,6 +10941,13 @@ function RouteFrame({ children, protectedRoute = false }) {
     </PublicLayout>
   );
 }
+function RouteMeta() {
+  const { pathname } = useLocation(),
+    { lang } = useApp();
+  useDocumentMeta({ ...metaFor(pathname, lang), pathname });
+  return null;
+}
+
 function RouteApp() {
   const location = useLocation(),
     navigate = useNavigate();
@@ -10934,6 +10966,7 @@ function RouteApp() {
   }, [navigate]);
   return (
     <>
+    <RouteMeta />
     <Routes>
       <Route
         path="/"
@@ -11974,7 +12007,10 @@ const Router = PREVIEW_MODE ? HashRouter : BrowserRouter;
 createRoot(document.getElementById("root")).render(
   <Router>
     <AppProvider>
-      <RouteApp />
+      <AppErrorBoundary>
+        <RouteApp />
+      </AppErrorBoundary>
+      <CursorLayer />
     </AppProvider>
   </Router>,
 );
