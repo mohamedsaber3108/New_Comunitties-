@@ -130,6 +130,14 @@ export const config = {
     retentionDays: Math.max(1, finite(process.env.EVENT_RETENTION_DAYS, 180)),
   },
 
+  // Event reminder emails (server/event-reminders.js). Off until the owner
+  // turns them on; then registered members get one email this many hours
+  // before the start.
+  eventReminders: {
+    enabled: bool(process.env.EVENT_REMINDERS_ENABLED, false),
+    hoursBefore: Math.max(1, finite(process.env.EVENT_REMINDER_HOURS, 24)),
+  },
+
   // Background worker
   worker: {
     enabled: bool(process.env.WORKER_ENABLED, true),

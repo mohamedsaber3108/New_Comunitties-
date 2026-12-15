@@ -27,7 +27,7 @@ test("GET /sitemap.xml serves XML with public pages only", async () => {
     const body = await res.text();
     assert.match(body, /<urlset/);
     for (const p of ["/pricing", "/communities/launchpad", "/faq"]) assert.ok(body.includes(p), p);
-    assert.ok(!body.includes("/events<"), "events stays out while it is off");
+    assert.ok(body.includes("/events<"), "community events are public");
     assert.ok(!body.includes("/admin"));
     assert.ok(!body.includes("/settings"));
   } finally {
