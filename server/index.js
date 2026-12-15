@@ -98,6 +98,7 @@ import { registerAnalyticsRoutes } from "./analytics.js";
 import { registerPaymentRoutes, runPaymentMaintenance } from "./payments.js";
 import { registerApprovalRoutes } from "./approvals.js";
 import { runNotificationDigests } from "./notifications.js";
+import { runEventReminders } from "./event-reminders.js";
 import { runHousekeeping } from "./housekeeping.js";
 import paymob from "./paymob.js";
 import { registerMediaRoutes, destroyAssets } from "./media.js";
@@ -4618,6 +4619,9 @@ async function boot() {
   );
   registerScheduled("notification_digests", 60 * 60_000, () =>
     runNotificationDigests({ User, Notification, NotificationPreference }),
+  );
+  registerScheduled("event_reminders", 60 * 60_000, () =>
+    runEventReminders({ Event, Registration, User, OutboxMessage, Op, enqueueEmail, config }),
   );
   registerScheduled("housekeeping", 24 * 3600_000, () =>
     runHousekeeping({

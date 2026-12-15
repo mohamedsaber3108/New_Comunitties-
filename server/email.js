@@ -194,6 +194,22 @@ export const templates = {
       text: `Your seat at ${eventTitle} is confirmed. Ticket code: ${ticketCode}`,
     };
   },
+  // Sent about a day before an event the member registered for (server/event-reminders.js).
+  eventReminder({ name, eventTitle, startsAt, eventId, venue }) {
+    const when = startsAt ? new Date(startsAt).toUTCString() : "";
+    const html = layout(
+      `<p>Hi ${esc(name)},</p>
+       <p>A reminder: <strong>${esc(eventTitle)}</strong> starts soon${when ? `, on ${esc(when)}` : ""}.</p>
+       ${venue ? `<p>Where: ${esc(venue)}</p>` : ""}
+       <p style="margin:24px 0">${button(config.frontendUrl + "/events/" + encodeURIComponent(eventId), "View event")}</p>
+       <p style="color:#8a8f98;font-size:13px">You get this because you registered. If you cannot come, cancel from the event page so someone on the waitlist gets your seat.</p>`,
+    );
+    return {
+      subject: `Reminder: ${String(eventTitle).slice(0, 80)}`,
+      html,
+      text: `Reminder: ${eventTitle} starts soon${when ? `, on ${when}` : ""}. ${config.frontendUrl}/events/${eventId}`,
+    };
+  },
   paymentFailed({ name, planName }) {
     const html = layout(
       `<p>Hi ${esc(name)},</p>
