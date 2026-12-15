@@ -27,7 +27,7 @@ test("desktop: ring follows, grows on links, hides on inputs", async ({ browser 
   await page.mouse.move(700, 500, { steps: 5 });
   await expect.poll(() => ring.evaluate((el) => el.style.transform)).not.toBe(t1);
 
-  const link = page.locator("main a.button").first();
+  const link = page.locator("main#main a.button").first();
   await link.hover();
   await expect(ring).toHaveClass(/is-link|is-view/);
 
@@ -41,7 +41,9 @@ test("desktop: ring follows, grows on links, hides on inputs", async ({ browser 
 
 test("desktop: text stays selectable and links still navigate", async ({ browser }) => {
   const { ctx, page } = await open(browser, { reducedMotion: "no-preference" });
-  const p = page.locator("main p").first();
+  // main#main is the app (the first-paint shell has no id).
+  const p = page.locator("main#main p").first();
+  await p.waitFor();
   const box = await p.boundingBox();
   await page.mouse.move(box.x + 2, box.y + box.height / 2);
   await page.mouse.down();
