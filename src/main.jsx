@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { useDocumentMeta, metaFor } from "./seo/useDocumentMeta.js";
 import { createRoot } from "react-dom/client";
 import { errorText, isErrorCode } from "./errorText.js";
 import { AppErrorBoundary } from "./ErrorBoundary.jsx";
@@ -10921,6 +10922,13 @@ function RouteFrame({ children, protectedRoute = false }) {
     </PublicLayout>
   );
 }
+function RouteMeta() {
+  const { pathname } = useLocation(),
+    { lang } = useApp();
+  useDocumentMeta({ ...metaFor(pathname, lang), pathname });
+  return null;
+}
+
 function RouteApp() {
   const location = useLocation(),
     navigate = useNavigate();
@@ -10939,6 +10947,7 @@ function RouteApp() {
   }, [navigate]);
   return (
     <>
+    <RouteMeta />
     <Routes>
       <Route
         path="/"
