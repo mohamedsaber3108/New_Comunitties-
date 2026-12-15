@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types -- internal components; each one documents its props in the comment above it */
-import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { motionTokens, readDeviceTier } from "../motion/index.js";
 import { Link } from "react-router-dom";
 import { SplitWords, countWords } from "./SplitWords.jsx";
@@ -77,7 +77,27 @@ function threadPath([x, y]) {
   return `M50 50 Q${cx} ${cy} ${x} ${y}`;
 }
 
+// The landing shell (scripts/landing-shell.mjs) started the entrance at its
+// first paint. When React takes over, move each one-off animation to where
+// the shell's would be now, so nothing restarts or jumps. Then the shell
+// is no longer needed.
+function useContinueShellEntrance(ref) {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (!root.classList.contains("boot-home") || !ref.current?.getAnimations) return;
+    const paint = performance.getEntriesByType?.("paint").find((e) => e.name === "first-contentful-paint");
+    const elapsed = Math.max(0, performance.now() - (paint ? paint.startTime : 0));
+    for (const a of ref.current.getAnimations({ subtree: true })) {
+      const t = a.effect?.getComputedTiming?.();
+      if (t && Number.isFinite(t.endTime)) a.currentTime = Math.min(elapsed, t.endTime);
+    }
+    root.classList.remove("boot-home");
+  }, [ref]);
+}
+
 export function HeroScene({ L, eyebrow, lines, body, foot, logo, pathways, primary, secondary }) {
+  const sectionRef = useRef(null);
+  useContinueShellEntrance(sectionRef);
   const visualRef = useRef(null);
   usePointerParallax(visualRef);
   const [gl, setGl] = useState(false);
@@ -86,7 +106,7 @@ export function HeroScene({ L, eyebrow, lines, body, foot, logo, pathways, prima
   const starts = lines.map((_, n) => lines.slice(0, n).reduce((sum, l) => sum + countWords(l.text), 0));
   const copyStart = lines.reduce((sum, l) => sum + countWords(l.text), 0);
   return (
-    <section className={`hero hero-scene${gl ? " gl-on" : ""}`} style={{ "--hero-words": copyStart }}>
+    <section ref={sectionRef} className={`hero hero-scene${gl ? " gl-on" : ""}`} style={{ "--hero-words": copyStart }}>
       <HeroGLGate onReady={() => setGl(true)} />
       <div className="hero-mesh" aria-hidden="true">
         <span className="mesh-blob mesh-a" />
