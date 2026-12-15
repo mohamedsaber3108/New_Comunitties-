@@ -95,6 +95,7 @@ import { ProgressRing } from "./motion/ProgressRing.jsx";
 import { useAfterFirstPaint, useRiseKey } from "./motion/useAfterFirstPaint.js";
 import { makePathwayStats } from "./landing/pathwayStats.js";
 import { LANDING_REVEAL, LandingStats } from "./landing/LandingStats.jsx";
+import { SocialProof } from "./landing/Testimonials.jsx";
 import { Countdown } from "./motion/Countdown.jsx";
 import { LottieStage } from "./motion/LottieStage.jsx";
 import "./motion/motion.css";
@@ -932,6 +933,8 @@ function Home() {
         partners={partners}
         loadStats={loadPathwayStats}
       />
+      {/* Testimonials + partner logos: shown only once real ones exist (src/landing/socialProof.js). */}
+      <SocialProof L={L} />
       <section className="section wrap">
         <SectionHead
           eyebrow={L("داخل المنصة", "INSIDE THE HUB")}

@@ -5861,3 +5861,59 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   gap: var(--space-2);
   margin-block: 16px;
 }
+
+/* Landing testimonials and partner logos (src/landing/Testimonials.jsx). */
+.testimonial-grid {
+  list-style: none;
+  margin: 0 0 40px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 20px;
+}
+.testimonial {
+  margin: 0;
+  height: 100%;
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+}
+.testimonial blockquote {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.7;
+  color: var(--ink);
+}
+.testimonial figcaption {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.testimonial figcaption img {
+  border-radius: 50%;
+  object-fit: cover;
+}
+.testimonial small {
+  display: block;
+  color: var(--muted);
+}
+.partner-logos li {
+  padding-inline: 28px;
+}
+.partner-logos img {
+  height: 40px;
+  width: auto;
+  filter: grayscale(1);
+  opacity: 0.8;
+  transition: filter var(--usam-motion-duration-hover) var(--usam-motion-easing-standard),
+    opacity var(--usam-motion-duration-hover) var(--usam-motion-easing-standard);
+}
+.partner-logos a:hover img,
+.partner-logos a:focus-visible img {
+  filter: none;
+  opacity: 1;
+}

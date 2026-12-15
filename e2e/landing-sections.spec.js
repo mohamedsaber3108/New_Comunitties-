@@ -106,3 +106,10 @@ for (const lang of ["en", "ar"]) {
     await ctx.close();
   });
 }
+
+test("no invented social proof: the testimonials section stays out until real ones exist", async ({ browser }) => {
+  const { ctx, page } = await open(browser);
+  await expect(page.locator("main#main .landing-stats")).toBeAttached();
+  await expect(page.locator(".social-proof")).toHaveCount(0);
+  await ctx.close();
+});

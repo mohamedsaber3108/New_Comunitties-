@@ -11,6 +11,7 @@ export const LANDING_REVEAL = [
   ".philosophy-copy > *",
   ".step",
   ".landing-stats-grid > *",
+  ".testimonial-grid > *",
   ".feature-grid > *",
   ".integration-inner > div:first-child > *",
   ".integration-map > *",
