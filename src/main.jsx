@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { useDocumentMeta, metaFor } from "./seo/useDocumentMeta.js";
 import { createRoot } from "react-dom/client";
 import { errorText, isErrorCode } from "./errorText.js";
+import { downloadIcs, googleCalendarUrl } from "./calendar.js";
 import { AppErrorBoundary } from "./ErrorBoundary.jsx";
 import {
   BrowserRouter,
@@ -33,6 +34,7 @@ import {
   Moon,
   Users,
   CalendarDays,
+  CalendarPlus,
   BriefcaseBusiness,
   GraduationCap,
   Rocket,
@@ -3504,6 +3506,8 @@ function Directory({ kind }) {
   );
 }
 function EventDetail() {
+  // Page-open time, for "is this event still ahead?" (no clock reads while rendering).
+  const [openedAt] = useState(() => Date.now());
   const { id } = useParams();
   const { user, setToast, celebrate, lang } = useApp();
   const [t, L] = useText();
@@ -3646,6 +3650,27 @@ function EventDetail() {
                     : L("تسجيل مجاني", "Free registration")}
                 </div>
               </div>
+              {/* Add to calendar: an .ics file made in the browser, or Google. */}
+              {e.status === "published" && new Date(e.startsAt).getTime() > openedAt && (
+                <div className="event-calendar">
+                  <button
+                    type="button"
+                    className="button button-outline"
+                    onClick={() => downloadIcs(e, `${window.location.origin}/events/${e.id}`)}
+                  >
+                    <CalendarPlus size={17} aria-hidden="true" />
+                    {L("أضف إلى التقويم", "Add to calendar")}
+                  </button>
+                  <a
+                    className="button button-outline"
+                    href={googleCalendarUrl(e, `${window.location.origin}/events/${e.id}`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {L("تقويم جوجل", "Google Calendar")}
+                  </a>
+                </div>
+              )}
               {e.status === "cancelled" && (
                 <p className="billing-alert">
                   <Info size={18} />

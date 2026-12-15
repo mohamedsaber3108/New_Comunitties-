@@ -182,6 +182,11 @@ test("events: admin publishes free + paid events; registration, waitlist, ticket
   // Member 1 takes the only free seat from the event page.
   const [{ id: freeId }] = await dbAll("SELECT id FROM Events WHERE title = ?", [free]);
   await first.page.goto(`/events/${freeId}`);
+  // An upcoming event offers Add to calendar (.ics) and a Google Calendar link.
+  await expect(first.page.getByRole("button", { name: "Add to calendar" })).toBeVisible();
+  const g = new URL(await first.page.getByRole("link", { name: "Google Calendar" }).getAttribute("href"));
+  expect(g.hostname).toBe("calendar.google.com");
+  expect(g.searchParams.get("text")).toBe(free);
   await first.page.getByRole("button", { name: "Register now" }).click();
   await expect(first.page.getByText("You are registered")).toBeVisible();
   await expect(first.page.getByText("1 / 1 seats")).toBeVisible();

@@ -5853,3 +5853,11 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   background: var(--surface);
   color: var(--ink);
 }
+
+/* Event page: Add to calendar buttons. */
+.event-calendar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: 16px;
+}
