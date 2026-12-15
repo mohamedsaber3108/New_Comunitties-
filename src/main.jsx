@@ -93,6 +93,7 @@ import { LANDING_REVEAL, LandingStats } from "./landing/LandingStats.jsx";
 import { Countdown } from "./motion/Countdown.jsx";
 import { LottieStage } from "./motion/LottieStage.jsx";
 import "./motion/motion.css";
+import { CursorLayer } from "./motion/CursorLayer.jsx";
 import { useLenis } from "./landing/useLenis.js";
 import { HeroScene } from "./landing/HeroScene.jsx";
 import "./landing/hero-scene.css";
@@ -11971,6 +11972,7 @@ createRoot(document.getElementById("root")).render(
   <Router>
     <AppProvider>
       <RouteApp />
+      <CursorLayer />
     </AppProvider>
   </Router>,
 );

@@ -153,7 +153,7 @@ export function HeroScene({ L, eyebrow, lines, body, foot, logo, pathways, prima
               const Icon = p.icon;
               return (
                 <li key={p.slug} className={`hero-card-slot ${SPOTS[i].card}`} style={{ "--t": i, "--depth": 1 - i * 0.18 }}>
-                  <Link className={`hero-card tone-${p.color}`} to={`/communities/${p.slug}`}>
+                  <Link className={`hero-card tone-${p.color}`} to={`/communities/${p.slug}`} data-cursor="view" data-cursor-label={L("افتح", "Open")}>
                     <span className="hero-card-icon" aria-hidden="true">
                       <Icon size={18} />
                     </span>
