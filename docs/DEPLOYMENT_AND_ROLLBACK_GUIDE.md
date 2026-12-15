@@ -90,27 +90,19 @@ The app also runs `migrateUp()` at start unless `MIGRATE_ON_BOOT=false` (`server
 5. Browser: open the landing in Arabic and English, sign in, open `/admin`. Smoke list: `docs/PRODUCTION_DEPLOYMENT_GUIDE.md:136-142`.
 6. Payments and events logging stay off: `PAYMOB_ENABLED=false` in the env file; the admin status page shows names only (`server/status.js:44`).
 
-## 7. Undo to the previous sha (code only)
+## 7. Undo to the previous release (code only)
 
-Use the revision saved in section 3. The block stops by itself when the file is missing or a step fails. It does not touch the database.
+`deploy/install-alongside.sh` always checks out a branch (`BRANCH`, default `main`, `:28`, `:87-98`). Checking out an old sha and then running the script goes back to `main`. So every release that may need an undo gets a branch on origin, for example `communities/release-508c13f`, and the undo runs the script with that branch.
 
 ```bash
-if [ -s /root/usam-communities-prev-sha ] \
-  && sudo -u usam git -C /opt/usam-communities/app fetch --quiet origin \
-  && sudo -u usam git -C /opt/usam-communities/app checkout --quiet "$(cat /root/usam-communities-prev-sha)" \
-  && sudo -u usam env PATH=/opt/usam-communities/node/bin:/usr/bin:/bin HOME=/opt/usam-communities npm --prefix /opt/usam-communities/app ci --no-audit --no-fund \
-  && sudo -u usam env PATH=/opt/usam-communities/node/bin:/usr/bin:/bin HOME=/opt/usam-communities npm --prefix /opt/usam-communities/app run build:ec2 --silent \
-  && sudo systemctl restart usam-communities \
-  && sleep 5 && curl -fsS http://127.0.0.1:3101/api/v1/health; then
-  echo "OK: code is back on the saved revision; check gitSha above"
-else
-  echo "STOP: undo did not complete. Read: journalctl -u usam-communities -n 60 --no-pager"
-fi
+if [ "$(cat ~/communities-rollback.txt)" = 508c13f861a38c966fc8849a7223be28d5dc30f4 ]; then if sudo BRANCH=communities/release-508c13f bash /opt/usam-communities/app/deploy/install-alongside.sh && sleep 20 && [ "$(sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD)" = 508c13f861a38c966fc8849a7223be28d5dc30f4 ]; then echo "UNDO PASS: live is 508c13f again"; else echo "STOP: undo did not finish. Do not run migrate.js down."; fi; else echo "STOP: rollback file is wrong. Send its content."; fi
 ```
+
+To prepare a release branch before a deploy (on any machine with push rights): `git push origin <live-sha>:refs/heads/communities/release-<short-sha>`.
 
 Notes:
 
-1. The checkout leaves the clone on a detached head. The next normal deploy runs `checkout -B main origin/main` and returns to `main`.
+1. After an undo the clone is on the release branch. The next normal deploy runs `checkout -B main origin/main` and returns to `main`.
 2. If the new release applied a migration, the older code runs on the newer schema. That is safe only for expand/contract migrations. Otherwise revert that one migration with `node server/migrate.js down` (when it has a `down`) or restore the dump (next section). Decide on purpose: data written after the dump is lost on a restore.
 3. A bad nginx site is already handled by the script (`:264-268`). The old site config is in the snapshot tarball (`etc-nginx.tgz`).
 
