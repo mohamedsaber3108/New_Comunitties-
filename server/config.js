@@ -130,6 +130,11 @@ export const config = {
     retentionDays: Math.max(1, finite(process.env.EVENT_RETENTION_DAYS, 180)),
   },
 
+  // New-member review (B14). For this many days after sign-up, a member's
+  // posts wait hidden in the moderators' Reports queue (reason
+  // "new_member_review") until a moderator publishes them. 0 = off.
+  newMemberReviewDays: Math.max(0, finite(process.env.NEW_MEMBER_REVIEW_DAYS, 0)),
+
   // Background worker
   worker: {
     enabled: bool(process.env.WORKER_ENABLED, true),

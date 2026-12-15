@@ -712,6 +712,13 @@ async function eventViews(events, viewer) {
     };
   });
 }
+// New-member review (config.newMemberReviewDays; 0 = off).
+const NEW_MEMBER_REVIEW = "new_member_review";
+function needsNewMemberReview(user) {
+  const days = config.newMemberReviewDays;
+  if (!days || !user || user.role !== "member") return false;
+  return Date.now() - new Date(user.createdAt).getTime() < days * 86400_000;
+}
 async function getPosts(where, user, limit = 30) {
   const denied = user
     ? await Block.findAll({
@@ -1645,10 +1652,14 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
         : [];
       if (assets.length !== imageIds.length)
         throw Object.assign(new Error("invalid_image"), { status: 400 });
+      // New-member review: a member's posts in their first days wait for a
+      // moderator (hidden + a report in the queue). Staff are never held.
+      const held = needsNewMemberReview(req.user);
       const post = await Post.create(
-        { UserId: req.user.id, CommunityId: c.id, body },
+        { UserId: req.user.id, CommunityId: c.id, body, ...(held ? { status: "hidden" } : {}) },
         { transaction: t },
       );
+      if (held) await Report.create({ UserId: req.user.id, PostId: post.id, reason: NEW_MEMBER_REVIEW }, { transaction: t });
       // Optional image descriptions for screen readers: { [imageId]: text }.
       // Only for the images of this post; own keys only (no prototype keys).
       const alts = req.body.imageAlts && typeof req.body.imageAlts === "object" ? req.body.imageAlts : {};
@@ -1660,7 +1671,7 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
       return post;
     });
     track("post_create", req.user, { community: c.slug });
-    res.status(201).json({ id: p.id });
+    res.status(201).json({ id: p.id, ...(p.status === "hidden" ? { pendingReview: true } : {}) });
   } catch (e) {
     next(e);
   }
@@ -4340,7 +4351,16 @@ app.get("/api/v1/admin/reports", auth, moderator, async (req, res, next) => {
   try {
     const page = await keysetPage(Report, { status: "open" }, req);
     if (!page) return fail(res, 400, "invalid_cursor");
-    res.json(page);
+    // A held new-member post is hidden, so its page cannot be opened: the
+    // queue carries the text the moderator decides on.
+    const heldIds = page.items.filter((r) => r.reason === NEW_MEMBER_REVIEW).map((r) => r.PostId);
+    const bodies = heldIds.length
+      ? new Map((await Post.findAll({ where: { id: { [Op.in]: heldIds } }, attributes: ["id", "body"] })).map((p) => [p.id, p.body]))
+      : new Map();
+    res.json({
+      ...page,
+      items: page.items.map((r) => (bodies.has(r.PostId) ? { ...r.toJSON(), postBody: bodies.get(r.PostId).slice(0, 600) } : r)),
+    });
   } catch (e) {
     next(e);
   }
@@ -4352,8 +4372,12 @@ app.patch("/api/v1/admin/reports/:id", auth, moderator, async (req, res, next) =
     const status = req.body.status;
     if (!["resolved", "dismissed"].includes(status))
       return fail(res, 400, "invalid_status");
+    // A held new-member post: "resolved" with publish=true shows it.
+    // Dismissing keeps it hidden.
+    const publish = r.reason === NEW_MEMBER_REVIEW && status === "resolved" && req.body.publish === true;
+    if (publish) await Post.update({ status: "published" }, { where: { id: r.PostId, status: "hidden" } });
     await r.update({ status });
-    await audit(req, "review_report", "report", r.id, status);
+    await audit(req, "review_report", "report", r.id, publish ? "published" : status);
     res.json({ ok: true });
   } catch (e) {
     next(e);
