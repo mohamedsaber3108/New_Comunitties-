@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api
+Disallow: /settings
+Disallow: /messages
+Disallow: /billing
+Disallow: /checkout
+
+Sitemap: https://communities.usamif.com/sitemap.xml
