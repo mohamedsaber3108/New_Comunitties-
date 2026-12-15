@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import { useDocumentMeta, metaFor } from "./seo/useDocumentMeta.js";
 import { createRoot } from "react-dom/client";
+import { errorText, isErrorCode } from "./errorText.js";
+import { AppErrorBoundary } from "./ErrorBoundary.jsx";
 import {
   BrowserRouter,
   HashRouter,
@@ -352,6 +354,9 @@ function AppState({ lang, setLang, children }) {
     // Many callers pass e.message straight through; a rate limit then shows
     // plain words in the reader's language instead of the bare code.
     if (v === "too_many_requests") v = { kind: "error", text: tooManyText((ar, en) => (lang === "ar" ? ar : en)) };
+    // Any other bare server code becomes a plain sentence (src/errorText.js).
+    // The toast kind stays what it was, so nothing else changes.
+    else if (isErrorCode(v)) v = errorText(v, lang);
     const id = show(v);
     if (id) shownIds.current = [...shownIds.current.slice(-9), id];
   }, [lang, show, dismiss]);
@@ -11984,7 +11989,9 @@ const Router = PREVIEW_MODE ? HashRouter : BrowserRouter;
 createRoot(document.getElementById("root")).render(
   <Router>
     <AppProvider>
-      <RouteApp />
+      <AppErrorBoundary>
+        <RouteApp />
+      </AppErrorBoundary>
       <CursorLayer />
     </AppProvider>
   </Router>,
