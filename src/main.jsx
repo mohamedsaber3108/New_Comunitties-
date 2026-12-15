@@ -2752,7 +2752,7 @@ function Feed({ savedOnly = false }) {
     e.preventDefault();
     setBusy(true);
     try {
-      await api("/posts", {
+      const created = await api("/posts", {
         method: "POST",
         body: JSON.stringify({
           body,
@@ -2765,7 +2765,14 @@ function Feed({ savedOnly = false }) {
       setBody("");
       setImages([]);
       setRefresh((x) => x + 1);
-      celebrate(L("تم نشر منشورك", "Your post is published"));
+      if (created?.pendingReview)
+        setToast(
+          L(
+            "استلمنا منشورك. سيظهر بعد مراجعة المشرف، لأن حسابك جديد.",
+            "We got your post. It shows after a moderator checks it, because your account is new.",
+          ),
+        );
+      else celebrate(L("تم نشر منشورك", "Your post is published"));
     } catch (e) {
       setToast(
         e.message === "join_community_first"
@@ -9567,11 +9574,11 @@ function AdminPage() {
         title={L("ليس لديك صلاحية الدخول", "You do not have access")}
       />
     );
-  async function act(endpoint, status) {
+  async function act(endpoint, status, extra = {}) {
     try {
       await api(endpoint, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, ...extra }),
       });
       setRefresh((x) => x + 1);
       setToast(L("تم حفظ القرار", "Decision saved"));
@@ -9820,10 +9827,22 @@ function AdminPage() {
             {reportList.items.map((r) => (
               <div className="admin-row" key={r.id}>
                 <div>
-                  <strong>{r.reason}</strong>
+                  <strong>
+                    {r.reason === "new_member_review" ? L("منشور عضو جديد ينتظر المراجعة", "New member's post waiting for review") : r.reason}
+                  </strong>
                   <small>{new Date(r.createdAt).toLocaleString()}</small>
+                  {r.postBody && (
+                    <p className="admin-held-post" dir="auto">
+                      {r.postBody}
+                    </p>
+                  )}
                 </div>
                 <div>
+                  {r.reason === "new_member_review" && (
+                    <button onClick={() => act(`/admin/reports/${r.id}`, "resolved", { publish: true })}>
+                      {L("انشر", "Publish")}
+                    </button>
+                  )}
                   <button
                     onClick={() => act(`/admin/reports/${r.id}`, "resolved")}
                   >

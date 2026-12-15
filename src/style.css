@@ -5916,4 +5916,12 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 .partner-logos a:focus-visible img {
   filter: none;
   opacity: 1;
+/* Admin Reports: the text of a held new-member post. */
+.admin-held-post {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  background: var(--soft);
+  color: var(--ink);
+  white-space: pre-wrap;
+  max-width: 60ch;
 }
