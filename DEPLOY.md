@@ -1,0 +1,57 @@
+# DEPLOY — USAM Communities (communities.usamif.com, server "Hub")
+
+Written 2026-12-15. Nothing here has been run on the server. The owner runs it. Paste one block at a time into the Hub terminal (EC2 Instance Connect). Each block checks itself, prints PASS or STOP, and never closes the session.
+
+## What this deploys
+
+| Item | Value |
+|---|---|
+| Deploy | `origin/main`. It must contain the tested release `55458f5` (`55458f5dbdd5d28a742e37d1f90453a20ce56652`). Later main commits are docs only. |
+| Live now (undo target) | `508c13f861a38c966fc8849a7223be28d5dc30f4`, also on branch `communities/release-508c13f` |
+| Tested | GitHub CI green on every merged PR (lint, unit tests, build, full e2e). Local full e2e on the combined code: 193/193. |
+| What changes | faster mobile first paint (static hero shell), SEO tags + robots.txt + sitemap.xml + icons, desktop cursor ring, plain error sentences, page error screen, HTTP 404 for unknown pages, image descriptions in the post composer, Add to calendar on event pages |
+| Migrations | none (the last is still 0013) |
+| New packages | none |
+| New env vars | none |
+
+## Set by hand (owner)
+
+| What | Needed? | How |
+|---|---|---|
+| Disk snapshot of Hub | yes, before step 2 | AWS console → EC2 → Instances → Hub → Storage → volume → Actions → Create snapshot |
+| `APP_ORIGIN=https://communities.usamif.com` in `/etc/usam-communities/env` | check it is there (the sitemap uses it) | `sudo grep ^APP_ORIGIN /etc/usam-communities/env` |
+| Secrets | no change | `MFA_ENCRYPTION_KEY`, `DATABASE_URL` stay as they are |
+| Ports, security groups, DNS, nginx | no change | do not open 8080, do not run `enable-https.sh` |
+| Payments, events | stay off | `PAYMOB_ENABLED` and `EVENTS_ENABLED` not true |
+
+## Commands, in order
+
+The install script `deploy/install-alongside.sh` does pull → install (`npm ci`) → build (`npm run build:ec2`) → database backup → migrations (`node server/migrate.js up`) → systemd restart of `usam-communities` → health check, in one run.
+
+**0. Snapshot.** AWS console: EC2 → Instances → Hub → Storage → the volume → Actions → Create snapshot. Description: `communities pre-55458f5`.
+
+**1. Connect to Hub** with EC2 Instance Connect. Run each block alone, in order.
+
+**2. Checks and backup** (database + app copy):
+```bash
+if [ "$(sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD)" = 508c13f861a38c966fc8849a7223be28d5dc30f4 ] && sudo grep -q "^MFA_ENCRYPTION_KEY=." /etc/usam-communities/env && sudo grep -q "^REQUIRE_ADMIN_MFA=true" /etc/usam-communities/env && ! sudo grep -q "^EVENTS_ENABLED=true" /etc/usam-communities/env && [ "$(df -m --output=avail /var/backups | tail -1 | tr -d ' ')" -gt 2000 ] && [ "$(free -m | awk '/^Mem:/{print $7}')" -gt 1500 ]; then STAMP=$(date +%Y%m%d-%H%M%S); B=/var/backups/communities-pre-55458f5-$STAMP; sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD | tee ~/communities-rollback.txt; if sudo mkdir -p $B && sudo chmod 700 $B && sudo -u postgres pg_dump -Fc usam_communities | sudo tee $B/db.dump > /dev/null && sudo tar -cpzf $B/app-release.tgz -C /opt/usam-communities app && sudo test -s $B/db.dump && sudo test -s $B/app-release.tgz; then echo "$B" | tee ~/communities-backup-dir.txt; sudo ls -l $B; echo "PART 1 PASS"; else echo "STOP: backup failed or a file is empty. Do not deploy."; fi; else echo "STOP: a check failed. Send the output."; fi
+```
+You should see: `508c13f861a38c966fc8849a7223be28d5dc30f4`, the backup folder, two files above 0 bytes, then `PART 1 PASS`.
+
+**3. Deploy** (pull main, install, build, back up again, migrate, restart, health check). It stops if main does not contain the tested release `55458f5`:
+```bash
+if [ "$(sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD)" = 508c13f861a38c966fc8849a7223be28d5dc30f4 ] && sudo grep -q "^MFA_ENCRYPTION_KEY=." /etc/usam-communities/env && sudo grep -q "^REQUIRE_ADMIN_MFA=true" /etc/usam-communities/env && sudo -u usam git -C /opt/usam-communities/app fetch --quiet origin main && sudo -u usam git -C /opt/usam-communities/app merge-base --is-ancestor 55458f5dbdd5d28a742e37d1f90453a20ce56652 origin/main; then if sudo bash /opt/usam-communities/app/deploy/install-alongside.sh && sleep 20 && [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3101/api/v1/health)" = 200 ]; then sudo -u usam git -C /opt/usam-communities/app rev-parse --short=12 HEAD; echo "PART 2 PASS"; else echo "STOP: install or health check failed. Run UNDO now."; fi; else echo "STOP: nothing changed. Send the output."; fi
+```
+You should see: the install log, `USAM Communities ... installed`, a 12-letter commit id, then `PART 2 PASS`.
+
+**4. Verify live:**
+```bash
+L=$(sudo -u usam git -C /opt/usam-communities/app rev-parse --short=12 HEAD); if curl -s https://communities.usamif.com/api/v1/health | grep -q "$L" && [ "$(curl -s -o /dev/null -w '%{http_code}' https://communities.usamif.com/)" = 200 ] && [ "$(curl -s -o /dev/null -w '%{http_code}' https://communities.usamif.com/api/v1/admin/status)" = 401 ] && [ "$(curl -s -o /dev/null -w '%{http_code}' https://communities.usamif.com/this-page-does-not-exist)" = 404 ] && curl -s https://communities.usamif.com/sitemap.xml | grep -q "communities.usamif.com/pricing" && [ "$(curl -s -o /dev/null -w '%{http_code}' https://hub.usamif.com/)" = 200 ] && sudo systemctl is-active usam-communities; then echo "LIVE OK $L"; else echo "STOP: a live check failed. If visitors see an error, run UNDO."; fi
+```
+You should see: `active`, then `LIVE OK` and the commit id.
+
+**UNDO** (only if step 3 or 4 says STOP). The install script always deploys a branch, so undo uses the branch `communities/release-508c13f`, which points at the old release:
+```bash
+if [ "$(cat ~/communities-rollback.txt)" = 508c13f861a38c966fc8849a7223be28d5dc30f4 ]; then if sudo BRANCH=communities/release-508c13f bash /opt/usam-communities/app/deploy/install-alongside.sh && sleep 20 && [ "$(sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD)" = 508c13f861a38c966fc8849a7223be28d5dc30f4 ]; then echo "UNDO PASS: live is 508c13f again"; else echo "STOP: undo did not finish. The backup folder is in ~/communities-backup-dir.txt. Do not run migrate.js down."; fi; else echo "STOP: rollback file is wrong. Send its content."; fi
+```
+No migration runs in this release, so undo needs no database step.
