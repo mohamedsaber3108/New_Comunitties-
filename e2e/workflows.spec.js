@@ -222,10 +222,13 @@ test("feed: publish a post with images, see them, delete the post", async ({ bro
     { name: "b.png", mimeType: "image/png", buffer: makePng(30, 40, [200, 120, 20]) },
   ]);
   await expect(m.page.locator(".compose-images figure")).toHaveCount(2);
+  // A description for screen readers on the first image.
+  await m.page.getByLabel("Image description for screen readers").first().fill("Blue prototype board");
   await m.page.getByRole("button", { name: "Publish" }).click();
   await expect(m.page.getByText("Your post is published")).toBeVisible();
   const post = m.page.locator(".post-card", { hasText: "Our first prototype" });
   await expect(post.locator(".post-images img")).toHaveCount(2);
+  await expect(post.locator(".post-images img").first()).toHaveAttribute("alt", "Blue prototype board");
   // The images really load (not a broken/blocked URL).
   const ok = await post.locator(".post-images img").first().evaluate((img) => img.decode().then(() => img.naturalWidth > 0));
   expect(ok).toBe(true);
