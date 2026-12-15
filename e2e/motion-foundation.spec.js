@@ -22,9 +22,9 @@ for (const lang of ["en", "ar"]) {
       expect(dir).toBe(lang === "ar" ? "rtl" : "ltr");
 
       // The hero heading and its CTAs show and are clickable within 1s.
-      const h1 = page.locator("main h1").first();
+      const h1 = page.locator("main#main h1").first();
       await expect(h1).toBeVisible({ timeout: 1000 });
-      const cta = page.locator(".hero-actions a, .hero-actions button").first();
+      const cta = page.locator("main#main .hero-actions a, main#main .hero-actions button").first();
       await expect(cta).toBeVisible({ timeout: 1000 });
       await cta.click({ trial: true, timeout: 1000 });
 

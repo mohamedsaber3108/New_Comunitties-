@@ -110,7 +110,7 @@ test("dark theme: accent buttons use a deep label (contrast 3:1 or more, also wh
   });
   const page = await ctx.newPage();
   await page.goto("/");
-  const btn = page.locator(".hero-actions .button-accent").first();
+  const btn = page.locator("main#main .hero-actions .button-accent").first();
   await expect(btn).toHaveCSS("color", "rgb(8, 47, 44)");
   await expect(btn).toHaveCSS("background-color", "rgb(104, 195, 180)");
   // Hover keeps the deep label on the darker teal.
