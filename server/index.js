@@ -107,6 +107,7 @@ import { registerModerationRoutes, restriction, restrictedBody } from "./moderat
 import { registerHubContentRoutes } from "./hub-content.js";
 import { registerExportRoutes } from "./exports.js";
 import { registerEventRoutes, track, unlinkUserEvents } from "./events.js";
+import { registerSeoRoutes } from "./seo.js";
 import { migrateUp } from "./migrate.js";
 
 // The signed-in user's own view: public profile + private security flags.
@@ -4521,6 +4522,7 @@ registerModerationRoutes(app, routeDeps);
 registerHubContentRoutes(app, routeDeps);
 registerExportRoutes(app, { ...routeDeps, superAdmin });
 registerEventRoutes(app, routeDeps);
+registerSeoRoutes(app, routeDeps);
 
 app.use("/api", (req, res) => fail(res, 404, "not_found"));
 const dist = path.resolve(
