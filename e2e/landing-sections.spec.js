@@ -64,8 +64,14 @@ test("marquees pause on hover, and the copy is hidden from screen readers", asyn
   await expect(m.locator(".usam-marquee-list[aria-hidden='true']")).toHaveCount(1);
   const track = m.locator(".usam-marquee-track");
   expect(await track.evaluate((el) => getComputedStyle(el).animationPlayState)).toBe("running");
-  await m.hover();
-  expect(await track.evaluate((el) => getComputedStyle(el).animationPlayState)).toBe("paused");
+  // The page can still settle (lazy sections) under the pointer: hover
+  // again until the marquee sees it.
+  await expect
+    .poll(async () => {
+      await m.hover();
+      return track.evaluate((el) => getComputedStyle(el).animationPlayState);
+    })
+    .toBe("paused");
   // The ticker is the same primitive.
   expect(await page.locator(".ticker .usam-marquee-track").evaluate((el) => getComputedStyle(el).animationName)).toBe(
     "usam-marquee",
