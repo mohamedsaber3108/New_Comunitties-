@@ -26,7 +26,7 @@ export const PUBLIC_PATHS = [
   "/terms",
   "/refund-policy",
   "/accessibility",
-  "/events",
+  // /events is left out while EVENTS_ENABLED is off on the live site.
 ];
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
