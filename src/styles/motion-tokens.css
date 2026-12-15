@@ -44,6 +44,16 @@
   --usam-core-pulse-duration: 5s;
   --usam-card-float-offset: 1.7s;
 
+  /* Cursor ring. JS: motionTokens.cursor. Sits above content (z 400), below
+     dialogs (500) and toasts (600). */
+  --usam-cursor-size: 28px;
+  --usam-cursor-grow: 1.7;
+  --usam-cursor-press: 0.82;
+  --usam-cursor-follow: 0.22;
+  --usam-cursor-dim: 0.35;
+  --usam-cursor-fill-alpha: 14%;
+  --usam-cursor-z: 400;
+
   /* Landing hero, Act 1 (about 1.6 s in all). */
   --usam-hero-word-duration: 640ms;
   --usam-hero-word-stagger: 55ms;

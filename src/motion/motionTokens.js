@@ -29,6 +29,8 @@ export const motionTokens = {
   countUpAhead: 160,
   // Landing WebGL layer: pixel ratio range and the wait after first paint.
   webgl: { dpr: [1, 1.5], delayMs: 1200 },
+  // Cursor ring (mirrors --usam-cursor-*). Sizes in px, follow = lerp per frame.
+  cursor: { size: 28, grow: 1.7, press: 0.82, follow: 0.22, dim: 0.35, fillAlpha: 0.14 },
   // Landing Act 2: pinned pathways scroll (mirrors --usam-scroll-*).
   scroll: { pinLength: "+=200%", scrub: 0.6, enterShare: 0.3 },
 };
