@@ -24,7 +24,7 @@ test("mute from Admin > Moderation, member sees why, appeals, another moderator 
   test.setTimeout(120_000);
   const member = await person(browser, "Mona");
   await member.page.goto("/communities/launchpad");
-  await member.page.getByRole("button", { name: /join community/i }).click();
+  await member.page.getByRole("button", { name: /join community/i }).first().click();
   await expect(member.page.getByRole("button", { name: /leave community/i })).toBeVisible();
 
   const mod = await person(browser, "Moderator", "moderator");
@@ -123,7 +123,7 @@ test("Arabic: the notice reads in Arabic with an Arabic date; a 403 that is not 
   test.setTimeout(90_000);
   const member = await person(browser, "Arabic");
   await member.page.goto("/communities/launchpad");
-  await member.page.getByRole("button", { name: /join community/i }).click();
+  await member.page.getByRole("button", { name: /join community/i }).first().click();
   await expect(member.page.getByRole("button", { name: /leave community/i })).toBeVisible();
   // Any other refusal (here: reporting an admin-only route) must not open the notice.
   await member.page.goto("/admin");
