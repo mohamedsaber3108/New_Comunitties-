@@ -5203,6 +5203,7 @@ function SearchPage() {
               >
                 <UserRound size={19} />
                 <bdi>{m.name}</bdi>
+                <span className="search-type">{L("عضو", "Member")}</span>
                 <ArrowUpLeft size={16} />
               </Link>
             ))}
@@ -5213,6 +5214,7 @@ function SearchPage() {
               <Link key={e.id} to={`/events/${e.id}`} className="search-item">
                 <CalendarDays size={19} />
                 <bdi>{e.title}</bdi>
+                <span className="search-type">{L("فعالية", "Event")}</span>
                 <ArrowUpLeft size={16} />
               </Link>
             ))}

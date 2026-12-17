@@ -11,6 +11,7 @@ Written 2026-12-15. Nothing here has been run on the server. The owner runs it. 
 | Tested | GitHub CI green on every merged PR (lint, unit tests, build, full e2e). Local full e2e on the combined code: 193/193. |
 | What changes | faster mobile first paint (static hero shell), SEO tags + robots.txt + sitemap.xml + icons, desktop cursor ring, plain error sentences, page error screen, HTTP 404 for unknown pages, image descriptions in the post composer, Add to calendar on event pages. Built but OFF until you set a switch: event reminder emails, new-member post review. Ready but empty until you add content: testimonials and partner logos. |
 | Migrations | none (the last is still 0013) |
+| Search (item 8, when merged) | needs migration `0014_search_text` (adds `search_text` to Users, Posts, Events and backfills). No env switch. See `docs/SEARCH_ARABIC.md`. |
 | New packages | none |
 | New env vars | optional only (see below). The site runs the same without them. |
 
