@@ -1,6 +1,7 @@
 import { Sequelize, DataTypes } from "sequelize";
 import fs from "node:fs";
 import { perksCatalog } from "../src/perks-data.js";
+import { buildSearchText } from "./search-text.js";
 
 // -------------------------------------------------------------------------
 // Multi-dialect connection factory
@@ -89,6 +90,9 @@ function createSequelize() {
 
 export const sequelize = createSequelize();
 
+// Folded text used by /search (migration 0015). Kept out of default selects.
+const searchColumn = { searchText: { type: DataTypes.TEXT, field: "search_text" } };
+const hideSearchText = { defaultScope: { attributes: { exclude: ["searchText"] } } };
 const common = {
   id: {
     type: DataTypes.UUID,
@@ -157,7 +161,8 @@ export const User = sequelize.define("User", {
     type: DataTypes.ENUM("password", "google"),
     defaultValue: "password",
   },
-});
+  ...searchColumn,
+}, hideSearchText);
 export const Session = sequelize.define("Session", {
   ...common,
   tokenHash: { type: DataTypes.STRING(64), allowNull: false, unique: true },
@@ -238,7 +243,8 @@ export const Post = sequelize.define("Post", {
   // of its community feed. NULL = not pinned.
   pinnedAt: { type: DataTypes.DATE, allowNull: true },
   pinnedBy: { type: DataTypes.UUID, allowNull: true },
-});
+  ...searchColumn,
+}, hideSearchText);
 // Uploaded media owned by a member (post images). Unattached uploads
 // (PostId null) older than a day are removed by housekeeping.
 export const MediaAsset = sequelize.define(
@@ -287,7 +293,24 @@ export const Event = sequelize.define("Event", {
   priceType: { type: DataTypes.ENUM("free", "paid"), defaultValue: "free" },
   // Whole EGP; only meaningful when priceType = "paid".
   priceEgp: { type: DataTypes.INTEGER, defaultValue: 0 },
-});
+  ...searchColumn,
+}, hideSearchText);
+// Keep search_text in step with the searchable fields on create and on any
+// save that changes them. Skipped when a field was not loaded (partial select).
+function keepSearchText(model, fields) {
+  model.beforeSave((row, options) => {
+    const loaded = row._options?.attributes;
+    if (!row.isNewRecord && Array.isArray(loaded) && fields.some((f) => !loaded.includes(f))) return;
+    if (row.isNewRecord || fields.some((f) => row.changed(f))) {
+      row.searchText = buildSearchText(...fields.map((f) => row.get(f)));
+      // update() saves only the named fields; make sure this one is included.
+      if (Array.isArray(options?.fields) && !options.fields.includes("searchText")) options.fields.push("searchText");
+    }
+  });
+}
+keepSearchText(User, ["name", "username"]);
+keepSearchText(Post, ["body"]);
+keepSearchText(Event, ["title", "description"]);
 export const Registration = sequelize.define(
   "Registration",
   {

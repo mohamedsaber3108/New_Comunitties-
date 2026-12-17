@@ -2131,6 +2131,17 @@ strong {
 .search-item svg:last-child {
   margin-inline-start: auto;
 }
+.search-type {
+  margin-inline-start: auto;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.search-type + svg:last-child {
+  margin-inline-start: 0;
+}
 .external-journey {
   max-width: 700px;
   text-align: center;

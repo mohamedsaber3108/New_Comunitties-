@@ -64,6 +64,8 @@ import {
   seedReferenceData,
   isPostgres,
 } from "./db.js";
+import { searchTokens, MAX_QUERY_LENGTH } from "./search-text.js";
+import { searchWhere, rankRows, mergeResults, SEARCH_LIMIT, MIN_QUERY_LENGTH } from "./search.js";
 import { config, assertProductionConfig } from "./config.js";
 import { logger } from "./logger.js";
 import { buildSha, startedAt } from "./version.js";
@@ -3007,13 +3009,21 @@ app.get("/api/v1/members", async (req, res, next) => {
 });
 app.get("/api/v1/search", async (req, res, next) => {
   try {
-    const q = clean(req.query.q, 80);
-    if (q.length < 2) return res.json({ members: [], posts: [], events: [] });
-    const like = contains(q);
+    // Arabic-aware: the query is folded like the stored search_text column.
+    const tokens = searchTokens(clean(req.query.q, MAX_QUERY_LENGTH));
+    if (tokens.join(" ").length < MIN_QUERY_LENGTH) return res.json({ members: [], posts: [], events: [], results: [] });
     const [members, posts, events] = await Promise.all([
-      User.findAll({ where: { discoverable: true, name: like }, limit: 10 }),
-      getPosts({ body: like }, req.user, 10),
-      Event.findAll({ where: { status: "published", title: like }, limit: 10 }),
+      User.findAll({
+        where: { discoverable: true, isDeleted: false, status: "active", ...searchWhere("User", tokens) },
+        order: [["createdAt", "DESC"]],
+        limit: SEARCH_LIMIT * 2,
+      }),
+      getPosts(searchWhere("Post", tokens), req.user, SEARCH_LIMIT),
+      Event.findAll({
+        where: { status: "published", ...searchWhere("Event", tokens) },
+        order: [["createdAt", "DESC"]],
+        limit: SEARCH_LIMIT * 3,
+      }),
     ]);
     const denied = req.user
       ? (
@@ -3027,10 +3037,28 @@ app.get("/api/v1/search", async (req, res, next) => {
           })
         ).flatMap((b) => [b.UserId, b.BlockedUserId])
       : [];
+    const rankedMembers = rankRows(
+      members.filter((m) => !denied.includes(m.id)),
+      "member",
+      (m) => m.name,
+      tokens,
+    ).slice(0, SEARCH_LIMIT);
+    const rankedEvents = rankRows(events, "event", (e) => e.title, tokens).slice(0, SEARCH_LIMIT);
+    const rankedPosts = rankRows(posts, "post", null, tokens);
+    const toJson = (x) => (typeof x.toJSON === "function" ? x.toJSON() : x);
     res.json({
-      members: members.filter((m) => !denied.includes(m.id)).map(publicUser),
-      posts,
-      events,
+      members: rankedMembers.map((x) => ({ ...publicUser(x.r), type: "member" })),
+      posts: rankedPosts.map((x) => ({ ...x.r, type: "post" })),
+      events: rankedEvents.map((x) => ({ ...toJson(x.r), type: "event" })),
+      // One list ordered by rank (title match first) then newest, with a type label.
+      results: mergeResults(
+        [
+          rankedMembers.map((x) => ({ ...x, id: x.r.id, title: x.r.name })),
+          rankedEvents.map((x) => ({ ...x, id: x.r.id, title: x.r.title })),
+          rankedPosts.map((x) => ({ ...x, id: x.r.id, title: String(x.r.body || "").slice(0, 120) })),
+        ],
+        SEARCH_LIMIT * 3,
+      ).map(({ type, rank, id, title }) => ({ type, rank, id, title })),
     });
   } catch (e) {
     next(e);
