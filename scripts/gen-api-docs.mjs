@@ -12,7 +12,15 @@ process.env.SQLITE_PATH = path.join(process.env.TEMP || "/tmp", "usam-docgen.sql
 const { default: app } = await import("../server/index.js");
 
 const out = process.argv[2] || path.resolve("docs", "API_DOCUMENTATION.md");
-const files = ["index.js", "identity.js", "payments.js", "media.js", "account.js", "mfa.js", "realtime.js", "google.js", "coupons.js", "analytics.js", "approvals.js", "status.js", "moderation.js", "exports.js", "hub-content.js", "events.js"];
+const knownFiles = ["index.js", "identity.js", "payments.js", "media.js", "account.js", "mfa.js", "realtime.js", "google.js", "coupons.js", "analytics.js", "approvals.js", "status.js", "moderation.js", "exports.js", "hub-content.js", "events.js"];
+// Any other non-test server module is scanned too, so a new route file cannot be missed.
+const files = [
+  ...knownFiles,
+  ...fs
+    .readdirSync("server")
+    .filter((f) => f.endsWith(".js") && !f.endsWith(".test.js") && !knownFiles.includes(f))
+    .sort(),
+];
 // The chunk after the path ends at the handler: an inline `async (` / `(req`,
 // or - for routes registered with a named handler - the closing `);`.
 const re = /app\.(get|post|put|patch|delete)\(\s*"(\/[^"]*)"([\s\S]*?)(?=async\s*\(|\(\s*req\s*,\s*res|\(req\s*,|\)\s*;)/g;
