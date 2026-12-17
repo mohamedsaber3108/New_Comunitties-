@@ -7960,6 +7960,7 @@ function AdminApprovalsPanel() {
   );
 }
 // --- Admin: small tag manager (item 11; wires /admin/tags) -----------------
+/* eslint-disable react/prop-types -- internal component, props: tags, colors, onAction */
 function AdminTagManager({ tags, colors, onAction }) {
   const [, L] = useText();
   const [open, setOpen] = useState(false);
@@ -8034,6 +8035,7 @@ function AdminTagManager({ tags, colors, onAction }) {
     </div>
   );
 }
+/* eslint-enable react/prop-types */
 // --- Admin: user management (wires /admin/users) --------------------------
 function AdminUsersPanel({ currentUser }) {
   const [, L] = useText();
