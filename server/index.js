@@ -58,6 +58,7 @@ import {
   AdminInboxAck,
   ModerationAction,
   ModerationAppeal,
+  SavedReply,
   HubContentVersion,
   ProductEvent,
   Poll,
@@ -111,6 +112,7 @@ import { registerAccountRoutes } from "./account.js";
 import { registerStatusRoutes } from "./status.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
 import { notifyMentions } from "./mentions.js";
+import { registerReportBulkRoutes } from "./report-bulk.js";
 import { registerHubContentRoutes } from "./hub-content.js";
 import { registerExportRoutes } from "./exports.js";
 import { registerPollRoutes, parsePoll, createPoll, pollViews } from "./polls.js";
@@ -584,6 +586,10 @@ app.use("/api/v1/admin/moderation", postOnly(moderationLimiter));
 app.use("/api/v1/admin/appeals", postOnly(moderationLimiter));
 app.use("/api/v1/me/moderation", postOnly(appealLimiter));
 app.use("/api/v1/admin/hub-content", postOnly(hubContentLimiter));
+// Bulk report review and saved replies: every write (not the list) is limited.
+const writesOnly = (limiter) => (req, res, next) => (req.method === "GET" ? next() : limiter(req, res, next));
+app.use("/api/v1/admin/reports/batch", postOnly(moderationLimiter));
+app.use("/api/v1/admin/saved-replies", writesOnly(moderationLimiter));
 const contactAttempts = new Map();
 app.post("/api/v1/contact", (req, res, next) => {
   const now = Date.now(),
@@ -4499,6 +4505,9 @@ app.patch("/api/v1/admin/reports/:id", auth, moderator, async (req, res, next) =
     if (publish) await Post.update({ status: "published" }, { where: { id: r.PostId, status: "hidden" } });
     await r.update({ status });
     await audit(req, "review_report", "report", r.id, publish ? "published" : status);
+    // Optional saved-reply text for the reporter (item 9).
+    const reply = clean(req.body.reply, 240);
+    if (reply && r.UserId) await notify(r.UserId, "report_reply", reply, "/notifications");
     res.json({ ok: true });
   } catch (e) {
     next(e);
@@ -4628,6 +4637,7 @@ const routeDeps = {
   AdminInboxAck,
   ModerationAction,
   ModerationAppeal,
+  SavedReply,
   HubContentVersion,
   ProductEvent,
   Community,
@@ -4671,6 +4681,7 @@ registerMediaRoutes(app, routeDeps);
 registerAccountRoutes(app, routeDeps);
 registerStatusRoutes(app, routeDeps);
 registerModerationRoutes(app, routeDeps);
+registerReportBulkRoutes(app, routeDeps);
 registerHubContentRoutes(app, routeDeps);
 registerExportRoutes(app, { ...routeDeps, superAdmin });
 registerPollRoutes(app, { ...routeDeps, Poll, PollOption, PollVote, Post, blocked, restriction, restrictedBody });
