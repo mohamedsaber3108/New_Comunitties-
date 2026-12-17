@@ -109,6 +109,7 @@ import { registerHubContentRoutes } from "./hub-content.js";
 import { registerExportRoutes } from "./exports.js";
 import { registerEventRoutes, track, unlinkUserEvents } from "./events.js";
 import { registerSeoRoutes } from "./seo.js";
+import { setPwaHeaders } from "./pwa.js";
 import { migrateUp } from "./migrate.js";
 import { isAppRoute } from "../src/routePaths.js";
 
@@ -4565,6 +4566,7 @@ app.use(
   express.static(dist, {
     index: false,
     setHeaders(res, filePath) {
+      if (setPwaHeaders(res, filePath)) return;
       // Vite fingerprints everything under /assets, so it can be cached
       // forever; HTML must always revalidate so a deploy takes effect at once.
       if (filePath.includes(`${path.sep}assets${path.sep}`))

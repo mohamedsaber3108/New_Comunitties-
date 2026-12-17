@@ -1,4 +1,4 @@
-/* global document, localStorage, window, location, setTimeout, PerformanceObserver */
+/* global navigator, document, localStorage, window, location, setTimeout, PerformanceObserver */
 // First-paint boot (loaded in <head>, before the body). It sets the page
 // language, direction and theme from the saved choice, the same way the app
 // does later, so the first paint already matches. On the landing page it
@@ -22,6 +22,24 @@
     if (home) d.className += (d.className ? " " : "") + "boot-home";
   } catch {
     /* storage blocked: the app sets everything when it starts */
+  }
+})();
+
+// Installable app: register the service worker only on a secure, non-local
+// origin (production), and only after the page has fully loaded, so it never
+// competes with the first paint. A new worker takes over on the next visit.
+(function () {
+  try {
+    if (!("serviceWorker" in navigator)) return;
+    var h = location.hostname;
+    if (location.protocol !== "https:" || h === "localhost" || h === "127.0.0.1") return;
+    window.addEventListener("load", function () {
+      setTimeout(function () {
+        navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
+      }, 2000);
+    });
+  } catch {
+    /* no service worker support: the site works as before */
   }
 })();
 
