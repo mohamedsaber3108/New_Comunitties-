@@ -6662,6 +6662,7 @@ function AdminAnalyticsPanel() {
   const { lang } = useApp();
   const [days, setDays] = useState(30);
   const { data, loading, error, stale, updatedAt, reload } = useData(`/admin/analytics?days=${days}`);
+  const funnel = useData(`/admin/analytics/funnel?days=${days}`);
   // Every chart has the same numbers as a table (COM-ADM-02), for screen
   // readers and for anyone who wants the exact values. Called as a function,
   // not <Bars/>, so a re-render does not remount it and close the table.
@@ -6829,6 +6830,75 @@ function AdminAnalyticsPanel() {
                 </div>
               ))}
             </div>
+            {funnel.data && (
+              <div className="analytics-segment funnel-card">
+                <h3>{L("قمع المنتج (مجمّع)", "Product funnel (aggregate)")}</h3>
+                <p className="muted">
+                  {L(
+                    `الحسابات التي أُنشئت خلال آخر ${funnel.data.periodDays} يومًا وما وصلت إليه حتى الآن. الأعداد الأقل من 5 تظهر «<5».`,
+                    `Accounts created in the last ${funnel.data.periodDays} days and the steps they have reached so far. Counts under 5 show as "<5".`,
+                  )}
+                </p>
+                {!funnel.data.eventsEnabled && (
+                  <p className="muted" role="note">
+                    {L(
+                      "أحداث المنتج متوقفة، والأرقام هنا مأخوذة من جداول الأعضاء والمنشورات والتعليقات.",
+                      "Product events are off. These numbers come from the members, posts and comments tables.",
+                    )}
+                  </p>
+                )}
+                {funnel.data.steps.map((s) => {
+                  const label = {
+                    signedUp: L("سجّلوا", "Signed up"),
+                    verified: L("وثّقوا البريد", "Verified email"),
+                    joinedCommunity: L("انضموا لمجتمع", "Joined a community"),
+                    firstPost: L("أول منشور", "First post"),
+                    firstComment: L("أول تعليق", "First comment"),
+                  }[s.step];
+                  const width = s.pctOfSignups ?? (s.step === "signedUp" && typeof s.count === "number" ? 100 : 0);
+                  return (
+                    <div key={s.step} className="analytics-seg-row">
+                      <span>{label}</span>
+                      <span className="analytics-seg-bar"><i style={{ inlineSize: `${width}%` }} /></span>
+                      <b>
+                        <bdi>{s.count}</bdi>
+                        {s.pctOfSignups !== null && s.step !== "signedUp" && <small> · {s.pctOfSignups}%</small>}
+                      </b>
+                    </div>
+                  );
+                })}
+                <details className="chart-table">
+                  <summary>{L("عرض كجدول يومي", "Show daily table")}</summary>
+                  <div className="table-scroll">
+                    <table>
+                      <caption className="sr-only">{L("قمع المنتج يوميًا", "Product funnel per day")}</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">{L("اليوم", "Day")}</th>
+                          <th scope="col">{L("سجّلوا", "Signed up")}</th>
+                          <th scope="col">{L("وثّقوا", "Verified")}</th>
+                          <th scope="col">{L("انضموا", "Joined")}</th>
+                          <th scope="col">{L("أول منشور", "First post")}</th>
+                          <th scope="col">{L("أول تعليق", "First comment")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {funnel.data.byDay.map((d) => (
+                          <tr key={d.day}>
+                            <td>{d.day}</td>
+                            <td><bdi>{d.signedUp}</bdi></td>
+                            <td><bdi>{d.verified}</bdi></td>
+                            <td><bdi>{d.joinedCommunity}</bdi></td>
+                            <td><bdi>{d.firstPost}</bdi></td>
+                            <td><bdi>{d.firstComment}</bdi></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              </div>
+            )}
             <div className="analytics-segments">
               <Seg title={L("حسب المجتمع", "By community")} map={data.segments.byCommunity} label={community} />
               <Seg title={L("حسب الخطة", "By plan")} map={data.segments.byPlan} label={(k) => (k === "none" ? L("بدون خطة", "No plan") : k)} />
@@ -10346,6 +10416,12 @@ function InfoPage({ type }) {
               {L(
                 "قد نعدّ ١٧ حدثًا بسيطًا فقط: التسجيل، تأكيد البريد، الدخول، الانضمام لمجتمع أو مغادرته، نشر منشور أو تعليق، إضافة تفاعل، إرسال رسالة، التسجيل في فعالية أو الحضور، إرسال بلاغ، البحث عن أعضاء، إنهاء الجولة الأولى، تصدير بيانات، نشر محتوى المركز، وإرسال اعتراض.",
                 "We may count only 17 simple actions: sign up, verify email, sign in, join or leave a community, post or comment, react, send a message, register for or check in to an event, send a report, search members, finish the first tour, export data, publish hub content, and send an appeal.",
+              )}
+            </p>
+            <p>
+              {L(
+                "نستخدم إحصاءات استخدام مجمّعة، مثل عدد من سجّلوا وانضموا ونشروا، لتحسين المنصة. لا تتضمن هذه الإحصاءات بيانات شخصية، وتُخفى الأعداد الأقل من ٥.",
+                "We use aggregate usage statistics, such as how many people signed up, joined and posted, to improve the platform. They contain no personal data, and counts under 5 are hidden.",
               )}
             </p>
             <p>
