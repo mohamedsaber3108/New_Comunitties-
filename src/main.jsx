@@ -85,6 +85,7 @@ import {
 } from "lucide-react";
 import { EMOJI_GROUPS, emojiMatches } from "./emoji.js";
 import { normalizeAr } from "./normalizeAr.js";
+import { MentionSuggest, MentionText } from "./MentionSuggest.jsx";
 import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, ToastProvider, useStagger, useToast } from "./ui.jsx";
 // Self-hosted fonts (FE-07): no request to Google Fonts.
 import "./styles/fonts.css";
@@ -138,6 +139,11 @@ async function api(url, options = {}) {
     window.dispatchEvent(new CustomEvent("usam:restricted", { detail: json }));
   if (!r.ok) throw Object.assign(new Error(json.error || "request_failed"), { body: json });
   return json;
+}
+// @mention autocomplete: the existing directory search, at most 5 hits.
+async function searchMembers(q) {
+  const r = await api(`/members?${new URLSearchParams({ q, limit: "5" })}`);
+  return (r.items || []).map((m) => ({ id: m.id, name: m.name, username: m.username }));
 }
 // The words for a 429 (rate limit) answer from any route, in both languages.
 const tooManyText = (L) =>
@@ -2384,7 +2390,7 @@ function PostList({ posts, onChange, stagger }) {
             )}
           </div>
           <Link to={`/posts/${p.id}`} className="post-body" dir="auto">
-            {p.body}
+            <MentionText text={p.body} />
           </Link>
           <PostImages images={p.images} />
           <div className="post-actions">
@@ -2881,6 +2887,7 @@ function Feed({ savedOnly = false }) {
                         "What would you like to share?",
                       )}
                     />
+                    <MentionSuggest inputRef={bodyRef} value={body} onChange={setBody} search={searchMembers} L={L} />
                   </div>
                   {images.length > 0 && (
                     <div className="compose-images">
@@ -3127,7 +3134,9 @@ function PostDetail() {
                       </span>
                       <div>
                         <strong dir="auto">{c.author?.name}</strong>
-                        <p dir="auto">{c.body}</p>
+                        <p dir="auto">
+                          <MentionText text={c.body} />
+                        </p>
                       </div>
                       {user &&
                         (user.id === c.author?.id ||
@@ -3155,6 +3164,7 @@ function PostDetail() {
                 {user ? (
                   <form className="comment-form" onSubmit={comment}>
                     <EmojiPicker inputRef={commentRef} value={body} onChange={setBody} maxLength={800} />
+                    <MentionSuggest inputRef={commentRef} value={body} onChange={setBody} search={searchMembers} L={L} />
                     <input
                       ref={commentRef}
                       required

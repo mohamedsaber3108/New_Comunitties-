@@ -107,6 +107,7 @@ import { registerMediaRoutes, destroyAssets } from "./media.js";
 import { registerAccountRoutes } from "./account.js";
 import { registerStatusRoutes } from "./status.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
+import { notifyMentions } from "./mentions.js";
 import { registerHubContentRoutes } from "./hub-content.js";
 import { registerExportRoutes } from "./exports.js";
 import { registerEventRoutes, track, unlinkUserEvents } from "./events.js";
@@ -1691,6 +1692,15 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
       return post;
     });
     track("post_create", req.user, { community: c.slug });
+    // Mention alerts never break the post: failures are logged and ignored.
+    await notifyMentions({
+      models: { User, Block, Membership },
+      notify,
+      actor: req.user,
+      post: p,
+      text: body,
+      kindLabel: "post",
+    }).catch((err) => logger.warn("mentions.failed", { error: String(err) }));
     res.status(201).json({ id: p.id, ...(p.status === "hidden" ? { pendingReview: true } : {}) });
   } catch (e) {
     next(e);
@@ -1786,6 +1796,15 @@ app.post("/api/v1/posts/:id/comments", auth, requireVerified, async (req, res, n
         `/posts/${p.id}`,
       );
     track("comment_create", req.user, { postId: p.id });
+    await notifyMentions({
+      models: { User, Block, Membership },
+      notify,
+      actor: req.user,
+      post: p,
+      text: body,
+      kindLabel: "comment",
+      skipIds: [p.UserId], // the post author already gets the "comment" alert
+    }).catch((err) => logger.warn("mentions.failed", { error: String(err) }));
     res.status(201).json({ id: c.id });
   } catch (e) {
     next(e);
