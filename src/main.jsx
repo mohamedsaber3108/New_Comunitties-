@@ -8091,6 +8091,83 @@ function AdminApprovalsPanel() {
     </div>
   );
 }
+// --- Admin: small tag manager (item 11; wires /admin/tags) -----------------
+/* eslint-disable react/prop-types -- internal component, props: tags, colors, onAction */
+function AdminTagManager({ tags, colors, onAction }) {
+  const [, L] = useText();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [color, setColor] = useState("gray");
+  return (
+    <div className="tag-manager">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {L("إدارة الوسوم", "Manage tags")}
+      </button>
+      {open && (
+        <div>
+          <form
+            className="search-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!name.trim()) return;
+              onAction("/admin/tags", "POST", { name, color }, L("تم إنشاء الوسم", "Tag created"));
+              setName("");
+            }}
+          >
+            <input
+              maxLength={40}
+              placeholder={L("اسم الوسم", "Tag name")}
+              aria-label={L("اسم الوسم", "Tag name")}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <select aria-label={L("اللون", "Color")} value={color} onChange={(e) => setColor(e.target.value)}>
+              {colors.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <button className="button button-accent">{L("إضافة", "Add")}</button>
+          </form>
+          {tags.length === 0 && <p className="muted">{L("لا توجد وسوم", "No tags yet")}</p>}
+          {tags.map((t) => (
+            <div className="tag-manager-row" key={t.id}>
+              <span className={`member-tag member-tag-${t.color}`}>{t.name}</span>
+              <small className="muted">{L(`${t.members} عضو`, `${t.members} members`)}</small>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = window.prompt(L("اسم جديد", "New name"), t.name);
+                  if (next && next.trim() && next !== t.name)
+                    onAction(`/admin/tags/${t.id}`, "PATCH", { name: next }, L("تمت إعادة التسمية", "Renamed"));
+                }}
+              >
+                {L("إعادة تسمية", "Rename")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    t.members > 0 &&
+                    !window.confirm(
+                      L(`سيُزال هذا الوسم من ${t.members} عضو. متابعة؟`, `This removes the tag from ${t.members} members. Continue?`),
+                    )
+                  )
+                    return;
+                  onAction(`/admin/tags/${t.id}?confirm=true`, "DELETE", null, L("تم حذف الوسم", "Tag deleted"));
+                }}
+              >
+                {L("حذف", "Delete")}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+/* eslint-enable react/prop-types */
 // --- Admin: user management (wires /admin/users) --------------------------
 function AdminUsersPanel({ currentUser }) {
   const [, L] = useText();
@@ -8099,11 +8176,23 @@ function AdminUsersPanel({ currentUser }) {
   const [submitted, setSubmitted] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [submitted]);
+  const [tagFilter, setTagFilter] = useState("");
+  useEffect(() => setPage(1), [submitted, tagFilter]);
   const { data, loading, error, stale, updatedAt, reload } = useData(
-    `/admin/users?q=${encodeURIComponent(submitted)}&page=${page}`,
+    `/admin/users?q=${encodeURIComponent(submitted)}&page=${page}${tagFilter ? `&tag=${encodeURIComponent(tagFilter)}` : ""}`,
     refresh,
   );
+  const tagsData = useData("/admin/tags", refresh);
+  const allTags = tagsData.data?.items || [];
+  async function tagAction(path, method, body, okText) {
+    try {
+      await api(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+      setRefresh((x) => x + 1);
+      setToast(okText || L("تم الحفظ", "Saved"));
+    } catch (e) {
+      setToast(e.message);
+    }
+  }
   async function act(id, body) {
     try {
       await api(`/admin/users/${id}`, {
@@ -8135,8 +8224,21 @@ function AdminUsersPanel({ currentUser }) {
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
+        <select
+          aria-label={L("تصفية بالوسم", "Filter by tag")}
+          value={tagFilter}
+          onChange={(e) => setTagFilter(e.target.value)}
+        >
+          <option value="">{L("كل الوسوم", "All tags")}</option>
+          {allTags.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
         <button className="button button-accent">{L("بحث", "Search")}</button>
       </form>
+      <AdminTagManager tags={allTags} colors={tagsData.data?.colors || []} onAction={tagAction} />
       <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {data?.items?.map((u) => (
           <div className="admin-row" key={u.id}>
@@ -8149,6 +8251,39 @@ function AdminUsersPanel({ currentUser }) {
                 {u.role} · {u.status}
                 {u.emailVerified ? " · verified" : " · unverified"}
               </small>
+              <div className="member-tags" aria-label={L("الوسوم", "Tags")}>
+                {(u.tags || []).map((t) => (
+                  <span className={`member-tag member-tag-${t.color}`} key={t.id}>
+                    {t.name}
+                    <button
+                      type="button"
+                      aria-label={L(`إزالة الوسم ${t.name}`, `Remove tag ${t.name}`)}
+                      onClick={() => tagAction(`/admin/users/${u.id}/tags/${t.id}`, "DELETE")}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                {allTags.some((t) => !(u.tags || []).some((x) => x.id === t.id)) && (
+                  <select
+                    aria-label={L("إضافة وسم", "Add tag")}
+                    value=""
+                    onChange={(e) =>
+                      e.target.value &&
+                      tagAction(`/admin/users/${u.id}/tags`, "POST", { tagId: e.target.value })
+                    }
+                  >
+                    <option value="">{L("+ وسم", "+ Tag")}</option>
+                    {allTags
+                      .filter((t) => !(u.tags || []).some((x) => x.id === t.id))
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                  </select>
+                )}
+              </div>
             </div>
             <div className="admin-perk-actions">
               {u.status === "active" ? (
