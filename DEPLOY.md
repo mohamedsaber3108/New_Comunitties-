@@ -1,15 +1,16 @@
 # DEPLOY — USAM Communities (communities.usamif.com, server "Hub")
 
-Written 2026-12-15. Nothing here has been run on the server. The owner runs it. Paste one block at a time into the Hub terminal (EC2 Instance Connect). Each block checks itself, prints PASS or STOP, and never closes the session.
+Written 2026-12-17. Nothing here has been run on the server. The owner runs it. Paste one block at a time into the Hub terminal (EC2 Instance Connect). Each block checks itself, prints PASS or STOP, and never closes the session.
 
 ## What this deploys
 
 | Item | Value |
 |---|---|
-| Deploy | `origin/main`. It must contain the tested release `4ba09d3` (`4ba09d32d2918fce20229e72344d378c6bc97410`). Later main commits are docs only. |
-| Live now (undo target) | `508c13f861a38c966fc8849a7223be28d5dc30f4`, also on branch `communities/release-508c13f` |
-| Tested | GitHub CI green on every merged PR (lint, unit tests, build, full e2e). Local full e2e on the combined code: 193/193. |
-| What changes | faster mobile first paint (static hero shell), SEO tags + robots.txt + sitemap.xml + icons, desktop cursor ring, plain error sentences, page error screen, HTTP 404 for unknown pages, image descriptions in the post composer, Add to calendar on event pages. Built but OFF until you set a switch: event reminder emails, new-member post review. Ready but empty until you add content: testimonials and partner logos. |
+| Deploy | `origin/main`. It must contain the tested release `96bf24c` (`96bf24c52e1ea5691e990beef8bad281ccbec832`). Later main commits are docs only. |
+| Live now (undo target) | `e91a74c640260611d697e4a95cceebb48012ec5e`, also on branch `communities/release-e91a74c` |
+| Tested | PR 101 (the combined code): CI green on verify (lint, unit tests incl. PostgreSQL, build, API docs), secrets scan and full e2e. Local: 533 of 533 unit tests. |
+| New since the last deploy | installable web app (PWA), pinned posts, Arabic-aware search, @mentions, polls, bulk resolve and saved replies for reports, member tags (admin only), signup funnel card in Admin analytics. |
+| What changed before that | faster mobile first paint (static hero shell), SEO tags + robots.txt + sitemap.xml + icons, desktop cursor ring, plain error sentences, page error screen, HTTP 404 for unknown pages, image descriptions in the post composer, Add to calendar on event pages. Built but OFF until you set a switch: event reminder emails, new-member post review. Ready but empty until you add content: testimonials and partner logos. |
 | Migrations | `0014_pinned_posts`, `0015_search_text`, `0016_polls`, `0017_saved_replies`, `0018_member_tags` (all additive, applied in order by `node server/migrate.js up`). See `docs/PINNED_POSTS.md`, `docs/SEARCH_ARABIC.md`, `docs/POLLS.md`, `docs/MODERATOR_QUEUE_BULK.md`, `docs/MEMBER_TAGS.md`. |
 | New packages | none |
 | New env vars | optional only (see below). The site runs the same without them. |
@@ -32,19 +33,19 @@ Written 2026-12-15. Nothing here has been run on the server. The owner runs it. 
 
 The install script `deploy/install-alongside.sh` does pull → install (`npm ci`) → build (`npm run build:ec2`) → database backup → migrations (`node server/migrate.js up`) → systemd restart of `usam-communities` → health check, in one run.
 
-**0. Snapshot.** AWS console: EC2 → Instances → Hub → Storage → the volume → Actions → Create snapshot. Description: `communities pre-4ba09d3`.
+**0. Snapshot.** AWS console: EC2 → Instances → Hub → Storage → the volume → Actions → Create snapshot. Description: `communities pre-96bf24c`.
 
 **1. Connect to Hub** with EC2 Instance Connect. Run each block alone, in order.
 
 **2. Checks and backup** (database + app copy):
 ```bash
-if [ "$(sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD)" = 508c13f861a38c966fc8849a7223be28d5dc30f4 ] && sudo grep -q "^MFA_ENCRYPTION_KEY=." /etc/usam-communities/env && sudo grep -q "^REQUIRE_ADMIN_MFA=true" /etc/usam-communities/env && ! sudo grep -q "^EVENTS_ENABLED=true" /etc/usam-communities/env && [ "$(df -m --output=avail /var/backups | tail -1 | tr -d ' ')" -gt 2000 ] && [ "$(free -m | awk '/^Mem:/{print $7}')" -gt 1500 ]; then STAMP=$(date +%Y%m%d-%H%M%S); B=/var/backups/communities-pre-4ba09d3-$STAMP; sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD | tee ~/communities-rollback.txt; if sudo mkdir -p $B && sudo chmod 700 $B && sudo -u postgres pg_dump -Fc usam_communities | sudo tee $B/db.dump > /dev/null && sudo tar -cpzf $B/app-release.tgz -C /opt/usam-communities app && sudo test -s $B/db.dump && sudo test -s $B/app-release.tgz; then echo "$B" | tee ~/communities-backup-dir.txt; sudo ls -l $B; echo "PART 1 PASS"; else echo "STOP: backup failed or a file is empty. Do not deploy."; fi; else echo "STOP: a check failed. Send the output."; fi
+if [ "$(sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD)" = e91a74c640260611d697e4a95cceebb48012ec5e ] && sudo grep -q "^MFA_ENCRYPTION_KEY=." /etc/usam-communities/env && sudo grep -q "^REQUIRE_ADMIN_MFA=true" /etc/usam-communities/env && ! sudo grep -q "^EVENTS_ENABLED=true" /etc/usam-communities/env && [ "$(df -m --output=avail /var/backups | tail -1 | tr -d ' ')" -gt 2000 ] && [ "$(free -m | awk '/^Mem:/{print $7}')" -gt 1500 ]; then STAMP=$(date +%Y%m%d-%H%M%S); B=/var/backups/communities-pre-96bf24c-$STAMP; sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD | tee ~/communities-rollback.txt; if sudo mkdir -p $B && sudo chmod 700 $B && sudo -u postgres pg_dump -Fc usam_communities | sudo tee $B/db.dump > /dev/null && sudo tar -cpzf $B/app-release.tgz -C /opt/usam-communities app && sudo test -s $B/db.dump && sudo test -s $B/app-release.tgz; then echo "$B" | tee ~/communities-backup-dir.txt; sudo ls -l $B; echo "PART 1 PASS"; else echo "STOP: backup failed or a file is empty. Do not deploy."; fi; else echo "STOP: a check failed. Send the output."; fi
 ```
-You should see: `508c13f861a38c966fc8849a7223be28d5dc30f4`, the backup folder, two files above 0 bytes, then `PART 1 PASS`.
+You should see: `e91a74c640260611d697e4a95cceebb48012ec5e`, the backup folder, two files above 0 bytes, then `PART 1 PASS`.
 
-**3. Deploy** (pull main, install, build, back up again, migrate, restart, health check). It stops if main does not contain the tested release `4ba09d3`:
+**3. Deploy** (pull main, install, build, back up again, migrate, restart, health check). It stops if main does not contain the tested release `96bf24c`:
 ```bash
-if [ "$(sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD)" = 508c13f861a38c966fc8849a7223be28d5dc30f4 ] && sudo grep -q "^MFA_ENCRYPTION_KEY=." /etc/usam-communities/env && sudo grep -q "^REQUIRE_ADMIN_MFA=true" /etc/usam-communities/env && sudo -u usam git -C /opt/usam-communities/app fetch --quiet origin main && sudo -u usam git -C /opt/usam-communities/app merge-base --is-ancestor 4ba09d32d2918fce20229e72344d378c6bc97410 origin/main; then if sudo bash /opt/usam-communities/app/deploy/install-alongside.sh && sleep 20 && [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3101/api/v1/health)" = 200 ]; then sudo -u usam git -C /opt/usam-communities/app rev-parse --short=12 HEAD; echo "PART 2 PASS"; else echo "STOP: install or health check failed. Run UNDO now."; fi; else echo "STOP: nothing changed. Send the output."; fi
+if [ "$(sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD)" = e91a74c640260611d697e4a95cceebb48012ec5e ] && sudo grep -q "^MFA_ENCRYPTION_KEY=." /etc/usam-communities/env && sudo grep -q "^REQUIRE_ADMIN_MFA=true" /etc/usam-communities/env && sudo -u usam git -C /opt/usam-communities/app fetch --quiet origin main && sudo -u usam git -C /opt/usam-communities/app merge-base --is-ancestor 96bf24c52e1ea5691e990beef8bad281ccbec832 origin/main; then if sudo bash /opt/usam-communities/app/deploy/install-alongside.sh && sleep 20 && [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3101/api/v1/health)" = 200 ]; then sudo -u usam git -C /opt/usam-communities/app rev-parse --short=12 HEAD; echo "PART 2 PASS"; else echo "STOP: install or health check failed. Run UNDO now."; fi; else echo "STOP: nothing changed. Send the output."; fi
 ```
 You should see: the install log, `USAM Communities ... installed`, a 12-letter commit id, then `PART 2 PASS`.
 
@@ -54,12 +55,10 @@ L=$(sudo -u usam git -C /opt/usam-communities/app rev-parse --short=12 HEAD); if
 ```
 You should see: `active`, then `LIVE OK` and the commit id.
 
-**UNDO** (only if step 3 or 4 says STOP). The install script always deploys a branch, so undo uses the branch `communities/release-508c13f`, which points at the old release:
+**UNDO** (only if step 3 or 4 says STOP). The install script always deploys a branch, so undo uses the branch `communities/release-e91a74c`, which points at the old release:
 ```bash
-if [ "$(cat ~/communities-rollback.txt)" = 508c13f861a38c966fc8849a7223be28d5dc30f4 ]; then if sudo BRANCH=communities/release-508c13f bash /opt/usam-communities/app/deploy/install-alongside.sh && sleep 20 && [ "$(sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD)" = 508c13f861a38c966fc8849a7223be28d5dc30f4 ]; then echo "UNDO PASS: live is 508c13f again"; else echo "STOP: undo did not finish. The backup folder is in ~/communities-backup-dir.txt. Do not run migrate.js down."; fi; else echo "STOP: rollback file is wrong. Send its content."; fi
+if [ "$(cat ~/communities-rollback.txt)" = e91a74c640260611d697e4a95cceebb48012ec5e ]; then if sudo BRANCH=communities/release-e91a74c bash /opt/usam-communities/app/deploy/install-alongside.sh && sleep 20 && [ "$(sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD)" = e91a74c640260611d697e4a95cceebb48012ec5e ]; then echo "UNDO PASS: live is e91a74c again"; else echo "STOP: undo did not finish. The backup folder is in ~/communities-backup-dir.txt. Do not run migrate.js down."; fi; else echo "STOP: rollback file is wrong. Send its content."; fi
 ```
-No migration runs in this release, so undo needs no database step.
+This release runs 5 additive migrations (new tables and columns). The old code ignores them, so undo needs no database step. Do not run `migrate.js down`.
 
-## Later release: polls in posts
-
-Needs migration `0016_polls` (new tables Polls, PollOptions, PollVotes; additive). No env switch and no new package. Optional: `RATE_LIMIT_POLL_VOTE_PER_10MIN` (default 30). Details: `docs/POLLS.md`.
+Optional env: `RATE_LIMIT_POLL_VOTE_PER_10MIN` (default 30).
