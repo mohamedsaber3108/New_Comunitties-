@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { useDocumentMeta, metaFor } from "./seo/useDocumentMeta.js";
 import { createRoot } from "react-dom/client";
 import { errorText, isErrorCode } from "./errorText.js";
+import { PollCard, PollComposer, emptyPoll, pollPayload, pollReady } from "./PollCard.jsx";
 import { downloadIcs, googleCalendarUrl } from "./calendar.js";
 import { AppErrorBoundary } from "./ErrorBoundary.jsx";
 import {
@@ -2393,6 +2394,20 @@ function PostList({ posts, onChange, stagger }) {
             <MentionText text={p.body} />
           </Link>
           <PostImages images={p.images} />
+          <PollCard
+            poll={p.poll}
+            user={user}
+            L={L}
+            onSignIn={askSignIn}
+            onVote={async (optionId) => {
+              try {
+                await api(`/polls/${p.poll.id}/vote`, { method: "POST", body: JSON.stringify({ optionId }) });
+              } catch (e) {
+                setToast(e.message);
+              }
+              onChange?.();
+            }}
+          />
           <div className="post-actions">
             <button
               onClick={() => toggle(p, "reaction")}
@@ -2700,6 +2715,7 @@ function Feed({ savedOnly = false }) {
     bodyRef = React.useRef(null),
     [refresh, setRefresh] = useState(0),
     [busy, setBusy] = useState(false),
+    [pollDraft, setPollDraft] = useState(emptyPoll),
     [limit, setLimit] = useState(20);
   const [older, setOlder] = useState([]),
     [olderCursor, setOlderCursor] = useState(null);
@@ -2789,10 +2805,12 @@ function Feed({ savedOnly = false }) {
           imageIds: images.map((i) => i.id),
           // What each image shows, for screen readers (optional).
           imageAlts: Object.fromEntries(images.filter((i) => i.alt?.trim()).map((i) => [i.id, i.alt.trim()])),
+          ...(pollPayload(pollDraft) ? { poll: pollPayload(pollDraft) } : {}),
         }),
       });
       setBody("");
       setImages([]);
+      setPollDraft(emptyPoll());
       setRefresh((x) => x + 1);
       if (created?.pendingReview)
         setToast(
@@ -2918,6 +2936,7 @@ function Feed({ savedOnly = false }) {
                       ))}
                     </div>
                   )}
+                  {pollDraft.on && <PollComposer value={pollDraft} onChange={setPollDraft} L={L} />}
                   <div className="compose-bottom">
                     <EmojiPicker inputRef={bodyRef} value={body} onChange={setBody} maxLength={3000} />
                     <span>{body.length}/3000</span>
@@ -2939,8 +2958,16 @@ function Feed({ savedOnly = false }) {
                       />
                     </label>
                     <button
+                      type="button"
+                      className="button button-outline"
+                      aria-pressed={pollDraft.on}
+                      onClick={() => setPollDraft((x) => (x.on ? emptyPoll() : { ...x, on: true }))}
+                    >
+                      {pollDraft.on ? L("إزالة الاستطلاع", "Remove poll") : L("إضافة استطلاع", "Add a poll")}
+                    </button>
+                    <button
                       className="button button-accent"
-                      disabled={busy || uploading || body.trim().length < 2}
+                      disabled={busy || uploading || body.trim().length < 2 || !pollReady(pollDraft)}
                     >
                       {t.publish}
                       <Send size={16} />

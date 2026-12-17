@@ -168,6 +168,15 @@ export const appealLimiter = createLimiter({
 });
 
 // The browser's tour_done event (COM-SHC-05b): 10 per member per hour.
+// Poll votes: 30 per member per 10 minutes (one vote per poll is final, so
+// this only stops probing many poll ids).
+export const pollVoteLimiter = createLimiter({
+  name: "poll-vote",
+  windowMs: 10 * MIN,
+  max: num(process.env.RATE_LIMIT_POLL_VOTE_PER_10MIN, 30),
+  key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
+});
+
 export const eventsLimiter = createLimiter({
   name: "events",
   windowMs: 60 * MIN,
@@ -175,4 +184,4 @@ export const eventsLimiter = createLimiter({
   key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
 });
 
-export default { createLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, hubContentLimiter, appealLimiter, resetLimiters };
+export default { createLimiter, pollVoteLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, hubContentLimiter, appealLimiter, resetLimiters };

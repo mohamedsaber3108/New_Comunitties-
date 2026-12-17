@@ -60,6 +60,9 @@ import {
   ModerationAppeal,
   HubContentVersion,
   ProductEvent,
+  Poll,
+  PollOption,
+  PollVote,
   publicUser,
   seedReferenceData,
   isPostgres,
@@ -110,6 +113,7 @@ import { registerModerationRoutes, restriction, restrictedBody } from "./moderat
 import { notifyMentions } from "./mentions.js";
 import { registerHubContentRoutes } from "./hub-content.js";
 import { registerExportRoutes } from "./exports.js";
+import { registerPollRoutes, parsePoll, createPoll, pollViews } from "./polls.js";
 import { registerEventRoutes, track, unlinkUserEvents } from "./events.js";
 import { registerSeoRoutes } from "./seo.js";
 import { setPwaHeaders } from "./pwa.js";
@@ -595,6 +599,7 @@ app.post("/api/v1/contact", (req, res, next) => {
       if (value.reset < now) contactAttempts.delete(ip);
   next();
 });
+const pollDeps = () => ({ Poll, PollOption, PollVote, sequelize, Op });
 const postInclude = [
   { model: User, attributes: ["id", "name", "username", "persona"] },
   {
@@ -642,7 +647,7 @@ async function postStats(ids, viewer) {
   for (const r of saved) empty.get(r.PostId).saved = true;
   return empty;
 }
-const safePost = (p, viewer, stats) => ({
+const safePost = (p, viewer, stats, poll) => ({
   id: p.id,
   body: p.body,
   createdAt: p.createdAt,
@@ -662,6 +667,7 @@ const safePost = (p, viewer, stats) => ({
   own: p.UserId === viewer?.id,
   pinned: !!p.pinnedAt,
   pinnedAt: p.pinnedAt || null,
+  poll: poll || null,
 });
 // Public event representation: aggregate seat counts plus ONLY the viewer's
 // own registration status (no other attendees, no ticket codes).
@@ -755,7 +761,8 @@ async function getPosts(where, user, limit = 30, order = [["createdAt", "DESC"]]
     limit,
   });
   const stats = await postStats(posts.map((p) => p.id), user);
-  return posts.map((p) => safePost(p, user, stats.get(p.id)));
+  const polls = await pollViews(pollDeps(), posts.map((p) => p.id), user);
+  return posts.map((p) => safePost(p, user, stats.get(p.id), polls.get(p.id)));
 }
 // SEC-06: health says which build runs (short commit), checks the DB, and
 // is never cached, so a deploy check reads the live answer.
@@ -1621,8 +1628,9 @@ app.get("/api/v1/posts/:id", async (req, res, next) => {
     // Comments are fetched separately with an explicit order and a cap. (An
     // `order` nested inside `include` is silently ignored by Sequelize, so they
     // were never actually sorted oldest-first, and the list was unbounded.)
-    const [stats, comments] = await Promise.all([
+    const [stats, polls, comments] = await Promise.all([
       postStats([p.id], req.user),
+      pollViews(pollDeps(), [p.id], req.user),
       Comment.findAll({
         where: { PostId: p.id },
         include: [{ model: User, attributes: ["id", "name", "username"] }],
@@ -1632,7 +1640,7 @@ app.get("/api/v1/posts/:id", async (req, res, next) => {
     ]);
     res.json({
       item: {
-        ...safePost(p, req.user, stats.get(p.id)),
+        ...safePost(p, req.user, stats.get(p.id), polls.get(p.id)),
         comments: comments.map((c) => ({
           id: c.id,
           body: c.body,
@@ -1662,6 +1670,13 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
     // attached to any post yet. Max 4, order preserved.
     const rawIds = Array.isArray(req.body.imageIds) ? req.body.imageIds : [];
     if (rawIds.length > 4) return fail(res, 400, "too_many_images");
+    // Optional poll (author = the poster, 2 to 6 plain-text options).
+    let pollInput = null;
+    if (req.body.poll !== undefined && req.body.poll !== null) {
+      const parsed = parsePoll(req.body.poll);
+      if (parsed.error) return fail(res, 400, parsed.error);
+      pollInput = parsed.poll;
+    }
     const imageIds = [...new Set(rawIds.map(String))];
     if (imageIds.some((x) => !UUID_RE.test(x))) return fail(res, 400, "invalid_image");
     const p = await sequelize.transaction(async (t) => {
@@ -1681,6 +1696,7 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
         { transaction: t },
       );
       if (held) await Report.create({ UserId: req.user.id, PostId: post.id, reason: NEW_MEMBER_REVIEW }, { transaction: t });
+      if (pollInput) await createPoll({ Poll, PollOption }, post.id, pollInput, t);
       // Optional image descriptions for screen readers: { [imageId]: text }.
       // Only for the images of this post; own keys only (no prototype keys).
       const alts = req.body.imageAlts && typeof req.body.imageAlts === "object" ? req.body.imageAlts : {};
@@ -4657,6 +4673,7 @@ registerStatusRoutes(app, routeDeps);
 registerModerationRoutes(app, routeDeps);
 registerHubContentRoutes(app, routeDeps);
 registerExportRoutes(app, { ...routeDeps, superAdmin });
+registerPollRoutes(app, { ...routeDeps, Poll, PollOption, PollVote, Post, blocked, restriction, restrictedBody });
 registerEventRoutes(app, routeDeps);
 registerSeoRoutes(app, routeDeps);
 
