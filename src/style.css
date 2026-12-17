@@ -2131,6 +2131,17 @@ strong {
 .search-item svg:last-child {
   margin-inline-start: auto;
 }
+.search-type {
+  margin-inline-start: auto;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.search-type + svg:last-child {
+  margin-inline-start: 0;
+}
 .external-journey {
   max-width: 700px;
   text-align: center;
@@ -5928,6 +5939,46 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   filter: none;
   opacity: 1;
 }
+/* @mentions: styled name in text, and the composer suggestion list. */
+.mention {
+  color: var(--accent);
+  font-weight: 600;
+  unicode-bidi: isolate;
+}
+.compose-row,
+.comment-form {
+  position: relative;
+}
+.mention-list {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 100%;
+  z-index: 20;
+  margin: 4px 0 0;
+  padding: 4px 0;
+  list-style: none;
+  min-width: 240px;
+  max-width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
+}
+.mention-list li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.mention-list li.active,
+.mention-list li:hover {
+  background: var(--soft);
+  outline: 2px solid transparent;
+}
+.mention-list li span {
+  color: var(--accent-dark);
+  unicode-bidi: isolate;
+}
 /* Admin Reports: the text of a held new-member post. */
 .admin-held-post {
   margin: 6px 0 0;
@@ -5936,4 +5987,137 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   color: var(--ink);
   white-space: pre-wrap;
   max-width: 60ch;
+}
+/* Polls in posts. Logical properties keep Arabic (RTL) and English (LTR) correct. */
+.poll-card,
+.poll-compose {
+  margin-block: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.poll-card fieldset,
+.poll-compose {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+}
+.poll-card fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.poll-question {
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.poll-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.poll-option:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.poll-results {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.poll-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.poll-bar {
+  margin-block-start: 4px;
+  block-size: 8px;
+  background: var(--line);
+}
+.poll-bar > span {
+  display: block;
+  block-size: 100%;
+  background: var(--accent);
+}
+.poll-results .mine .poll-bar > span {
+  background: var(--accent-dark);
+}
+.poll-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-block-start: 10px;
+}
+.poll-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.poll-compose-option {
+  display: grid;
+  gap: 4px;
+}
+.poll-compose input[type="text"],
+.poll-compose input[type="datetime-local"] {
+  inline-size: 100%;
+  min-block-size: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+/* Admin member tags (item 11). Logical properties keep RTL correct. */
+.member-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-block-start: 6px;
+}
+.member-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 8px;
+  padding-block: 2px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: #1a1a1a;
+  background: #e5e7eb;
+}
+.member-tag button {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 0 2px;
+  color: inherit;
+}
+.member-tag-red { background: #fecaca; }
+.member-tag-orange { background: #fed7aa; }
+.member-tag-yellow { background: #fef08a; }
+.member-tag-green { background: #bbf7d0; }
+.member-tag-teal { background: #99f6e4; }
+.member-tag-blue { background: #bfdbfe; }
+.member-tag-purple { background: #e9d5ff; }
+.tag-manager {
+  margin-block: 8px;
+}
+.tag-manager-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding-block: 4px;
 }

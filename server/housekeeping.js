@@ -92,6 +92,7 @@ export async function runHousekeeping({
       await models.NotificationPreference.destroy({ where: { UserId: id } });
       await models.Bookmark.destroy({ where: { UserId: id } });
       await models.Reaction.destroy({ where: { UserId: id } });
+      if (models.PollVote) await models.PollVote.destroy({ where: { UserId: id } });
       await models.VerificationToken.destroy({ where: { UserId: id } });
       await models.Session.destroy({ where: { UserId: id } });
       if (models.ProductEvent) await models.ProductEvent.destroy({ where: { UserId: id } });

@@ -58,12 +58,20 @@ import {
   AdminInboxAck,
   ModerationAction,
   ModerationAppeal,
+  SavedReply,
   HubContentVersion,
   ProductEvent,
+  Poll,
+  PollOption,
+  PollVote,
+  Tag,
+  UserTag,
   publicUser,
   seedReferenceData,
   isPostgres,
 } from "./db.js";
+import { searchTokens, MAX_QUERY_LENGTH } from "./search-text.js";
+import { searchWhere, rankRows, mergeResults, SEARCH_LIMIT, MIN_QUERY_LENGTH } from "./search.js";
 import { config, assertProductionConfig } from "./config.js";
 import { logger } from "./logger.js";
 import { buildSha, startedAt } from "./version.js";
@@ -103,10 +111,14 @@ import { runHousekeeping } from "./housekeeping.js";
 import paymob from "./paymob.js";
 import { registerMediaRoutes, destroyAssets } from "./media.js";
 import { registerAccountRoutes } from "./account.js";
+import { registerTagRoutes } from "./tags.js";
 import { registerStatusRoutes } from "./status.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
+import { notifyMentions } from "./mentions.js";
+import { registerReportBulkRoutes } from "./report-bulk.js";
 import { registerHubContentRoutes } from "./hub-content.js";
 import { registerExportRoutes } from "./exports.js";
+import { registerPollRoutes, parsePoll, createPoll, pollViews } from "./polls.js";
 import { registerEventRoutes, track, unlinkUserEvents } from "./events.js";
 import { registerSeoRoutes } from "./seo.js";
 import { setPwaHeaders } from "./pwa.js";
@@ -577,6 +589,10 @@ app.use("/api/v1/admin/moderation", postOnly(moderationLimiter));
 app.use("/api/v1/admin/appeals", postOnly(moderationLimiter));
 app.use("/api/v1/me/moderation", postOnly(appealLimiter));
 app.use("/api/v1/admin/hub-content", postOnly(hubContentLimiter));
+// Bulk report review and saved replies: every write (not the list) is limited.
+const writesOnly = (limiter) => (req, res, next) => (req.method === "GET" ? next() : limiter(req, res, next));
+app.use("/api/v1/admin/reports/batch", postOnly(moderationLimiter));
+app.use("/api/v1/admin/saved-replies", writesOnly(moderationLimiter));
 const contactAttempts = new Map();
 app.post("/api/v1/contact", (req, res, next) => {
   const now = Date.now(),
@@ -592,6 +608,7 @@ app.post("/api/v1/contact", (req, res, next) => {
       if (value.reset < now) contactAttempts.delete(ip);
   next();
 });
+const pollDeps = () => ({ Poll, PollOption, PollVote, sequelize, Op });
 const postInclude = [
   { model: User, attributes: ["id", "name", "username", "persona"] },
   {
@@ -639,7 +656,7 @@ async function postStats(ids, viewer) {
   for (const r of saved) empty.get(r.PostId).saved = true;
   return empty;
 }
-const safePost = (p, viewer, stats) => ({
+const safePost = (p, viewer, stats, poll) => ({
   id: p.id,
   body: p.body,
   createdAt: p.createdAt,
@@ -659,6 +676,7 @@ const safePost = (p, viewer, stats) => ({
   own: p.UserId === viewer?.id,
   pinned: !!p.pinnedAt,
   pinnedAt: p.pinnedAt || null,
+  poll: poll || null,
 });
 // Public event representation: aggregate seat counts plus ONLY the viewer's
 // own registration status (no other attendees, no ticket codes).
@@ -752,7 +770,8 @@ async function getPosts(where, user, limit = 30, order = [["createdAt", "DESC"]]
     limit,
   });
   const stats = await postStats(posts.map((p) => p.id), user);
-  return posts.map((p) => safePost(p, user, stats.get(p.id)));
+  const polls = await pollViews(pollDeps(), posts.map((p) => p.id), user);
+  return posts.map((p) => safePost(p, user, stats.get(p.id), polls.get(p.id)));
 }
 // SEC-06: health says which build runs (short commit), checks the DB, and
 // is never cached, so a deploy check reads the live answer.
@@ -1618,8 +1637,9 @@ app.get("/api/v1/posts/:id", async (req, res, next) => {
     // Comments are fetched separately with an explicit order and a cap. (An
     // `order` nested inside `include` is silently ignored by Sequelize, so they
     // were never actually sorted oldest-first, and the list was unbounded.)
-    const [stats, comments] = await Promise.all([
+    const [stats, polls, comments] = await Promise.all([
       postStats([p.id], req.user),
+      pollViews(pollDeps(), [p.id], req.user),
       Comment.findAll({
         where: { PostId: p.id },
         include: [{ model: User, attributes: ["id", "name", "username"] }],
@@ -1629,7 +1649,7 @@ app.get("/api/v1/posts/:id", async (req, res, next) => {
     ]);
     res.json({
       item: {
-        ...safePost(p, req.user, stats.get(p.id)),
+        ...safePost(p, req.user, stats.get(p.id), polls.get(p.id)),
         comments: comments.map((c) => ({
           id: c.id,
           body: c.body,
@@ -1659,6 +1679,13 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
     // attached to any post yet. Max 4, order preserved.
     const rawIds = Array.isArray(req.body.imageIds) ? req.body.imageIds : [];
     if (rawIds.length > 4) return fail(res, 400, "too_many_images");
+    // Optional poll (author = the poster, 2 to 6 plain-text options).
+    let pollInput = null;
+    if (req.body.poll !== undefined && req.body.poll !== null) {
+      const parsed = parsePoll(req.body.poll);
+      if (parsed.error) return fail(res, 400, parsed.error);
+      pollInput = parsed.poll;
+    }
     const imageIds = [...new Set(rawIds.map(String))];
     if (imageIds.some((x) => !UUID_RE.test(x))) return fail(res, 400, "invalid_image");
     const p = await sequelize.transaction(async (t) => {
@@ -1678,6 +1705,7 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
         { transaction: t },
       );
       if (held) await Report.create({ UserId: req.user.id, PostId: post.id, reason: NEW_MEMBER_REVIEW }, { transaction: t });
+      if (pollInput) await createPoll({ Poll, PollOption }, post.id, pollInput, t);
       // Optional image descriptions for screen readers: { [imageId]: text }.
       // Only for the images of this post; own keys only (no prototype keys).
       const alts = req.body.imageAlts && typeof req.body.imageAlts === "object" ? req.body.imageAlts : {};
@@ -1689,6 +1717,15 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
       return post;
     });
     track("post_create", req.user, { community: c.slug });
+    // Mention alerts never break the post: failures are logged and ignored.
+    await notifyMentions({
+      models: { User, Block, Membership },
+      notify,
+      actor: req.user,
+      post: p,
+      text: body,
+      kindLabel: "post",
+    }).catch((err) => logger.warn("mentions.failed", { error: String(err) }));
     res.status(201).json({ id: p.id, ...(p.status === "hidden" ? { pendingReview: true } : {}) });
   } catch (e) {
     next(e);
@@ -1784,6 +1821,15 @@ app.post("/api/v1/posts/:id/comments", auth, requireVerified, async (req, res, n
         `/posts/${p.id}`,
       );
     track("comment_create", req.user, { postId: p.id });
+    await notifyMentions({
+      models: { User, Block, Membership },
+      notify,
+      actor: req.user,
+      post: p,
+      text: body,
+      kindLabel: "comment",
+      skipIds: [p.UserId], // the post author already gets the "comment" alert
+    }).catch((err) => logger.warn("mentions.failed", { error: String(err) }));
     res.status(201).json({ id: c.id });
   } catch (e) {
     next(e);
@@ -3007,13 +3053,21 @@ app.get("/api/v1/members", async (req, res, next) => {
 });
 app.get("/api/v1/search", async (req, res, next) => {
   try {
-    const q = clean(req.query.q, 80);
-    if (q.length < 2) return res.json({ members: [], posts: [], events: [] });
-    const like = contains(q);
+    // Arabic-aware: the query is folded like the stored search_text column.
+    const tokens = searchTokens(clean(req.query.q, MAX_QUERY_LENGTH));
+    if (tokens.join(" ").length < MIN_QUERY_LENGTH) return res.json({ members: [], posts: [], events: [], results: [] });
     const [members, posts, events] = await Promise.all([
-      User.findAll({ where: { discoverable: true, name: like }, limit: 10 }),
-      getPosts({ body: like }, req.user, 10),
-      Event.findAll({ where: { status: "published", title: like }, limit: 10 }),
+      User.findAll({
+        where: { discoverable: true, isDeleted: false, status: "active", ...searchWhere("User", tokens) },
+        order: [["createdAt", "DESC"]],
+        limit: SEARCH_LIMIT * 2,
+      }),
+      getPosts(searchWhere("Post", tokens), req.user, SEARCH_LIMIT),
+      Event.findAll({
+        where: { status: "published", ...searchWhere("Event", tokens) },
+        order: [["createdAt", "DESC"]],
+        limit: SEARCH_LIMIT * 3,
+      }),
     ]);
     const denied = req.user
       ? (
@@ -3027,10 +3081,28 @@ app.get("/api/v1/search", async (req, res, next) => {
           })
         ).flatMap((b) => [b.UserId, b.BlockedUserId])
       : [];
+    const rankedMembers = rankRows(
+      members.filter((m) => !denied.includes(m.id)),
+      "member",
+      (m) => m.name,
+      tokens,
+    ).slice(0, SEARCH_LIMIT);
+    const rankedEvents = rankRows(events, "event", (e) => e.title, tokens).slice(0, SEARCH_LIMIT);
+    const rankedPosts = rankRows(posts, "post", null, tokens);
+    const toJson = (x) => (typeof x.toJSON === "function" ? x.toJSON() : x);
     res.json({
-      members: members.filter((m) => !denied.includes(m.id)).map(publicUser),
-      posts,
-      events,
+      members: rankedMembers.map((x) => ({ ...publicUser(x.r), type: "member" })),
+      posts: rankedPosts.map((x) => ({ ...x.r, type: "post" })),
+      events: rankedEvents.map((x) => ({ ...toJson(x.r), type: "event" })),
+      // One list ordered by rank (title match first) then newest, with a type label.
+      results: mergeResults(
+        [
+          rankedMembers.map((x) => ({ ...x, id: x.r.id, title: x.r.name })),
+          rankedEvents.map((x) => ({ ...x, id: x.r.id, title: x.r.title })),
+          rankedPosts.map((x) => ({ ...x, id: x.r.id, title: String(x.r.body || "").slice(0, 120) })),
+        ],
+        SEARCH_LIMIT * 3,
+      ).map(({ type, rank, id, title }) => ({ type, rank, id, title })),
     });
   } catch (e) {
     next(e);
@@ -4436,6 +4508,9 @@ app.patch("/api/v1/admin/reports/:id", auth, moderator, async (req, res, next) =
     if (publish) await Post.update({ status: "published" }, { where: { id: r.PostId, status: "hidden" } });
     await r.update({ status });
     await audit(req, "review_report", "report", r.id, publish ? "published" : status);
+    // Optional saved-reply text for the reporter (item 9).
+    const reply = clean(req.body.reply, 240);
+    if (reply && r.UserId) await notify(r.UserId, "report_reply", reply, "/notifications");
     res.json({ ok: true });
   } catch (e) {
     next(e);
@@ -4565,8 +4640,11 @@ const routeDeps = {
   AdminInboxAck,
   ModerationAction,
   ModerationAppeal,
+  SavedReply,
   HubContentVersion,
   ProductEvent,
+  Tag,
+  UserTag,
   Community,
   NotificationPreference,
   enqueueEmail,
@@ -4606,10 +4684,13 @@ registerPaymentRoutes(app, routeDeps);
 registerApprovalRoutes(app, routeDeps);
 registerMediaRoutes(app, routeDeps);
 registerAccountRoutes(app, routeDeps);
+registerTagRoutes(app, routeDeps);
 registerStatusRoutes(app, routeDeps);
 registerModerationRoutes(app, routeDeps);
+registerReportBulkRoutes(app, routeDeps);
 registerHubContentRoutes(app, routeDeps);
 registerExportRoutes(app, { ...routeDeps, superAdmin });
+registerPollRoutes(app, { ...routeDeps, Poll, PollOption, PollVote, Post, blocked, restriction, restrictedBody });
 registerEventRoutes(app, routeDeps);
 registerSeoRoutes(app, routeDeps);
 

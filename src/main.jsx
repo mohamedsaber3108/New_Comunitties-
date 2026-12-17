@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { useDocumentMeta, metaFor } from "./seo/useDocumentMeta.js";
 import { createRoot } from "react-dom/client";
 import { errorText, isErrorCode } from "./errorText.js";
+import { PollCard, PollComposer, emptyPoll, pollPayload, pollReady } from "./PollCard.jsx";
 import { downloadIcs, googleCalendarUrl } from "./calendar.js";
 import { AppErrorBoundary } from "./ErrorBoundary.jsx";
 import {
@@ -85,6 +86,7 @@ import {
 } from "lucide-react";
 import { EMOJI_GROUPS, emojiMatches } from "./emoji.js";
 import { normalizeAr } from "./normalizeAr.js";
+import { MentionSuggest, MentionText } from "./MentionSuggest.jsx";
 import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, ToastProvider, useStagger, useToast } from "./ui.jsx";
 // Self-hosted fonts (FE-07): no request to Google Fonts.
 import "./styles/fonts.css";
@@ -138,6 +140,11 @@ async function api(url, options = {}) {
     window.dispatchEvent(new CustomEvent("usam:restricted", { detail: json }));
   if (!r.ok) throw Object.assign(new Error(json.error || "request_failed"), { body: json });
   return json;
+}
+// @mention autocomplete: the existing directory search, at most 5 hits.
+async function searchMembers(q) {
+  const r = await api(`/members?${new URLSearchParams({ q, limit: "5" })}`);
+  return (r.items || []).map((m) => ({ id: m.id, name: m.name, username: m.username }));
 }
 // The words for a 429 (rate limit) answer from any route, in both languages.
 const tooManyText = (L) =>
@@ -2384,9 +2391,23 @@ function PostList({ posts, onChange, stagger }) {
             )}
           </div>
           <Link to={`/posts/${p.id}`} className="post-body" dir="auto">
-            {p.body}
+            <MentionText text={p.body} />
           </Link>
           <PostImages images={p.images} />
+          <PollCard
+            poll={p.poll}
+            user={user}
+            L={L}
+            onSignIn={askSignIn}
+            onVote={async (optionId) => {
+              try {
+                await api(`/polls/${p.poll.id}/vote`, { method: "POST", body: JSON.stringify({ optionId }) });
+              } catch (e) {
+                setToast(e.message);
+              }
+              onChange?.();
+            }}
+          />
           <div className="post-actions">
             <button
               onClick={() => toggle(p, "reaction")}
@@ -2694,6 +2715,7 @@ function Feed({ savedOnly = false }) {
     bodyRef = React.useRef(null),
     [refresh, setRefresh] = useState(0),
     [busy, setBusy] = useState(false),
+    [pollDraft, setPollDraft] = useState(emptyPoll),
     [limit, setLimit] = useState(20);
   const [older, setOlder] = useState([]),
     [olderCursor, setOlderCursor] = useState(null);
@@ -2783,10 +2805,12 @@ function Feed({ savedOnly = false }) {
           imageIds: images.map((i) => i.id),
           // What each image shows, for screen readers (optional).
           imageAlts: Object.fromEntries(images.filter((i) => i.alt?.trim()).map((i) => [i.id, i.alt.trim()])),
+          ...(pollPayload(pollDraft) ? { poll: pollPayload(pollDraft) } : {}),
         }),
       });
       setBody("");
       setImages([]);
+      setPollDraft(emptyPoll());
       setRefresh((x) => x + 1);
       if (created?.pendingReview)
         setToast(
@@ -2881,6 +2905,7 @@ function Feed({ savedOnly = false }) {
                         "What would you like to share?",
                       )}
                     />
+                    <MentionSuggest inputRef={bodyRef} value={body} onChange={setBody} search={searchMembers} L={L} />
                   </div>
                   {images.length > 0 && (
                     <div className="compose-images">
@@ -2911,6 +2936,7 @@ function Feed({ savedOnly = false }) {
                       ))}
                     </div>
                   )}
+                  {pollDraft.on && <PollComposer value={pollDraft} onChange={setPollDraft} L={L} />}
                   <div className="compose-bottom">
                     <EmojiPicker inputRef={bodyRef} value={body} onChange={setBody} maxLength={3000} />
                     <span>{body.length}/3000</span>
@@ -2932,8 +2958,16 @@ function Feed({ savedOnly = false }) {
                       />
                     </label>
                     <button
+                      type="button"
+                      className="button button-outline"
+                      aria-pressed={pollDraft.on}
+                      onClick={() => setPollDraft((x) => (x.on ? emptyPoll() : { ...x, on: true }))}
+                    >
+                      {pollDraft.on ? L("إزالة الاستطلاع", "Remove poll") : L("إضافة استطلاع", "Add a poll")}
+                    </button>
+                    <button
                       className="button button-accent"
-                      disabled={busy || uploading || body.trim().length < 2}
+                      disabled={busy || uploading || body.trim().length < 2 || !pollReady(pollDraft)}
                     >
                       {t.publish}
                       <Send size={16} />
@@ -3127,7 +3161,9 @@ function PostDetail() {
                       </span>
                       <div>
                         <strong dir="auto">{c.author?.name}</strong>
-                        <p dir="auto">{c.body}</p>
+                        <p dir="auto">
+                          <MentionText text={c.body} />
+                        </p>
                       </div>
                       {user &&
                         (user.id === c.author?.id ||
@@ -3155,6 +3191,7 @@ function PostDetail() {
                 {user ? (
                   <form className="comment-form" onSubmit={comment}>
                     <EmojiPicker inputRef={commentRef} value={body} onChange={setBody} maxLength={800} />
+                    <MentionSuggest inputRef={commentRef} value={body} onChange={setBody} search={searchMembers} L={L} />
                     <input
                       ref={commentRef}
                       required
@@ -5226,6 +5263,7 @@ function SearchPage() {
               >
                 <UserRound size={19} />
                 <bdi>{m.name}</bdi>
+                <span className="search-type">{L("عضو", "Member")}</span>
                 <ArrowUpLeft size={16} />
               </Link>
             ))}
@@ -5236,6 +5274,7 @@ function SearchPage() {
               <Link key={e.id} to={`/events/${e.id}`} className="search-item">
                 <CalendarDays size={19} />
                 <bdi>{e.title}</bdi>
+                <span className="search-type">{L("فعالية", "Event")}</span>
                 <ArrowUpLeft size={16} />
               </Link>
             ))}
@@ -6685,6 +6724,7 @@ function AdminAnalyticsPanel() {
   const { lang } = useApp();
   const [days, setDays] = useState(30);
   const { data, loading, error, stale, updatedAt, reload } = useData(`/admin/analytics?days=${days}`);
+  const funnel = useData(`/admin/analytics/funnel?days=${days}`);
   // Every chart has the same numbers as a table (COM-ADM-02), for screen
   // readers and for anyone who wants the exact values. Called as a function,
   // not <Bars/>, so a re-render does not remount it and close the table.
@@ -6852,6 +6892,75 @@ function AdminAnalyticsPanel() {
                 </div>
               ))}
             </div>
+            {funnel.data && (
+              <div className="analytics-segment funnel-card">
+                <h3>{L("قمع المنتج (مجمّع)", "Product funnel (aggregate)")}</h3>
+                <p className="muted">
+                  {L(
+                    `الحسابات التي أُنشئت خلال آخر ${funnel.data.periodDays} يومًا وما وصلت إليه حتى الآن. الأعداد الأقل من 5 تظهر «<5».`,
+                    `Accounts created in the last ${funnel.data.periodDays} days and the steps they have reached so far. Counts under 5 show as "<5".`,
+                  )}
+                </p>
+                {!funnel.data.eventsEnabled && (
+                  <p className="muted" role="note">
+                    {L(
+                      "أحداث المنتج متوقفة، والأرقام هنا مأخوذة من جداول الأعضاء والمنشورات والتعليقات.",
+                      "Product events are off. These numbers come from the members, posts and comments tables.",
+                    )}
+                  </p>
+                )}
+                {funnel.data.steps.map((s) => {
+                  const label = {
+                    signedUp: L("سجّلوا", "Signed up"),
+                    verified: L("وثّقوا البريد", "Verified email"),
+                    joinedCommunity: L("انضموا لمجتمع", "Joined a community"),
+                    firstPost: L("أول منشور", "First post"),
+                    firstComment: L("أول تعليق", "First comment"),
+                  }[s.step];
+                  const width = s.pctOfSignups ?? (s.step === "signedUp" && typeof s.count === "number" ? 100 : 0);
+                  return (
+                    <div key={s.step} className="analytics-seg-row">
+                      <span>{label}</span>
+                      <span className="analytics-seg-bar"><i style={{ inlineSize: `${width}%` }} /></span>
+                      <b>
+                        <bdi>{s.count}</bdi>
+                        {s.pctOfSignups !== null && s.step !== "signedUp" && <small> · {s.pctOfSignups}%</small>}
+                      </b>
+                    </div>
+                  );
+                })}
+                <details className="chart-table">
+                  <summary>{L("عرض كجدول يومي", "Show daily table")}</summary>
+                  <div className="table-scroll">
+                    <table>
+                      <caption className="sr-only">{L("قمع المنتج يوميًا", "Product funnel per day")}</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">{L("اليوم", "Day")}</th>
+                          <th scope="col">{L("سجّلوا", "Signed up")}</th>
+                          <th scope="col">{L("وثّقوا", "Verified")}</th>
+                          <th scope="col">{L("انضموا", "Joined")}</th>
+                          <th scope="col">{L("أول منشور", "First post")}</th>
+                          <th scope="col">{L("أول تعليق", "First comment")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {funnel.data.byDay.map((d) => (
+                          <tr key={d.day}>
+                            <td>{d.day}</td>
+                            <td><bdi>{d.signedUp}</bdi></td>
+                            <td><bdi>{d.verified}</bdi></td>
+                            <td><bdi>{d.joinedCommunity}</bdi></td>
+                            <td><bdi>{d.firstPost}</bdi></td>
+                            <td><bdi>{d.firstComment}</bdi></td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              </div>
+            )}
             <div className="analytics-segments">
               <Seg title={L("حسب المجتمع", "By community")} map={data.segments.byCommunity} label={community} />
               <Seg title={L("حسب الخطة", "By plan")} map={data.segments.byPlan} label={(k) => (k === "none" ? L("بدون خطة", "No plan") : k)} />
@@ -7982,6 +8091,83 @@ function AdminApprovalsPanel() {
     </div>
   );
 }
+// --- Admin: small tag manager (item 11; wires /admin/tags) -----------------
+/* eslint-disable react/prop-types -- internal component, props: tags, colors, onAction */
+function AdminTagManager({ tags, colors, onAction }) {
+  const [, L] = useText();
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [color, setColor] = useState("gray");
+  return (
+    <div className="tag-manager">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        {L("إدارة الوسوم", "Manage tags")}
+      </button>
+      {open && (
+        <div>
+          <form
+            className="search-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!name.trim()) return;
+              onAction("/admin/tags", "POST", { name, color }, L("تم إنشاء الوسم", "Tag created"));
+              setName("");
+            }}
+          >
+            <input
+              maxLength={40}
+              placeholder={L("اسم الوسم", "Tag name")}
+              aria-label={L("اسم الوسم", "Tag name")}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+            <select aria-label={L("اللون", "Color")} value={color} onChange={(e) => setColor(e.target.value)}>
+              {colors.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+            <button className="button button-accent">{L("إضافة", "Add")}</button>
+          </form>
+          {tags.length === 0 && <p className="muted">{L("لا توجد وسوم", "No tags yet")}</p>}
+          {tags.map((t) => (
+            <div className="tag-manager-row" key={t.id}>
+              <span className={`member-tag member-tag-${t.color}`}>{t.name}</span>
+              <small className="muted">{L(`${t.members} عضو`, `${t.members} members`)}</small>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = window.prompt(L("اسم جديد", "New name"), t.name);
+                  if (next && next.trim() && next !== t.name)
+                    onAction(`/admin/tags/${t.id}`, "PATCH", { name: next }, L("تمت إعادة التسمية", "Renamed"));
+                }}
+              >
+                {L("إعادة تسمية", "Rename")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (
+                    t.members > 0 &&
+                    !window.confirm(
+                      L(`سيُزال هذا الوسم من ${t.members} عضو. متابعة؟`, `This removes the tag from ${t.members} members. Continue?`),
+                    )
+                  )
+                    return;
+                  onAction(`/admin/tags/${t.id}?confirm=true`, "DELETE", null, L("تم حذف الوسم", "Tag deleted"));
+                }}
+              >
+                {L("حذف", "Delete")}
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+/* eslint-enable react/prop-types */
 // --- Admin: user management (wires /admin/users) --------------------------
 function AdminUsersPanel({ currentUser }) {
   const [, L] = useText();
@@ -7990,11 +8176,23 @@ function AdminUsersPanel({ currentUser }) {
   const [submitted, setSubmitted] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [submitted]);
+  const [tagFilter, setTagFilter] = useState("");
+  useEffect(() => setPage(1), [submitted, tagFilter]);
   const { data, loading, error, stale, updatedAt, reload } = useData(
-    `/admin/users?q=${encodeURIComponent(submitted)}&page=${page}`,
+    `/admin/users?q=${encodeURIComponent(submitted)}&page=${page}${tagFilter ? `&tag=${encodeURIComponent(tagFilter)}` : ""}`,
     refresh,
   );
+  const tagsData = useData("/admin/tags", refresh);
+  const allTags = tagsData.data?.items || [];
+  async function tagAction(path, method, body, okText) {
+    try {
+      await api(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+      setRefresh((x) => x + 1);
+      setToast(okText || L("تم الحفظ", "Saved"));
+    } catch (e) {
+      setToast(e.message);
+    }
+  }
   async function act(id, body) {
     try {
       await api(`/admin/users/${id}`, {
@@ -8026,8 +8224,21 @@ function AdminUsersPanel({ currentUser }) {
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
+        <select
+          aria-label={L("تصفية بالوسم", "Filter by tag")}
+          value={tagFilter}
+          onChange={(e) => setTagFilter(e.target.value)}
+        >
+          <option value="">{L("كل الوسوم", "All tags")}</option>
+          {allTags.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </select>
         <button className="button button-accent">{L("بحث", "Search")}</button>
       </form>
+      <AdminTagManager tags={allTags} colors={tagsData.data?.colors || []} onAction={tagAction} />
       <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {data?.items?.map((u) => (
           <div className="admin-row" key={u.id}>
@@ -8040,6 +8251,39 @@ function AdminUsersPanel({ currentUser }) {
                 {u.role} · {u.status}
                 {u.emailVerified ? " · verified" : " · unverified"}
               </small>
+              <div className="member-tags" aria-label={L("الوسوم", "Tags")}>
+                {(u.tags || []).map((t) => (
+                  <span className={`member-tag member-tag-${t.color}`} key={t.id}>
+                    {t.name}
+                    <button
+                      type="button"
+                      aria-label={L(`إزالة الوسم ${t.name}`, `Remove tag ${t.name}`)}
+                      onClick={() => tagAction(`/admin/users/${u.id}/tags/${t.id}`, "DELETE")}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                {allTags.some((t) => !(u.tags || []).some((x) => x.id === t.id)) && (
+                  <select
+                    aria-label={L("إضافة وسم", "Add tag")}
+                    value=""
+                    onChange={(e) =>
+                      e.target.value &&
+                      tagAction(`/admin/users/${u.id}/tags`, "POST", { tagId: e.target.value })
+                    }
+                  >
+                    <option value="">{L("+ وسم", "+ Tag")}</option>
+                    {allTags
+                      .filter((t) => !(u.tags || []).some((x) => x.id === t.id))
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                  </select>
+                )}
+              </div>
             </div>
             <div className="admin-perk-actions">
               {u.status === "active" ? (
@@ -9561,6 +9805,242 @@ function AdminPalette({ user, setTab }) {
     </>
   );
 }
+// --- Admin: reports queue with bulk actions and saved replies (item 9) -------
+// Bulk only resolves or dismisses (max 25 per call). Hiding content and
+// suspending stay one by one. Held new-member posts need the publish decision
+// on their own, so they have no checkbox.
+const REPORT_BATCH_MAX = 25;
+function reportErrorText(L, code) {
+  return (
+    {
+      not_found: L("لم يعد البلاغ موجودًا", "Report no longer exists"),
+      already_closed: L("أُغلق البلاغ من قبل", "Already closed"),
+      needs_individual_review: L("يحتاج قرارًا منفردًا", "Needs its own decision"),
+      forbidden: L("غير مسموح", "Not allowed"),
+      failed: L("تعذّر الحفظ", "Could not save"),
+    }[code] || code
+  );
+}
+// A hook (like useConfirmDialog) that returns the queue's element; it only
+// loads the saved replies while the Reports tab is open.
+function useReportsQueue(state, list, refresh, bump, enabled) {
+  const [, L] = useText();
+  const { setToast } = useApp();
+  const [selected, setSelected] = useState(() => new Set());
+  const [dlg, setDlg] = useState(null);
+  const [reply, setReply] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState(null);
+  const [draft, setDraft] = useState({ title: "", body: "" });
+  const saved = useData("/admin/saved-replies", refresh, enabled);
+  const replies = saved.data?.items || [];
+  const eligible = list.items.filter((r) => r.reason !== "new_member_review");
+  const ids = eligible.filter((r) => selected.has(r.id)).map((r) => r.id);
+  const allOn = eligible.length > 0 && ids.length === Math.min(eligible.length, REPORT_BATCH_MAX);
+  const cancelRef = React.useRef(null);
+  const toggle = (id) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else if (n.size < REPORT_BATCH_MAX) n.add(id);
+      return n;
+    });
+  const openDecision = (status, target, publish = false) => {
+    setReply("");
+    setBusy(false);
+    setDlg({ status, ids: target, publish });
+  };
+  async function submit(e) {
+    e.preventDefault();
+    if (busy || !dlg) return;
+    setBusy(true);
+    try {
+      const bulk = dlg.ids.length > 1 || dlg.bulk;
+      if (!bulk) {
+        await api(`/admin/reports/${dlg.ids[0]}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: dlg.status, reply, ...(dlg.publish ? { publish: true } : {}) }),
+        });
+        setToast(L("تم حفظ القرار", "Decision saved"));
+      } else {
+        const r = await api("/admin/reports/batch", {
+          method: "POST",
+          body: JSON.stringify({ ids: dlg.ids, status: dlg.status, reply }),
+        });
+        setOutcome(r);
+        setToast(L(`تم: ${r.okCount}، تعذّر: ${r.failedCount}`, `Done: ${r.okCount}, failed: ${r.failedCount}`));
+      }
+      setSelected(new Set());
+      setDlg(null);
+      bump();
+    } catch (err) {
+      setToast(err.message);
+      setBusy(false);
+    }
+  }
+  async function addReply(e) {
+    e.preventDefault();
+    try {
+      await api("/admin/saved-replies", { method: "POST", body: JSON.stringify(draft) });
+      setDraft({ title: "", body: "" });
+      bump();
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
+  async function removeReply(id) {
+    try {
+      await api(`/admin/saved-replies/${id}`, { method: "DELETE" });
+      bump();
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
+  const verb = dlg?.status === "dismissed" ? L("رفض", "Dismiss") : L("إغلاق", "Resolve");
+  return (
+    <>
+      {dlg && (
+        <Dialog className="perk-apply-panel" role="alertdialog" aria-labelledby="report-dialog-title" initialFocusRef={cancelRef} onClose={() => setDlg(null)}>
+          <button type="button" className="perk-panel-scrim" aria-label={L("إغلاق", "Close")} onClick={() => setDlg(null)} />
+          <form onSubmit={submit}>
+            <h2 id="report-dialog-title">
+              {dlg.bulk || dlg.ids.length > 1
+                ? L(`${verb} ${dlg.ids.length} بلاغات؟`, `${verb} ${dlg.ids.length} reports?`)
+                : L(`${verb} هذا البلاغ؟`, `${verb} this report?`)}
+            </h2>
+            {(dlg.bulk || dlg.ids.length > 1) && (
+              <p dir="auto">
+                {L("يُسجَّل كل بلاغ في سجل المراجعة على حدة.", "Each report gets its own audit entry.")}
+              </p>
+            )}
+            <label>
+              {L("رد جاهز (اختياري)", "Saved reply (optional)")}
+              <select
+                value=""
+                onChange={(e) => {
+                  const s = replies.find((x) => x.id === e.target.value);
+                  if (s) setReply(s.body);
+                }}
+              >
+                <option value="">{L("اختر ردًا…", "Pick a reply…")}</option>
+                {replies.map((s) => (
+                  <option key={s.id} value={s.id}>{s.title}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {L("رسالة للمُبلِّغ (اختياري)", "Message to the reporter (optional)")}
+              <textarea dir="auto" maxLength={240} value={reply} onChange={(e) => setReply(e.target.value)} />
+            </label>
+            <div>
+              <button type="submit" disabled={busy}>{L("تأكيد", "Confirm")}</button>{" "}
+              <button type="button" ref={cancelRef} onClick={() => setDlg(null)}>{L("إلغاء", "Cancel")}</button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+      <Loadable {...state}>
+        {list.items.length ? (
+          <>
+            <div className="admin-row" role="group" aria-label={L("إجراءات جماعية", "Bulk actions")}>
+              <div>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={allOn}
+                    onChange={() =>
+                      setSelected(allOn ? new Set() : new Set(eligible.slice(0, REPORT_BATCH_MAX).map((r) => r.id)))
+                    }
+                  />{" "}
+                  {L("تحديد الكل", "Select all")}
+                </label>
+                <small role="status" aria-live="polite">
+                  {L(`المحدد: ${ids.length} (الحد ${REPORT_BATCH_MAX})`, `Selected: ${ids.length} (max ${REPORT_BATCH_MAX})`)}
+                </small>
+              </div>
+              <div>
+                <button disabled={!ids.length} onClick={() => setDlg({ status: "resolved", ids, bulk: true })}>
+                  {L("إغلاق المحدد", "Resolve selected")}
+                </button>
+                <button disabled={!ids.length} onClick={() => setDlg({ status: "dismissed", ids, bulk: true })}>
+                  {L("رفض المحدد", "Dismiss selected")}
+                </button>
+              </div>
+            </div>
+            {outcome && outcome.failedCount > 0 && (
+              <div role="status">
+                <strong>{L(`تعذّر ${outcome.failedCount} من ${outcome.results.length}`, `${outcome.failedCount} of ${outcome.results.length} failed`)}</strong>
+                <ul>
+                  {outcome.results.filter((x) => !x.ok).map((x) => (
+                    <li key={x.id}>{reportErrorText(L, x.error)}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {list.items.map((r) => (
+              <div className="admin-row" key={r.id}>
+                <div>
+                  {r.reason !== "new_member_review" && (
+                    <input
+                      type="checkbox"
+                      checked={selected.has(r.id)}
+                      onChange={() => toggle(r.id)}
+                      aria-label={L("تحديد البلاغ", "Select report")}
+                    />
+                  )}{" "}
+                  <strong>
+                    {r.reason === "new_member_review" ? L("منشور عضو جديد ينتظر المراجعة", "New member's post waiting for review") : r.reason}
+                  </strong>
+                  <small>{new Date(r.createdAt).toLocaleString()}</small>
+                  {r.postBody && (
+                    <p className="admin-held-post" dir="auto">
+                      {r.postBody}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  {r.reason === "new_member_review" && (
+                    <button onClick={() => openDecision("resolved", [r.id], true)}>{L("انشر", "Publish")}</button>
+                  )}
+                  <button onClick={() => openDecision("resolved", [r.id])}>{L("إغلاق", "Resolve")}</button>
+                  <button onClick={() => openDecision("dismissed", [r.id])}>{L("رفض البلاغ", "Dismiss")}</button>
+                </div>
+              </div>
+            ))}
+            {loadMoreRow(list, L)}
+          </>
+        ) : (
+          <Empty icon={Flag} title={L("لا توجد بلاغات مفتوحة", "No open reports")} />
+        )}
+      </Loadable>
+      <section aria-labelledby="saved-replies-title">
+        <h3 id="saved-replies-title">{L("الردود الجاهزة", "Saved replies")}</h3>
+        {replies.map((s) => (
+          <div className="admin-row" key={s.id}>
+            <div>
+              <strong dir="auto">{s.title}</strong>
+              <small dir="auto">{s.body}</small>
+            </div>
+            <div>
+              <button onClick={() => removeReply(s.id)}>{L("حذف", "Delete")}</button>
+            </div>
+          </div>
+        ))}
+        <form onSubmit={addReply}>
+          <label>
+            {L("العنوان", "Title")}
+            <input dir="auto" maxLength={80} minLength={2} required value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+          </label>
+          <label>
+            {L("النص", "Text")}
+            <textarea dir="auto" maxLength={240} minLength={2} required value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
+          </label>
+          <button type="submit">{L("إضافة رد جاهز", "Add saved reply")}</button>
+        </form>
+      </section>
+    </>
+  );
+}
 function AdminPage() {
   const [t, L] = useText();
   const { user, setToast } = useApp();
@@ -9589,6 +10069,7 @@ function AdminPage() {
     contactList = useMorePages("/admin/contact", contacts.data, refresh),
     subscriptions = useData("/admin/subscriptions", refresh),
     subscriptionList = useMorePages("/admin/subscriptions", subscriptions.data, refresh);
+  const reportsQueue = useReportsQueue(stateOf(reports), reportList, refresh, () => setRefresh((x) => x + 1), tab === "reports");
   const isAdminRole = ["admin", "super_admin"].includes(user.role);
   if (!isAdminRole && user.role !== "moderator")
     return (
@@ -9844,50 +10325,7 @@ function AdminPage() {
         </Loadable>
       )}
       {tab === "reports" && (
-        <Loadable {...stateOf(reports)}>
-          {reportList.items.length ? (
-            <>
-            {reportList.items.map((r) => (
-              <div className="admin-row" key={r.id}>
-                <div>
-                  <strong>
-                    {r.reason === "new_member_review" ? L("منشور عضو جديد ينتظر المراجعة", "New member's post waiting for review") : r.reason}
-                  </strong>
-                  <small>{new Date(r.createdAt).toLocaleString()}</small>
-                  {r.postBody && (
-                    <p className="admin-held-post" dir="auto">
-                      {r.postBody}
-                    </p>
-                  )}
-                </div>
-                <div>
-                  {r.reason === "new_member_review" && (
-                    <button onClick={() => act(`/admin/reports/${r.id}`, "resolved", { publish: true })}>
-                      {L("انشر", "Publish")}
-                    </button>
-                  )}
-                  <button
-                    onClick={() => act(`/admin/reports/${r.id}`, "resolved")}
-                  >
-                    {L("إغلاق", "Resolve")}
-                  </button>
-                  <button
-                    onClick={() => act(`/admin/reports/${r.id}`, "dismissed")}
-                  >
-                    {L("رفض البلاغ", "Dismiss")}
-                  </button>
-                </div>
-              </div>
-            ))}
-            {loadMoreRow(reportList, L)}
-            </>
-          ) : (
-            <Empty
-              icon={Flag}
-              title={L("لا توجد بلاغات مفتوحة", "No open reports")}
-            />
-          )}
-        </Loadable>
+        reportsQueue
       )}
       {tab === "contact" && (
         <Loadable {...stateOf(contacts)}>
@@ -10369,6 +10807,12 @@ function InfoPage({ type }) {
               {L(
                 "قد نعدّ ١٧ حدثًا بسيطًا فقط: التسجيل، تأكيد البريد، الدخول، الانضمام لمجتمع أو مغادرته، نشر منشور أو تعليق، إضافة تفاعل، إرسال رسالة، التسجيل في فعالية أو الحضور، إرسال بلاغ، البحث عن أعضاء، إنهاء الجولة الأولى، تصدير بيانات، نشر محتوى المركز، وإرسال اعتراض.",
                 "We may count only 17 simple actions: sign up, verify email, sign in, join or leave a community, post or comment, react, send a message, register for or check in to an event, send a report, search members, finish the first tour, export data, publish hub content, and send an appeal.",
+              )}
+            </p>
+            <p>
+              {L(
+                "نستخدم إحصاءات استخدام مجمّعة، مثل عدد من سجّلوا وانضموا ونشروا، لتحسين المنصة. لا تتضمن هذه الإحصاءات بيانات شخصية، وتُخفى الأعداد الأقل من ٥.",
+                "We use aggregate usage statistics, such as how many people signed up, joined and posted, to improve the platform. They contain no personal data, and counts under 5 are hidden.",
               )}
             </p>
             <p>

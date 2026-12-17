@@ -10,7 +10,7 @@ Written 2026-12-15. Nothing here has been run on the server. The owner runs it. 
 | Live now (undo target) | `508c13f861a38c966fc8849a7223be28d5dc30f4`, also on branch `communities/release-508c13f` |
 | Tested | GitHub CI green on every merged PR (lint, unit tests, build, full e2e). Local full e2e on the combined code: 193/193. |
 | What changes | faster mobile first paint (static hero shell), SEO tags + robots.txt + sitemap.xml + icons, desktop cursor ring, plain error sentences, page error screen, HTTP 404 for unknown pages, image descriptions in the post composer, Add to calendar on event pages. Built but OFF until you set a switch: event reminder emails, new-member post review. Ready but empty until you add content: testimonials and partner logos. |
-| Migrations | none (the last is still 0013) |
+| Migrations | `0014_pinned_posts`, `0015_search_text`, `0016_polls`, `0017_saved_replies`, `0018_member_tags` (all additive, applied in order by `node server/migrate.js up`). See `docs/PINNED_POSTS.md`, `docs/SEARCH_ARABIC.md`, `docs/POLLS.md`, `docs/MODERATOR_QUEUE_BULK.md`, `docs/MEMBER_TAGS.md`. |
 | New packages | none |
 | New env vars | optional only (see below). The site runs the same without them. |
 
@@ -59,3 +59,7 @@ You should see: `active`, then `LIVE OK` and the commit id.
 if [ "$(cat ~/communities-rollback.txt)" = 508c13f861a38c966fc8849a7223be28d5dc30f4 ]; then if sudo BRANCH=communities/release-508c13f bash /opt/usam-communities/app/deploy/install-alongside.sh && sleep 20 && [ "$(sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD)" = 508c13f861a38c966fc8849a7223be28d5dc30f4 ]; then echo "UNDO PASS: live is 508c13f again"; else echo "STOP: undo did not finish. The backup folder is in ~/communities-backup-dir.txt. Do not run migrate.js down."; fi; else echo "STOP: rollback file is wrong. Send its content."; fi
 ```
 No migration runs in this release, so undo needs no database step.
+
+## Later release: polls in posts
+
+Needs migration `0016_polls` (new tables Polls, PollOptions, PollVotes; additive). No env switch and no new package. Optional: `RATE_LIMIT_POLL_VOTE_PER_10MIN` (default 30). Details: `docs/POLLS.md`.

@@ -1,6 +1,7 @@
 import { Sequelize, DataTypes } from "sequelize";
 import fs from "node:fs";
 import { perksCatalog } from "../src/perks-data.js";
+import { buildSearchText } from "./search-text.js";
 
 // -------------------------------------------------------------------------
 // Multi-dialect connection factory
@@ -89,6 +90,9 @@ function createSequelize() {
 
 export const sequelize = createSequelize();
 
+// Folded text used by /search (migration 0015). Kept out of default selects.
+const searchColumn = { searchText: { type: DataTypes.TEXT, field: "search_text" } };
+const hideSearchText = { defaultScope: { attributes: { exclude: ["searchText"] } } };
 const common = {
   id: {
     type: DataTypes.UUID,
@@ -157,7 +161,8 @@ export const User = sequelize.define("User", {
     type: DataTypes.ENUM("password", "google"),
     defaultValue: "password",
   },
-});
+  ...searchColumn,
+}, hideSearchText);
 export const Session = sequelize.define("Session", {
   ...common,
   tokenHash: { type: DataTypes.STRING(64), allowNull: false, unique: true },
@@ -238,7 +243,8 @@ export const Post = sequelize.define("Post", {
   // of its community feed. NULL = not pinned.
   pinnedAt: { type: DataTypes.DATE, allowNull: true },
   pinnedBy: { type: DataTypes.UUID, allowNull: true },
-});
+  ...searchColumn,
+}, hideSearchText);
 // Uploaded media owned by a member (post images). Unattached uploads
 // (PostId null) older than a day are removed by housekeeping.
 export const MediaAsset = sequelize.define(
@@ -271,6 +277,32 @@ export const Bookmark = sequelize.define(
   { ...common },
   { indexes: [{ unique: true, fields: ["UserId", "PostId"] }] },
 );
+// Polls in posts (item 13). One poll per post (unique PostId), 2 to 6 options,
+// one final vote per member per poll (unique PollId + UserId). Voter identity
+// is stored only for that uniqueness and is never sent to clients.
+export const Poll = sequelize.define(
+  "Poll",
+  {
+    ...common,
+    question: { type: DataTypes.STRING(200), allowNull: false },
+    closesAt: { type: DataTypes.DATE, allowNull: true },
+  },
+  { indexes: [{ unique: true, fields: ["PostId"] }] },
+);
+export const PollOption = sequelize.define(
+  "PollOption",
+  {
+    ...common,
+    text: { type: DataTypes.STRING(100), allowNull: false },
+    position: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  },
+  { indexes: [{ fields: ["PollId"] }] },
+);
+export const PollVote = sequelize.define(
+  "PollVote",
+  { ...common },
+  { indexes: [{ unique: true, fields: ["PollId", "UserId"] }, { fields: ["PollOptionId"] }] },
+);
 export const Event = sequelize.define("Event", {
   ...common,
   title: { type: DataTypes.STRING(160), allowNull: false },
@@ -287,7 +319,24 @@ export const Event = sequelize.define("Event", {
   priceType: { type: DataTypes.ENUM("free", "paid"), defaultValue: "free" },
   // Whole EGP; only meaningful when priceType = "paid".
   priceEgp: { type: DataTypes.INTEGER, defaultValue: 0 },
-});
+  ...searchColumn,
+}, hideSearchText);
+// Keep search_text in step with the searchable fields on create and on any
+// save that changes them. Skipped when a field was not loaded (partial select).
+function keepSearchText(model, fields) {
+  model.beforeSave((row, options) => {
+    const loaded = row._options?.attributes;
+    if (!row.isNewRecord && Array.isArray(loaded) && fields.some((f) => !loaded.includes(f))) return;
+    if (row.isNewRecord || fields.some((f) => row.changed(f))) {
+      row.searchText = buildSearchText(...fields.map((f) => row.get(f)));
+      // update() saves only the named fields; make sure this one is included.
+      if (Array.isArray(options?.fields) && !options.fields.includes("searchText")) options.fields.push("searchText");
+    }
+  });
+}
+keepSearchText(User, ["name", "username"]);
+keepSearchText(Post, ["body"]);
+keepSearchText(Event, ["title", "description"]);
 export const Registration = sequelize.define(
   "Registration",
   {
@@ -438,6 +487,15 @@ export const ModerationAppeal = sequelize.define(
   },
   { indexes: [{ unique: true, fields: ["ModerationActionId"] }] },
 );
+// Saved replies (item 9, migration 0017): short texts a moderator picks when
+// closing a report. The text is sent to the reporter as a notification, so
+// body is capped at the Notification text size (240).
+export const SavedReply = sequelize.define("SavedReply", {
+  ...common,
+  title: { type: DataTypes.STRING(80), allowNull: false },
+  body: { type: DataTypes.STRING(240), allowNull: false },
+  createdById: { type: DataTypes.UUID, allowNull: false },
+});
 // Hub landing content versions (COM-ADM-11, matrix ADM-14): the programs,
 // rooms and partners text on the public pages. At most one draft and one
 // published row at a time; older published rows are archived. `version` is
@@ -503,6 +561,24 @@ export const ProductEvent = sequelize.define(
       { name: "product_events_user_day", unique: true, fields: ["UserId", "dayKey"] },
     ],
   },
+);
+// Admin-only member tags (item 11). Never returned by a member-facing route.
+// nameKey is the lower-cased name and carries the case-insensitive unique index.
+export const TAG_COLORS = ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple"];
+export const Tag = sequelize.define(
+  "Tag",
+  {
+    ...common,
+    name: { type: DataTypes.STRING(40), allowNull: false },
+    nameKey: { type: DataTypes.STRING(40), allowNull: false },
+    color: { type: DataTypes.STRING(12), allowNull: false, defaultValue: "gray" },
+  },
+  { indexes: [{ unique: true, fields: ["nameKey"] }] },
+);
+export const UserTag = sequelize.define(
+  "UserTag",
+  { ...common },
+  { indexes: [{ unique: true, fields: ["UserId", "TagId"] }, { fields: ["TagId"] }] },
 );
 export const ContactRequest = sequelize.define("ContactRequest", {
   ...common,
@@ -918,6 +994,15 @@ Comment.belongsTo(User);
 Post.hasMany(Reaction);
 Reaction.belongsTo(Post);
 Reaction.belongsTo(User);
+Post.hasOne(Poll);
+Poll.belongsTo(Post);
+Poll.hasMany(PollOption);
+PollOption.belongsTo(Poll);
+Poll.hasMany(PollVote);
+PollVote.belongsTo(Poll);
+PollOption.hasMany(PollVote);
+PollVote.belongsTo(PollOption);
+PollVote.belongsTo(User);
 Post.hasMany(Bookmark);
 Bookmark.belongsTo(Post);
 Bookmark.belongsTo(User);
@@ -954,6 +1039,11 @@ AuditLog.belongsTo(User);
 AdminInboxAck.belongsTo(User);
 // Nullable: no UserId without consent.
 ProductEvent.belongsTo(User, { foreignKey: { name: "UserId", allowNull: true }, onDelete: "SET NULL" });
+Tag.belongsTo(User, { as: "createdBy", foreignKey: { name: "createdById", allowNull: true }, onDelete: "SET NULL" });
+UserTag.belongsTo(User, { foreignKey: { name: "UserId", allowNull: false }, onDelete: "CASCADE" });
+UserTag.belongsTo(Tag, { foreignKey: { name: "TagId", allowNull: false }, onDelete: "CASCADE" });
+User.hasMany(UserTag, { foreignKey: "UserId", onDelete: "CASCADE", hooks: true });
+Tag.hasMany(UserTag, { foreignKey: "TagId", onDelete: "CASCADE", hooks: true });
 ModerationAction.belongsTo(User);
 ModerationAction.belongsTo(Community);
 ModerationAction.hasOne(ModerationAppeal);
