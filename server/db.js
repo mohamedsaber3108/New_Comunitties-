@@ -500,6 +500,24 @@ export const ProductEvent = sequelize.define(
     ],
   },
 );
+// Admin-only member tags (item 11). Never returned by a member-facing route.
+// nameKey is the lower-cased name and carries the case-insensitive unique index.
+export const TAG_COLORS = ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple"];
+export const Tag = sequelize.define(
+  "Tag",
+  {
+    ...common,
+    name: { type: DataTypes.STRING(40), allowNull: false },
+    nameKey: { type: DataTypes.STRING(40), allowNull: false },
+    color: { type: DataTypes.STRING(12), allowNull: false, defaultValue: "gray" },
+  },
+  { indexes: [{ unique: true, fields: ["nameKey"] }] },
+);
+export const UserTag = sequelize.define(
+  "UserTag",
+  { ...common },
+  { indexes: [{ unique: true, fields: ["UserId", "TagId"] }, { fields: ["TagId"] }] },
+);
 export const ContactRequest = sequelize.define("ContactRequest", {
   ...common,
   name: { type: DataTypes.STRING(100), allowNull: false },
@@ -950,6 +968,11 @@ AuditLog.belongsTo(User);
 AdminInboxAck.belongsTo(User);
 // Nullable: no UserId without consent.
 ProductEvent.belongsTo(User, { foreignKey: { name: "UserId", allowNull: true }, onDelete: "SET NULL" });
+Tag.belongsTo(User, { as: "createdBy", foreignKey: { name: "createdById", allowNull: true }, onDelete: "SET NULL" });
+UserTag.belongsTo(User, { foreignKey: { name: "UserId", allowNull: false }, onDelete: "CASCADE" });
+UserTag.belongsTo(Tag, { foreignKey: { name: "TagId", allowNull: false }, onDelete: "CASCADE" });
+User.hasMany(UserTag, { foreignKey: "UserId", onDelete: "CASCADE", hooks: true });
+Tag.hasMany(UserTag, { foreignKey: "TagId", onDelete: "CASCADE", hooks: true });
 ModerationAction.belongsTo(User);
 ModerationAction.belongsTo(Community);
 ModerationAction.hasOne(ModerationAppeal);

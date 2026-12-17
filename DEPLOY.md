@@ -10,7 +10,7 @@ Written 2026-12-15. Nothing here has been run on the server. The owner runs it. 
 | Live now (undo target) | `508c13f861a38c966fc8849a7223be28d5dc30f4`, also on branch `communities/release-508c13f` |
 | Tested | GitHub CI green on every merged PR (lint, unit tests, build, full e2e). Local full e2e on the combined code: 193/193. |
 | What changes | faster mobile first paint (static hero shell), SEO tags + robots.txt + sitemap.xml + icons, desktop cursor ring, plain error sentences, page error screen, HTTP 404 for unknown pages, image descriptions in the post composer, Add to calendar on event pages. Built but OFF until you set a switch: event reminder emails, new-member post review. Ready but empty until you add content: testimonials and partner logos. |
-| Migrations | none (the last is still 0013) |
+| Migrations | 0018_member_tags (new tables Tags and UserTags; additive, run `node server/migrate.js up`) |
 | New packages | none |
 | New env vars | optional only (see below). The site runs the same without them. |
 

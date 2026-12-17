@@ -60,6 +60,8 @@ import {
   ModerationAppeal,
   HubContentVersion,
   ProductEvent,
+  Tag,
+  UserTag,
   publicUser,
   seedReferenceData,
   isPostgres,
@@ -103,6 +105,7 @@ import { runHousekeeping } from "./housekeeping.js";
 import paymob from "./paymob.js";
 import { registerMediaRoutes, destroyAssets } from "./media.js";
 import { registerAccountRoutes } from "./account.js";
+import { registerTagRoutes } from "./tags.js";
 import { registerStatusRoutes } from "./status.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
 import { registerHubContentRoutes } from "./hub-content.js";
@@ -4510,6 +4513,8 @@ const routeDeps = {
   ModerationAppeal,
   HubContentVersion,
   ProductEvent,
+  Tag,
+  UserTag,
   Community,
   NotificationPreference,
   enqueueEmail,
@@ -4549,6 +4554,7 @@ registerPaymentRoutes(app, routeDeps);
 registerApprovalRoutes(app, routeDeps);
 registerMediaRoutes(app, routeDeps);
 registerAccountRoutes(app, routeDeps);
+registerTagRoutes(app, routeDeps);
 registerStatusRoutes(app, routeDeps);
 registerModerationRoutes(app, routeDeps);
 registerHubContentRoutes(app, routeDeps);

@@ -26,6 +26,8 @@ export function registerAccountRoutes(app, deps) {
     OutboxMessage,
     Notification,
     ProductEvent,
+    Tag,
+    UserTag,
     auth,
     admin,
     superAdmin,
@@ -173,6 +175,14 @@ export function registerAccountRoutes(app, deps) {
             ],
           }
         : {};
+      // Admin-only tag filter (item 11): tag=<tag id>.
+      if (req.query.tag !== undefined && req.query.tag !== "") {
+        const tagId = String(req.query.tag);
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tagId))
+          return fail(res, 400, "invalid_filter");
+        const links = await UserTag.findAll({ where: { TagId: tagId }, attributes: ["UserId"] });
+        where.id = { [Op.in]: links.map((l) => l.UserId) };
+      }
       const { rows, count } = await User.findAndCountAll({
         where,
         order: [["createdAt", "DESC"]],
@@ -191,8 +201,17 @@ export function registerAccountRoutes(app, deps) {
           "lastLoginAt",
         ],
       });
+      const links = rows.length
+        ? await UserTag.findAll({ where: { UserId: { [Op.in]: rows.map((r) => r.id) } }, include: [Tag] })
+        : [];
+      const byUser = new Map();
+      for (const l of links) {
+        if (!l.Tag) continue;
+        if (!byUser.has(l.UserId)) byUser.set(l.UserId, []);
+        byUser.get(l.UserId).push({ id: l.Tag.id, name: l.Tag.name, color: l.Tag.color });
+      }
       res.json({
-        items: rows,
+        items: rows.map((r) => ({ ...r.toJSON(), tags: byUser.get(r.id) || [] })),
         page,
         pageSize,
         total: count,
