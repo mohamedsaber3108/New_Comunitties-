@@ -3,7 +3,7 @@
 `GET /api/v1/search?q=...` finds members, posts and published events.
 
 ## How it matches
-- Each of `Users`, `Posts`, `Events` has a `search_text` column (migration `0014_search_text`).
+- Each of `Users`, `Posts`, `Events` has a `search_text` column (migration `0015_search_text`).
   It holds the folded text: member name + username, post body, event title + description.
 - The column is kept current by model hooks in `server/db.js` on every create and on any save that
   changes the source fields. Bulk `Model.update` calls skip hooks; none of them touch these fields today.
@@ -26,7 +26,7 @@
 - Members who are deleted, suspended or not discoverable are excluded. `search_text` is never returned.
 
 ## Deploy
-- Run migration `0014_search_text` (adds three nullable columns and backfills them in batches of 500).
+- Run migration `0015_search_text` (adds three nullable columns and backfills them in batches of 500).
   Before it runs, a production server that has the new code would fail on the missing column, so
   run the migration with the release as for any other migration.
 - No env switch.

@@ -90,7 +90,7 @@ function createSequelize() {
 
 export const sequelize = createSequelize();
 
-// Folded text used by /search (migration 0014). Kept out of default selects.
+// Folded text used by /search (migration 0015). Kept out of default selects.
 const searchColumn = { searchText: { type: DataTypes.TEXT, field: "search_text" } };
 const hideSearchText = { defaultScope: { attributes: { exclude: ["searchText"] } } };
 const common = {

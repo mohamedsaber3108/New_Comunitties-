@@ -150,11 +150,11 @@ test("results are limited to 10 per type", async () => {
   assert.ok(r.results.length <= 30);
 });
 
-test("migration 0014: backfills search_text, safe to run again, down then up", async () => {
+test("migration 0015: backfills search_text, safe to run again, down then up", async () => {
   const { Sequelize } = await import("sequelize");
-  const m = await import("./migrations/0014_search_text.js");
+  const m = await import("./migrations/0015_search_text.js");
   const qi = sequelize.getQueryInterface();
-  assert.equal(m.name, "0014_search_text");
+  assert.equal(m.name, "0015_search_text");
   await sequelize.query(`UPDATE ${qi.quoteIdentifier("Events")} SET search_text = NULL`);
   await m.up(qi, Sequelize);
   assert.ok((await search("ملتقى 2025")).events.length === 1, "backfilled from title");

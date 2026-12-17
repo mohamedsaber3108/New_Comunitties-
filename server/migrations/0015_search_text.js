@@ -1,4 +1,4 @@
-// 0014_search_text
+// 0015_search_text
 // Item 8 (Arabic-aware search). Adds a nullable `search_text` column to Users,
 // Posts and Events and backfills it with the folded text (tashkeel and tatweel
 // removed, alef/ya/ta-marbuta unified, lower-case, ASCII digits). The server
@@ -6,7 +6,7 @@
 // database extension is needed. Additive; safe to run again.
 import { buildSearchText } from "../search-text.js";
 
-export const name = "0014_search_text";
+export const name = "0015_search_text";
 
 const TABLES = [
   { table: "Users", parts: (r) => [r.name, r.username], cols: ["name", "username"] },
