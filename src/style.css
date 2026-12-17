@@ -5917,6 +5917,46 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   filter: none;
   opacity: 1;
 }
+/* @mentions: styled name in text, and the composer suggestion list. */
+.mention {
+  color: var(--accent);
+  font-weight: 600;
+  unicode-bidi: isolate;
+}
+.compose-row,
+.comment-form {
+  position: relative;
+}
+.mention-list {
+  position: absolute;
+  inset-inline-start: 0;
+  top: 100%;
+  z-index: 20;
+  margin: 4px 0 0;
+  padding: 4px 0;
+  list-style: none;
+  min-width: 240px;
+  max-width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 12%);
+}
+.mention-list li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+.mention-list li.active,
+.mention-list li:hover {
+  background: var(--soft);
+  outline: 2px solid transparent;
+}
+.mention-list li span {
+  color: var(--accent-dark);
+  unicode-bidi: isolate;
+}
 /* Admin Reports: the text of a held new-member post. */
 .admin-held-post {
   margin: 6px 0 0;
