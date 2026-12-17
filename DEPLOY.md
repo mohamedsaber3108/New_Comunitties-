@@ -59,3 +59,7 @@ You should see: `active`, then `LIVE OK` and the commit id.
 if [ "$(cat ~/communities-rollback.txt)" = 508c13f861a38c966fc8849a7223be28d5dc30f4 ]; then if sudo BRANCH=communities/release-508c13f bash /opt/usam-communities/app/deploy/install-alongside.sh && sleep 20 && [ "$(sudo -u usam git -C /opt/usam-communities/app rev-parse HEAD)" = 508c13f861a38c966fc8849a7223be28d5dc30f4 ]; then echo "UNDO PASS: live is 508c13f again"; else echo "STOP: undo did not finish. The backup folder is in ~/communities-backup-dir.txt. Do not run migrate.js down."; fi; else echo "STOP: rollback file is wrong. Send its content."; fi
 ```
 No migration runs in this release, so undo needs no database step.
+
+## Later release: polls in posts
+
+Needs migration `0016_polls` (new tables Polls, PollOptions, PollVotes; additive). No env switch and no new package. Optional: `RATE_LIMIT_POLL_VOTE_PER_10MIN` (default 30). Details: `docs/POLLS.md`.

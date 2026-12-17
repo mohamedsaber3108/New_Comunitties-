@@ -5926,3 +5926,93 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   white-space: pre-wrap;
   max-width: 60ch;
 }
+/* Polls in posts. Logical properties keep Arabic (RTL) and English (LTR) correct. */
+.poll-card,
+.poll-compose {
+  margin-block: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+.poll-card fieldset,
+.poll-compose {
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+}
+.poll-card fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.poll-question {
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.poll-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+}
+.poll-option:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+.poll-results {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.poll-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+}
+.poll-bar {
+  margin-block-start: 4px;
+  block-size: 8px;
+  background: var(--line);
+}
+.poll-bar > span {
+  display: block;
+  block-size: 100%;
+  background: var(--accent);
+}
+.poll-results .mine .poll-bar > span {
+  background: var(--accent-dark);
+}
+.poll-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-block-start: 10px;
+}
+.poll-note {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.poll-compose-option {
+  display: grid;
+  gap: 4px;
+}
+.poll-compose input[type="text"],
+.poll-compose input[type="datetime-local"] {
+  inline-size: 100%;
+  min-block-size: 40px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}

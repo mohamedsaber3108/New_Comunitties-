@@ -267,6 +267,32 @@ export const Bookmark = sequelize.define(
   { ...common },
   { indexes: [{ unique: true, fields: ["UserId", "PostId"] }] },
 );
+// Polls in posts (item 13). One poll per post (unique PostId), 2 to 6 options,
+// one final vote per member per poll (unique PollId + UserId). Voter identity
+// is stored only for that uniqueness and is never sent to clients.
+export const Poll = sequelize.define(
+  "Poll",
+  {
+    ...common,
+    question: { type: DataTypes.STRING(200), allowNull: false },
+    closesAt: { type: DataTypes.DATE, allowNull: true },
+  },
+  { indexes: [{ unique: true, fields: ["PostId"] }] },
+);
+export const PollOption = sequelize.define(
+  "PollOption",
+  {
+    ...common,
+    text: { type: DataTypes.STRING(100), allowNull: false },
+    position: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  },
+  { indexes: [{ fields: ["PollId"] }] },
+);
+export const PollVote = sequelize.define(
+  "PollVote",
+  { ...common },
+  { indexes: [{ unique: true, fields: ["PollId", "UserId"] }, { fields: ["PollOptionId"] }] },
+);
 export const Event = sequelize.define("Event", {
   ...common,
   title: { type: DataTypes.STRING(160), allowNull: false },
@@ -914,6 +940,15 @@ Comment.belongsTo(User);
 Post.hasMany(Reaction);
 Reaction.belongsTo(Post);
 Reaction.belongsTo(User);
+Post.hasOne(Poll);
+Poll.belongsTo(Post);
+Poll.hasMany(PollOption);
+PollOption.belongsTo(Poll);
+Poll.hasMany(PollVote);
+PollVote.belongsTo(Poll);
+PollOption.hasMany(PollVote);
+PollVote.belongsTo(PollOption);
+PollVote.belongsTo(User);
 Post.hasMany(Bookmark);
 Bookmark.belongsTo(Post);
 Bookmark.belongsTo(User);
