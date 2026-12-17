@@ -9538,6 +9538,242 @@ function AdminPalette({ user, setTab }) {
     </>
   );
 }
+// --- Admin: reports queue with bulk actions and saved replies (item 9) -------
+// Bulk only resolves or dismisses (max 25 per call). Hiding content and
+// suspending stay one by one. Held new-member posts need the publish decision
+// on their own, so they have no checkbox.
+const REPORT_BATCH_MAX = 25;
+function reportErrorText(L, code) {
+  return (
+    {
+      not_found: L("لم يعد البلاغ موجودًا", "Report no longer exists"),
+      already_closed: L("أُغلق البلاغ من قبل", "Already closed"),
+      needs_individual_review: L("يحتاج قرارًا منفردًا", "Needs its own decision"),
+      forbidden: L("غير مسموح", "Not allowed"),
+      failed: L("تعذّر الحفظ", "Could not save"),
+    }[code] || code
+  );
+}
+// A hook (like useConfirmDialog) that returns the queue's element; it only
+// loads the saved replies while the Reports tab is open.
+function useReportsQueue(state, list, refresh, bump, enabled) {
+  const [, L] = useText();
+  const { setToast } = useApp();
+  const [selected, setSelected] = useState(() => new Set());
+  const [dlg, setDlg] = useState(null);
+  const [reply, setReply] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState(null);
+  const [draft, setDraft] = useState({ title: "", body: "" });
+  const saved = useData("/admin/saved-replies", refresh, enabled);
+  const replies = saved.data?.items || [];
+  const eligible = list.items.filter((r) => r.reason !== "new_member_review");
+  const ids = eligible.filter((r) => selected.has(r.id)).map((r) => r.id);
+  const allOn = eligible.length > 0 && ids.length === Math.min(eligible.length, REPORT_BATCH_MAX);
+  const cancelRef = React.useRef(null);
+  const toggle = (id) =>
+    setSelected((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else if (n.size < REPORT_BATCH_MAX) n.add(id);
+      return n;
+    });
+  const openDecision = (status, target, publish = false) => {
+    setReply("");
+    setBusy(false);
+    setDlg({ status, ids: target, publish });
+  };
+  async function submit(e) {
+    e.preventDefault();
+    if (busy || !dlg) return;
+    setBusy(true);
+    try {
+      const bulk = dlg.ids.length > 1 || dlg.bulk;
+      if (!bulk) {
+        await api(`/admin/reports/${dlg.ids[0]}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: dlg.status, reply, ...(dlg.publish ? { publish: true } : {}) }),
+        });
+        setToast(L("تم حفظ القرار", "Decision saved"));
+      } else {
+        const r = await api("/admin/reports/batch", {
+          method: "POST",
+          body: JSON.stringify({ ids: dlg.ids, status: dlg.status, reply }),
+        });
+        setOutcome(r);
+        setToast(L(`تم: ${r.okCount}، تعذّر: ${r.failedCount}`, `Done: ${r.okCount}, failed: ${r.failedCount}`));
+      }
+      setSelected(new Set());
+      setDlg(null);
+      bump();
+    } catch (err) {
+      setToast(err.message);
+      setBusy(false);
+    }
+  }
+  async function addReply(e) {
+    e.preventDefault();
+    try {
+      await api("/admin/saved-replies", { method: "POST", body: JSON.stringify(draft) });
+      setDraft({ title: "", body: "" });
+      bump();
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
+  async function removeReply(id) {
+    try {
+      await api(`/admin/saved-replies/${id}`, { method: "DELETE" });
+      bump();
+    } catch (err) {
+      setToast(err.message);
+    }
+  }
+  const verb = dlg?.status === "dismissed" ? L("رفض", "Dismiss") : L("إغلاق", "Resolve");
+  return (
+    <>
+      {dlg && (
+        <Dialog className="perk-apply-panel" role="alertdialog" aria-labelledby="report-dialog-title" initialFocusRef={cancelRef} onClose={() => setDlg(null)}>
+          <button type="button" className="perk-panel-scrim" aria-label={L("إغلاق", "Close")} onClick={() => setDlg(null)} />
+          <form onSubmit={submit}>
+            <h2 id="report-dialog-title">
+              {dlg.bulk || dlg.ids.length > 1
+                ? L(`${verb} ${dlg.ids.length} بلاغات؟`, `${verb} ${dlg.ids.length} reports?`)
+                : L(`${verb} هذا البلاغ؟`, `${verb} this report?`)}
+            </h2>
+            {(dlg.bulk || dlg.ids.length > 1) && (
+              <p dir="auto">
+                {L("يُسجَّل كل بلاغ في سجل المراجعة على حدة.", "Each report gets its own audit entry.")}
+              </p>
+            )}
+            <label>
+              {L("رد جاهز (اختياري)", "Saved reply (optional)")}
+              <select
+                value=""
+                onChange={(e) => {
+                  const s = replies.find((x) => x.id === e.target.value);
+                  if (s) setReply(s.body);
+                }}
+              >
+                <option value="">{L("اختر ردًا…", "Pick a reply…")}</option>
+                {replies.map((s) => (
+                  <option key={s.id} value={s.id}>{s.title}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              {L("رسالة للمُبلِّغ (اختياري)", "Message to the reporter (optional)")}
+              <textarea dir="auto" maxLength={240} value={reply} onChange={(e) => setReply(e.target.value)} />
+            </label>
+            <div>
+              <button type="submit" disabled={busy}>{L("تأكيد", "Confirm")}</button>{" "}
+              <button type="button" ref={cancelRef} onClick={() => setDlg(null)}>{L("إلغاء", "Cancel")}</button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+      <Loadable {...state}>
+        {list.items.length ? (
+          <>
+            <div className="admin-row" role="group" aria-label={L("إجراءات جماعية", "Bulk actions")}>
+              <div>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={allOn}
+                    onChange={() =>
+                      setSelected(allOn ? new Set() : new Set(eligible.slice(0, REPORT_BATCH_MAX).map((r) => r.id)))
+                    }
+                  />{" "}
+                  {L("تحديد الكل", "Select all")}
+                </label>
+                <small role="status" aria-live="polite">
+                  {L(`المحدد: ${ids.length} (الحد ${REPORT_BATCH_MAX})`, `Selected: ${ids.length} (max ${REPORT_BATCH_MAX})`)}
+                </small>
+              </div>
+              <div>
+                <button disabled={!ids.length} onClick={() => setDlg({ status: "resolved", ids, bulk: true })}>
+                  {L("إغلاق المحدد", "Resolve selected")}
+                </button>
+                <button disabled={!ids.length} onClick={() => setDlg({ status: "dismissed", ids, bulk: true })}>
+                  {L("رفض المحدد", "Dismiss selected")}
+                </button>
+              </div>
+            </div>
+            {outcome && outcome.failedCount > 0 && (
+              <div role="status">
+                <strong>{L(`تعذّر ${outcome.failedCount} من ${outcome.results.length}`, `${outcome.failedCount} of ${outcome.results.length} failed`)}</strong>
+                <ul>
+                  {outcome.results.filter((x) => !x.ok).map((x) => (
+                    <li key={x.id}>{reportErrorText(L, x.error)}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {list.items.map((r) => (
+              <div className="admin-row" key={r.id}>
+                <div>
+                  {r.reason !== "new_member_review" && (
+                    <input
+                      type="checkbox"
+                      checked={selected.has(r.id)}
+                      onChange={() => toggle(r.id)}
+                      aria-label={L("تحديد البلاغ", "Select report")}
+                    />
+                  )}{" "}
+                  <strong>
+                    {r.reason === "new_member_review" ? L("منشور عضو جديد ينتظر المراجعة", "New member's post waiting for review") : r.reason}
+                  </strong>
+                  <small>{new Date(r.createdAt).toLocaleString()}</small>
+                  {r.postBody && (
+                    <p className="admin-held-post" dir="auto">
+                      {r.postBody}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  {r.reason === "new_member_review" && (
+                    <button onClick={() => openDecision("resolved", [r.id], true)}>{L("انشر", "Publish")}</button>
+                  )}
+                  <button onClick={() => openDecision("resolved", [r.id])}>{L("إغلاق", "Resolve")}</button>
+                  <button onClick={() => openDecision("dismissed", [r.id])}>{L("رفض البلاغ", "Dismiss")}</button>
+                </div>
+              </div>
+            ))}
+            {loadMoreRow(list, L)}
+          </>
+        ) : (
+          <Empty icon={Flag} title={L("لا توجد بلاغات مفتوحة", "No open reports")} />
+        )}
+      </Loadable>
+      <section aria-labelledby="saved-replies-title">
+        <h3 id="saved-replies-title">{L("الردود الجاهزة", "Saved replies")}</h3>
+        {replies.map((s) => (
+          <div className="admin-row" key={s.id}>
+            <div>
+              <strong dir="auto">{s.title}</strong>
+              <small dir="auto">{s.body}</small>
+            </div>
+            <div>
+              <button onClick={() => removeReply(s.id)}>{L("حذف", "Delete")}</button>
+            </div>
+          </div>
+        ))}
+        <form onSubmit={addReply}>
+          <label>
+            {L("العنوان", "Title")}
+            <input dir="auto" maxLength={80} minLength={2} required value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
+          </label>
+          <label>
+            {L("النص", "Text")}
+            <textarea dir="auto" maxLength={240} minLength={2} required value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} />
+          </label>
+          <button type="submit">{L("إضافة رد جاهز", "Add saved reply")}</button>
+        </form>
+      </section>
+    </>
+  );
+}
 function AdminPage() {
   const [t, L] = useText();
   const { user, setToast } = useApp();
@@ -9566,6 +9802,7 @@ function AdminPage() {
     contactList = useMorePages("/admin/contact", contacts.data, refresh),
     subscriptions = useData("/admin/subscriptions", refresh),
     subscriptionList = useMorePages("/admin/subscriptions", subscriptions.data, refresh);
+  const reportsQueue = useReportsQueue(stateOf(reports), reportList, refresh, () => setRefresh((x) => x + 1), tab === "reports");
   const isAdminRole = ["admin", "super_admin"].includes(user.role);
   if (!isAdminRole && user.role !== "moderator")
     return (
@@ -9821,50 +10058,7 @@ function AdminPage() {
         </Loadable>
       )}
       {tab === "reports" && (
-        <Loadable {...stateOf(reports)}>
-          {reportList.items.length ? (
-            <>
-            {reportList.items.map((r) => (
-              <div className="admin-row" key={r.id}>
-                <div>
-                  <strong>
-                    {r.reason === "new_member_review" ? L("منشور عضو جديد ينتظر المراجعة", "New member's post waiting for review") : r.reason}
-                  </strong>
-                  <small>{new Date(r.createdAt).toLocaleString()}</small>
-                  {r.postBody && (
-                    <p className="admin-held-post" dir="auto">
-                      {r.postBody}
-                    </p>
-                  )}
-                </div>
-                <div>
-                  {r.reason === "new_member_review" && (
-                    <button onClick={() => act(`/admin/reports/${r.id}`, "resolved", { publish: true })}>
-                      {L("انشر", "Publish")}
-                    </button>
-                  )}
-                  <button
-                    onClick={() => act(`/admin/reports/${r.id}`, "resolved")}
-                  >
-                    {L("إغلاق", "Resolve")}
-                  </button>
-                  <button
-                    onClick={() => act(`/admin/reports/${r.id}`, "dismissed")}
-                  >
-                    {L("رفض البلاغ", "Dismiss")}
-                  </button>
-                </div>
-              </div>
-            ))}
-            {loadMoreRow(reportList, L)}
-            </>
-          ) : (
-            <Empty
-              icon={Flag}
-              title={L("لا توجد بلاغات مفتوحة", "No open reports")}
-            />
-          )}
-        </Loadable>
+        reportsQueue
       )}
       {tab === "contact" && (
         <Loadable {...stateOf(contacts)}>

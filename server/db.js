@@ -434,6 +434,15 @@ export const ModerationAppeal = sequelize.define(
   },
   { indexes: [{ unique: true, fields: ["ModerationActionId"] }] },
 );
+// Saved replies (item 9, migration 0017): short texts a moderator picks when
+// closing a report. The text is sent to the reporter as a notification, so
+// body is capped at the Notification text size (240).
+export const SavedReply = sequelize.define("SavedReply", {
+  ...common,
+  title: { type: DataTypes.STRING(80), allowNull: false },
+  body: { type: DataTypes.STRING(240), allowNull: false },
+  createdById: { type: DataTypes.UUID, allowNull: false },
+});
 // Hub landing content versions (COM-ADM-11, matrix ADM-14): the programs,
 // rooms and partners text on the public pages. At most one draft and one
 // published row at a time; older published rows are archived. `version` is
