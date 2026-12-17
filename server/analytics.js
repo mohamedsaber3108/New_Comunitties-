@@ -39,6 +39,65 @@ export const HEALTH_METRICS = {
   reportsPer100Posts: { en: "Reports made in the last 28 days for every 100 posts published in the same days", ar: "البلاغات خلال آخر 28 يومًا لكل 100 منشور نُشر في الأيام نفسها", period: "last 28 days", source: "Reports, Posts (published)" },
 };
 
+import { config } from "./config.js";
+
+// Smallest count shown as a number in the funnel; anything lower is "<5".
+export const FUNNEL_MIN_CELL = 5;
+export const FUNNEL_DEFAULT_DAYS = 30;
+export const FUNNEL_MAX_DAYS = 180;
+export const FUNNEL_STEPS = ["signedUp", "verified", "joinedCommunity", "firstPost", "firstComment"];
+
+// Missing -> 30. Otherwise a whole number 1..180, else null (invalid).
+export function parseFunnelDays(raw) {
+  if (raw === undefined || raw === "") return FUNNEL_DEFAULT_DAYS;
+  if (typeof raw !== "string" || !/^\d{1,3}$/.test(raw)) return null;
+  const n = Number.parseInt(raw, 10);
+  return n >= 1 && n <= FUNNEL_MAX_DAYS ? n : null;
+}
+
+export const maskCount = (n) => (n >= FUNNEL_MIN_CELL ? n : "<5");
+const pct = (a, b) => (b >= FUNNEL_MIN_CELL && a >= FUNNEL_MIN_CELL ? Math.round((a / b) * 1000) / 10 : null);
+
+// Pure aggregation. cohort: [{ id, createdAt, emailVerified }]; the other
+// inputs are Sets of user ids that reached the step. Output has counts only.
+export function buildFunnel({ cohort, joined, posted, commented, days, eventsEnabled }) {
+  const reached = {
+    signedUp: () => true,
+    verified: (u) => u.emailVerified === true || u.emailVerified === 1,
+    joinedCommunity: (u) => joined.has(u.id),
+    firstPost: (u) => posted.has(u.id),
+    firstComment: (u) => commented.has(u.id),
+  };
+  const now = Date.now();
+  const dayKeys = [];
+  for (let i = days - 1; i >= 0; i--) dayKeys.push(new Date(now - i * 86400_000).toISOString().slice(0, 10));
+  const perDay = new Map(dayKeys.map((k) => [k, Object.fromEntries(FUNNEL_STEPS.map((s) => [s, 0]))]));
+  const total = Object.fromEntries(FUNNEL_STEPS.map((s) => [s, 0]));
+  for (const u of cohort) {
+    const day = perDay.get(new Date(u.createdAt).toISOString().slice(0, 10));
+    for (const s of FUNNEL_STEPS) {
+      if (!reached[s](u)) continue;
+      total[s]++;
+      if (day) day[s]++;
+    }
+  }
+  return {
+    periodDays: days,
+    since: new Date(now - days * 86400_000).toISOString(),
+    generatedAt: new Date(now).toISOString(),
+    minCell: FUNNEL_MIN_CELL,
+    eventsEnabled: eventsEnabled === true,
+    basis: "accounts created in the period; each step = reached it by now",
+    steps: FUNNEL_STEPS.map((s, i) => ({
+      step: s,
+      count: maskCount(total[s]),
+      pctOfSignups: s === "signedUp" ? null : pct(total[s], total.signedUp),
+      pctOfPrevious: i === 0 ? null : pct(total[s], total[FUNNEL_STEPS[i - 1]]),
+    })),
+    byDay: dayKeys.map((k) => ({ day: k, ...Object.fromEntries(FUNNEL_STEPS.map((s) => [s, maskCount(perDay.get(k)[s])])) })),
+  };
+}
+
 export function registerAnalyticsRoutes(app, deps) {
   const { sequelize, Op, auth, admin, fail } = deps;
   const M = () => sequelize.models;
@@ -171,6 +230,38 @@ export function registerAnalyticsRoutes(app, deps) {
           paid: paidIds.length,
         },
       });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // Product funnel (item 19): AGGREGATE only. Cohort = accounts created in the
+  // window and not deleted; each step counts cohort members who reached it by
+  // now. Built from Users, Memberships, Posts and Comments, so it does not
+  // depend on EVENTS_ENABLED. No ids or per-user rows leave the server, and
+  // any count under FUNNEL_MIN_CELL is shown as "<5".
+  app.get("/api/v1/admin/analytics/funnel", auth, admin, async (req, res, next) => {
+    try {
+      const days = parseFunnelDays(req.query.days);
+      if (days === null) return fail(res, 400, "invalid_period");
+      const { User, Post, Comment, Membership } = M();
+      const since = new Date(Date.now() - days * 86400_000);
+      const inWindow = { createdAt: { [Op.gte]: since } };
+      const [cohort, joined, posted, commented] = await Promise.all([
+        User.findAll({ where: { isDeleted: false, ...inWindow }, attributes: ["id", "createdAt", "emailVerified"], raw: true }),
+        Membership.findAll({ where: inWindow, attributes: ["UserId"], group: ["UserId"], raw: true }),
+        Post.findAll({ where: { ...inWindow, status: "published" }, attributes: ["UserId"], group: ["UserId"], raw: true }),
+        Comment.findAll({ where: inWindow, attributes: ["UserId"], group: ["UserId"], raw: true }),
+      ]);
+      const asSet = (rows) => new Set(rows.map((r) => r.UserId));
+      res.json(buildFunnel({
+        cohort,
+        joined: asSet(joined),
+        posted: asSet(posted),
+        commented: asSet(commented),
+        days,
+        eventsEnabled: config.events.enabled === true,
+      }));
     } catch (e) {
       next(e);
     }
