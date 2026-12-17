@@ -1578,6 +1578,17 @@ strong {
 .post-more {
   margin-inline-start: auto;
 }
+.post-meta .pinned-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--brand-gold) 22%, transparent);
+  color: var(--brand-deep);
+  font-weight: 800;
+}
 .post-body {
   display: block;
   font-size: 15px;

@@ -60,6 +60,7 @@ import {
   Filter,
   Send,
   Flag,
+  Pin,
   ExternalLink,
   Handshake,
   Target,
@@ -2360,6 +2361,11 @@ function PostList({ posts, onChange, stagger }) {
               <div className="post-meta">
                 {p.community?.nameEn} <span>·</span>{" "}
                 {new Date(p.createdAt).toLocaleDateString()}
+                {p.pinned && (
+                  <span className="pinned-badge">
+                    <Pin size={12} aria-hidden="true" /> {L("مثبّت", "Pinned")}
+                  </span>
+                )}
               </div>
             </div>
             {p.own && (
@@ -2417,6 +2423,23 @@ function PostList({ posts, onChange, stagger }) {
               <Share2 size={17} />
               {L("مشاركة", "Share")}
             </button>
+            {["moderator", "admin", "super_admin"].includes(user?.role) && (
+              <button
+                aria-pressed={!!p.pinned}
+                onClick={async () => {
+                  try {
+                    await api(`/posts/${p.id}/pin`, { method: p.pinned ? "DELETE" : "POST" });
+                    setToast(p.pinned ? L("أُلغي التثبيت", "Post unpinned") : L("تم تثبيت المنشور", "Post pinned"));
+                    onChange?.();
+                  } catch (e) {
+                    setToast(e.message);
+                  }
+                }}
+              >
+                <Pin size={16} fill={p.pinned ? "currentColor" : "none"} />
+                {p.pinned ? L("إلغاء التثبيت", "Unpin") : L("تثبيت", "Pin")}
+              </button>
+            )}
             {user && !p.own && (
               <button
                 aria-label={L("إبلاغ عن المنشور", "Report post")}

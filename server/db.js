@@ -234,6 +234,10 @@ export const Post = sequelize.define("Post", {
     type: DataTypes.ENUM("published", "hidden"),
     defaultValue: "published",
   },
+  // Pinned posts (item 14): set while a moderator keeps the post at the top
+  // of its community feed. NULL = not pinned.
+  pinnedAt: { type: DataTypes.DATE, allowNull: true },
+  pinnedBy: { type: DataTypes.UUID, allowNull: true },
 });
 // Uploaded media owned by a member (post images). Unattached uploads
 // (PostId null) older than a day are removed by housekeeping.

@@ -656,6 +656,8 @@ const safePost = (p, viewer, stats) => ({
   liked: !!stats?.liked,
   saved: !!stats?.saved,
   own: p.UserId === viewer?.id,
+  pinned: !!p.pinnedAt,
+  pinnedAt: p.pinnedAt || null,
 });
 // Public event representation: aggregate seat counts plus ONLY the viewer's
 // own registration status (no other attendees, no ticket codes).
@@ -720,7 +722,7 @@ function needsNewMemberReview(user) {
   if (!days || !user || user.role !== "member") return false;
   return Date.now() - new Date(user.createdAt).getTime() < days * 86400_000;
 }
-async function getPosts(where, user, limit = 30) {
+async function getPosts(where, user, limit = 30, order = [["createdAt", "DESC"]]) {
   const denied = user
     ? await Block.findAll({
         where: { [Op.or]: [{ UserId: user.id }, { BlockedUserId: user.id }] },
@@ -745,7 +747,7 @@ async function getPosts(where, user, limit = 30) {
         : {}),
     },
     include: postInclude,
-    order: [["createdAt", "DESC"]],
+    order,
     limit,
   });
   const stats = await postStats(posts.map((p) => p.id), user);
@@ -1582,9 +1584,23 @@ app.get("/api/v1/posts", async (req, res, next) => {
       if (Number.isNaN(before.getTime())) return fail(res, 400, "invalid_cursor");
       where.createdAt = { [Op.lt]: before };
     }
+    // Pinned posts (item 14): in a community feed they are shown first, on
+    // the first page only (no cursor), and are left out of the cursor list,
+    // so no post appears twice across pages. At most MAX_PINNED, on top of PAGE.
+    let pinned = [];
+    if (where.CommunityId && req.query.mode !== "following") {
+      where.pinnedAt = null;
+      if (!req.query.before)
+        pinned = await getPosts(
+          { CommunityId: where.CommunityId, pinnedAt: { [Op.ne]: null } },
+          req.user,
+          MAX_PINNED,
+          [["pinnedAt", "DESC"]],
+        );
+    }
     const rows = await getPosts(where, req.user, PAGE + 1);
     const hasMore = rows.length > PAGE;
-    const items = rows.slice(0, PAGE);
+    const items = [...pinned, ...rows.slice(0, PAGE)];
     res.json({ items, hasMore, nextBefore: hasMore ? items.at(-1).createdAt : null });
   } catch (e) {
     next(e);
@@ -1703,6 +1719,46 @@ app.delete("/api/v1/posts/:id", auth, async (req, res, next) => {
     // are publicly addressable). A moderator removal keeps them for review.
     if (p.UserId === req.user.id)
       await destroyAssets(await MediaAsset.findAll({ where: { PostId: p.id } }));
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+// Pinned posts (item 14). Moderator or higher only (checked on the server).
+// At most MAX_PINNED per community; the count and the update share one
+// transaction. Each change writes an audit row.
+const MAX_PINNED = 3;
+app.post("/api/v1/posts/:id/pin", auth, moderator, async (req, res, next) => {
+  try {
+    const out = await sequelize.transaction(async (t) => {
+      const p = await Post.findOne({ where: { id: req.params.id, status: "published" }, transaction: t });
+      if (!p) return { status: 404, code: "not_found" };
+      if (p.pinnedAt) return { ok: true };
+      const n = await Post.count({
+        where: { CommunityId: p.CommunityId, status: "published", pinnedAt: { [Op.ne]: null } },
+        transaction: t,
+      });
+      if (n >= MAX_PINNED) return { status: 409, code: "pin_limit_reached" };
+      await p.update({ pinnedAt: new Date(), pinnedBy: req.user.id }, { transaction: t });
+      await audit(req, "pin_post", "post", p.id, p.CommunityId, t);
+      return { ok: true };
+    });
+    if (out.code) return fail(res, out.status, out.code);
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+app.delete("/api/v1/posts/:id/pin", auth, moderator, async (req, res, next) => {
+  try {
+    const p = await Post.findByPk(req.params.id);
+    if (!p) return fail(res, 404, "not_found");
+    if (p.pinnedAt) {
+      await sequelize.transaction(async (t) => {
+        await p.update({ pinnedAt: null, pinnedBy: null }, { transaction: t });
+        await audit(req, "unpin_post", "post", p.id, p.CommunityId, t);
+      });
+    }
     res.json({ ok: true });
   } catch (e) {
     next(e);
