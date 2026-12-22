@@ -63,3 +63,7 @@ No migration runs in this release, so undo needs no database step.
 ## Later release: polls in posts
 
 Needs migration `0016_polls` (new tables Polls, PollOptions, PollVotes; additive). No env switch and no new package. Optional: `RATE_LIMIT_POLL_VOTE_PER_10MIN` (default 30). Details: `docs/POLLS.md`.
+
+## Later release: security fixes S1-S6
+
+No migration. The app now listens on 127.0.0.1 by default (set `HOST` to change); checked: nginx upstreams, health checks and `install-alongside.sh` all use 127.0.0.1 (live port 3101), so the live deploy is unaffected. New optional `RATE_LIMIT_SIGNUP_PER_IP_HOUR` (default 10). Google sign-in no longer links an unverified local account; a locked account now answers like a wrong password (`invalid_credentials`).

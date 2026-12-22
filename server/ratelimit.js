@@ -82,6 +82,19 @@ export function resetLimiters() {
 const MIN = 60_000;
 const num = (v, d) => (v === undefined ? d : Number(v));
 
+// Canonical form of a user-supplied value used inside a rate-limit key:
+// trim, strip control and zero-width characters, lowercase, cap the length.
+// Without this "a@x.com", " a@x.com" and "a@x.com\u0000" would each get a
+// fresh bucket and bypass the limit.
+export function normalizeKey(value, max = 254) {
+  return String(value ?? "")
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060\ufeff]/g, "")
+    .trim()
+    .toLowerCase()
+    .slice(0, max);
+}
+
 // Broad safety net for every API call, per client IP.
 export const apiLimiter = createLimiter({
   name: "api",
@@ -95,7 +108,17 @@ export const authLimiter = createLimiter({
   name: "auth",
   windowMs: 15 * MIN,
   max: num(process.env.RATE_LIMIT_AUTH_PER_15MIN, 30),
-  key: (req) => `${req.ip}:${String(req.body?.email || "").toLowerCase().slice(0, 254)}`,
+  key: (req) => `${req.ip}:${normalizeKey(req.body?.email)}`,
+});
+
+// Account creation: a per-IP cap regardless of the email used, so one address
+// cannot mass-create accounts by varying the email. Override with
+// RATE_LIMIT_SIGNUP_PER_IP_HOUR.
+export const signupIpLimiter = createLimiter({
+  name: "signup-ip",
+  windowMs: 60 * MIN,
+  max: num(process.env.RATE_LIMIT_SIGNUP_PER_IP_HOUR, 10),
+  key: (req) => req.ip,
 });
 
 // Emails sent on behalf of a user (verification, reset): cost + spam vector.
@@ -113,7 +136,7 @@ export const forgotLimiter = createLimiter({
   name: "forgot",
   windowMs: 60 * MIN,
   max: num(process.env.RATE_LIMIT_FORGOT_PER_HOUR, 3),
-  key: (req) => String(req.body?.email || "").toLowerCase().slice(0, 254) || req.ip,
+  key: (req) => normalizeKey(req.body?.email) || req.ip,
 });
 
 // State-changing calls from a signed-in member (posting, commenting, etc.).
@@ -184,4 +207,4 @@ export const eventsLimiter = createLimiter({
   key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
 });
 
-export default { createLimiter, pollVoteLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, hubContentLimiter, appealLimiter, resetLimiters };
+export default { createLimiter, normalizeKey, signupIpLimiter, pollVoteLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, hubContentLimiter, appealLimiter, resetLimiters };

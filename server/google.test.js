@@ -178,6 +178,7 @@ test("state mismatch or a missing flow cookie is refused (login CSRF)", async ()
 test("an existing password account is linked by verified email; MFA accounts cannot use Google to bypass the code", async () => {
   const signup = await realFetch(`${base}/api/v1/auth/signup`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Pat Password", email: "pat@example.test", password: "abcdef1234", persona: "launchpad" }) });
   assert.equal(signup.status, 202);
+  await User.update({ emailVerified: true, emailVerifiedAt: new Date() }, { where: { email: "pat@example.test" } });
   const f = await start();
   nextIdToken = signJwt(claims(f, { sub: "google-sub-pat", email: "PAT@example.test", name: "Pat" }));
   const r = await callback(f);
@@ -192,6 +193,25 @@ test("an existing password account is linked by verified email; MFA accounts can
   const blocked = await callback(f2);
   assert.match(blocked.location, /error=mfa_password_login_required/);
   assert.equal(blocked.session, undefined);
+});
+
+test("S1: Google never links an existing local account whose email is not verified", async () => {
+  const signup = await realFetch(`${base}/api/v1/auth/signup`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "Una Unverified", email: "una@example.test", password: "abcdef1234", persona: "launchpad" }) });
+  assert.equal(signup.status, 202);
+  const before = await User.findOne({ where: { email: "una@example.test" } });
+  assert.notEqual(before.emailVerified, true);
+  const f = await start();
+  nextIdToken = signJwt(claims(f, { sub: "google-sub-una", email: "una@example.test", name: "Una" }));
+  const r = await callback(f);
+  assert.match(r.location, /error=google_link_unverified_account/);
+  assert.equal(r.session, undefined, "no session is issued");
+  const after = await User.findOne({ where: { email: "una@example.test" } });
+  assert.equal(after.googleId, null, "account is not linked");
+  assert.equal(after.passwordHash, before.passwordHash, "password untouched");
+  assert.notEqual(after.emailVerified, true, "email is not marked verified by the attempt");
+  // The password still works for the real owner of the local account.
+  const pw = await realFetch(`${base}/api/v1/auth/login`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "una@example.test", password: "abcdef1234" }) });
+  assert.equal(pw.status, 200);
 });
 
 test("suspended accounts and closed registration are honoured", async () => {

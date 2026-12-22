@@ -13,6 +13,8 @@ const { prepareTestDatabase, signupLogin } = await import("./test-support.js");
 const dropTestDb = await prepareTestDatabase();
 process.env.REQUIRE_EMAIL_VERIFICATION = "false";
 process.env.WORKER_ENABLED = "false";
+// These tests sign up dozens of members from one IP; lift the per-IP signup cap (S3).
+process.env.RATE_LIMIT_SIGNUP_PER_IP_HOUR = "10000";
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "usam-admin-"));
 process.env.SQLITE_PATH = path.join(temp, "db.sqlite");
 

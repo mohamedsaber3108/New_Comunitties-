@@ -22,6 +22,8 @@ export const config = {
   isProduction: process.env.NODE_ENV === "production",
   isTest: process.env.NODE_ENV === "test",
   port: num(process.env.PORT, 3001),
+  // Bind address. Loopback by default: nginx is the only public listener.
+  host: str(process.env.HOST, "127.0.0.1"),
 
   // Public origin of the app (used in email links, CORS/origin checks).
   appOrigin: str(process.env.APP_ORIGIN, "http://127.0.0.1:3001"),

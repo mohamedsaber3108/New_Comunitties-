@@ -90,6 +90,7 @@ import { enqueueEmail, startWorker, stopWorker, registerScheduled } from "./jobs
 import {
   apiLimiter,
   authLimiter,
+  signupIpLimiter,
   emailLimiter,
   writeLimiter,
   paymentLimiter,
@@ -478,8 +479,18 @@ const moderator = atLeast("moderator");
 // Inline (non-middleware) rank check for resource-level rules such as
 // "owner OR moderator+". Use this instead of comparing role strings so new
 // roles (super_admin) are never accidentally excluded.
-const hasRole = (user, role) =>
-  !!user && ROLE_RANK[user.role] >= ROLE_RANK[role];
+// Same MFA rule as atLeast: staff without enrolled two-factor get no
+// privilege when REQUIRE_ADMIN_MFA=true.
+const hasRole = (user, role) => {
+  if (!user || !(ROLE_RANK[user.role] >= ROLE_RANK[role])) return false;
+  if (
+    config.mfa.requireForAdmins &&
+    !user.mfaEnabledAt &&
+    ROLE_RANK[role] >= ROLE_RANK.moderator
+  )
+    return false;
+  return true;
+};
 const superAdmin = atLeast("super_admin");
 // Server-side feature-flag gate. A flag that exists and is switched OFF blocks
 // the action for everyone (the UI also hides it, but hiding is only cosmetic).
@@ -579,7 +590,7 @@ async function audit(req, action, subjectType, subjectId, details = "", transact
 // limiter (the previous inline Map here never pruned expired entries).
 const authLimit = authLimiter;
 app.use("/api/v1/auth/login", authLimiter);
-app.use("/api/v1/auth/signup", authLimiter);
+app.use("/api/v1/auth/signup", signupIpLimiter, authLimiter);
 app.use("/api/v1/auth/resend-verification", emailLimiter);
 app.use("/api/v1/payments/checkout", paymentLimiter);
 // Moderation writes and member appeals (COM-ADM-07b). POST only, so the
@@ -892,12 +903,23 @@ app.post("/api/v1/auth/signup", async (req, res, next) => {
     next(e);
   }
 });
+let dummyHashPromise = null;
+const dummyHash = () => (dummyHashPromise ||= hashPassword("dummy-password-for-timing-1"));
 app.post("/api/v1/auth/login", async (req, res, next) => {
   try {
     const email = clean(req.body.email, 254).toLowerCase(),
       password = req.body.password || "";
     const user = await User.findOne({ where: { email } });
+    // Lock first, with the same body and status as a wrong password and a
+    // bcrypt compare of equal cost, so a lock reveals nothing (no oracle) and
+    // does not extend itself while the attacker keeps guessing.
+    if (user?.lockedUntil && user.lockedUntil > new Date()) {
+      await bcrypt.compare(password, user.passwordHash);
+      return fail(res, 401, "invalid_credentials");
+    }
     // Uniform failure for unknown user OR bad password (no enumeration).
+    // Unknown users still pay for one bcrypt compare (timing).
+    if (!user) await bcrypt.compare(password, await dummyHash());
     if (!user || !(await bcrypt.compare(password, user.passwordHash))) {
       if (user) {
         // Track failed attempts; lock the account after a threshold.
@@ -913,8 +935,6 @@ app.post("/api/v1/auth/login", async (req, res, next) => {
       return fail(res, 403, "account_deleted");
     if (user.status === "suspended")
       return fail(res, 403, "account_suspended");
-    if (user.lockedUntil && user.lockedUntil > new Date())
-      return fail(res, 429, "account_locked");
     // Second factor (only for accounts that enrolled). The client resubmits
     // email + password + mfaCode; no half-authenticated state is stored.
     if (user.mfaEnabledAt) {
@@ -4800,8 +4820,8 @@ async function boot() {
   );
   startWorker();
 
-  const server = app.listen(port, "0.0.0.0", () =>
-    logger.info("server.listening", { port, env: config.env }),
+  const server = app.listen(port, config.host, () =>
+    logger.info("server.listening", { host: config.host, port, env: config.env }),
   );
 
   // Graceful shutdown (systemd stop/restart, deploys): stop taking new
