@@ -86,6 +86,8 @@ import {
 } from "lucide-react";
 import { EMOJI_GROUPS, emojiMatches } from "./emoji.js";
 import { normalizeAr } from "./normalizeAr.js";
+import { landingFor, safeReturnPath } from "./auth/authFlow.js";
+import { AuthBackLinks, GateLink, SignInLink, SignedInPanel } from "./auth/AuthParts.jsx";
 import { MentionSuggest, MentionText } from "./MentionSuggest.jsx";
 import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, ToastProvider, useStagger, useToast } from "./ui.jsx";
 // Self-hosted fonts (FE-07): no request to Google Fonts.
@@ -169,17 +171,16 @@ function useTabParam(allowed, fallback) {
   );
   return [tab, setTab];
 }
-// The page to return to after sign-in: a same-site path or /home. Refuses
-// "//host", "/\\host" (browsers treat a backslash like a slash), control
-// characters, and the auth pages themselves.
-function safeReturnPath(from) {
-  if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//")) return "/home";
-  for (const c of from) {
-    const code = c.charCodeAt(0);
-    if (c === "\\" || code < 32 || code === 127) return "/home";
+// Ends the session on the server, then always leaves for /login, even when
+// the request fails (for example the session already ended).
+async function endSession(path = "/auth/logout") {
+  try {
+    await api(path, { method: "POST" });
+  } catch {
+    // Nothing to undo: the page reload below clears the signed-in state.
+  } finally {
+    window.location.assign("/login");
   }
-  if (/^\/(login|signup|forgot-password|reset-password|verify-email)\b/.test(from)) return "/home";
-  return from;
 }
 // FE-01b: send a signed-out visitor to sign in inside the app (no page
 // reload), and bring them back to this page afterwards (Login reads
@@ -1115,7 +1116,12 @@ function PageHero({ eyebrow, title, body, icon: Icon }) {
 // eslint-disable-next-line react/prop-types -- internal component
 function Empty({ action, href, ...rest }) {
   const link =
-    typeof action !== "string" ? action : action && href ? (
+    typeof action !== "string" ? action : action && href === "/login" ? (
+      <SignInLink className="button button-outline">
+        {action}
+        <ArrowUpLeft size={16} />
+      </SignInLink>
+    ) : action && href ? (
       <Link className="button button-outline" to={href}>
         {action}
         <ArrowUpLeft size={16} />
@@ -1502,10 +1508,7 @@ function AppShell({ children }) {
     ["/billing", ReceiptText, L("خطتي وفواتيري", "Plan & billing")],
     ["/settings", Settings, t.settings],
   ];
-  async function logout() {
-    await api("/auth/logout", { method: "POST" });
-    window.location.assign("/");
-  }
+  const logout = () => endSession("/auth/logout");
   const side = (
     <>
       <div className="sidebar-logo">
@@ -1676,22 +1679,20 @@ function AppShell({ children }) {
 function Protected({ children }) {
   const { user, ready } = useApp(),
     location = useLocation();
-  const [t, L] = useText();
+  const [t] = useText();
   if (!ready) return <div className="auth-loading">{t.loading}</div>;
   if (!user)
     return (
-      <Auth
-        prompt={L(
-          "سجّل الدخول للمتابعة إلى هذه المساحة.",
-          "Sign in to continue to this space.",
-        )}
-        redirect={location.pathname + location.search}
+      <Navigate
+        to="/login"
+        state={{ from: location.pathname + location.search, protectedPage: true }}
+        replace
       />
     );
   return <AppShell>{children}</AppShell>;
 }
-function Auth({ mode = "login", prompt, redirect }) {
-  const { user, setUser, setToast } = useApp();
+function Auth({ mode = "login" }) {
+  const { user, ready, setUser, setToast } = useApp();
   const [t, L] = useText();
   const [form, setForm] = useState({
       name: "",
@@ -1704,22 +1705,25 @@ function Auth({ mode = "login", prompt, redirect }) {
     [error, setError] = useState(""),
     [needMfa, setNeedMfa] = useState(false),
     [sent, setSent] = useState(false),
-    [busy, setBusy] = useState(false);
+    [busy, setBusy] = useState(false),
+    // True once a sign-in from this form succeeded: the page is leaving, so
+    // the "already signed in" panel must not flash in between.
+    [leaving, setLeaving] = useState(false);
   const navigate = useNavigate(),
     location = useLocation();
   const signup = mode === "signup";
+  const prompt = location.state?.protectedPage
+    ? L("سجّل الدخول للمتابعة إلى هذه المساحة.", "Sign in to continue to this space.")
+    : "";
   // Where to go after signing in: the page the visitor came from, never an
   // auth page (the reset page passes itself as "from"). Only a same-site
   // path: one leading "/", no "//", and no backslash or control character
   // (browsers read "/\\host" like "//host"). It is also sent as the Google
   // next= value, which the server checks again (server/google.js).
   const from = location.state?.from;
-  const nextPath = redirect || safeReturnPath(from);
-  // Signed in (now or already): go there. setUser in submit() triggers this
-  // too, so it uses the same target as submit (FE-01b).
-  useEffect(() => {
-    if (user) navigate(nextPath, { replace: true });
-  }, [user]);
+  const nextPath = safeReturnPath(from);
+  // Already signed in: no automatic redirect. The page offers Continue and
+  // Sign out. Only a successful submit() navigates by itself.
   // Google sign-in is offered only when the server has it configured.
   const providers = useData("/auth/providers", 0, !PREVIEW_MODE).data;
   const oauthError = new URLSearchParams(location.search).get("error");
@@ -1760,13 +1764,14 @@ function Auth({ mode = "login", prompt, redirect }) {
         setSent(result.emailVerification === false ? "signin" : "verify");
         return;
       }
+      setLeaving(true);
       setUser(result.user);
       setToast(
         signup || PREVIEW_MODE
           ? L("مرحبًا بك في USAM Communities", "Welcome to USAM Communities")
           : L("أهلًا بعودتك", "Welcome back"),
       );
-      navigate(nextPath, { replace: true });
+      navigate(landingFor(result.user, from), { replace: true });
     } catch (e) {
       if (e.message === "mfa_required") setNeedMfa(true);
       setError(
@@ -1797,22 +1802,44 @@ function Auth({ mode = "login", prompt, redirect }) {
             "إنشاء الحسابات متوقف مؤقتًا",
             "Registration is temporarily unavailable",
           ),
+          origin_rejected: L(
+            "تعذّر التحقق من مصدر الطلب. افتح الموقع من العنوان الرسمي وأعد المحاولة.",
+            "We could not verify where this request came from. Open the site from its official address and try again.",
+          ),
+          too_many_requests: tooManyText(L),
+          sign_in_required: L("سجّل الدخول أولًا.", "Sign in first."),
         }[e.message] || t.error,
       );
     } finally {
       setBusy(false);
     }
   }
+  const signedInPanel = ready && user && !leaving;
+  if (!ready || leaving)
+    return (
+      <div className="auth-page" role="main">
+        <div className="auth-loading">{t.loading}</div>
+      </div>
+    );
   return (
     <div className="auth-page" role="main">
       <div className="auth-panel">
         <div className="auth-top">
           <Brand />
-          <Link to="/" className="text-link">
-            {L("العودة للرئيسية", "Back home")}
-            <ArrowUpLeft size={16} />
-          </Link>
+          <AuthBackLinks L={L} />
         </div>
+        {signedInPanel ? (
+          <SignedInPanel
+            user={user}
+            L={L}
+            busy={busy}
+            onContinue={() => navigate(landingFor(user, from), { replace: true })}
+            onSignOut={() => {
+              setBusy(true);
+              endSession("/auth/logout");
+            }}
+          />
+        ) : (
         <div className="auth-form">
           <span className="eyebrow">
             <span className="eyebrow-line" />
@@ -1847,7 +1874,7 @@ function Auth({ mode = "login", prompt, redirect }) {
                     )}
               </p>
               <p>
-                <Link className="button button-dark" to="/login">
+                <Link className="button button-dark" to="/login" state={location.state}>
                   {L("تسجيل الدخول", "Sign in")}
                 </Link>{" "}
                 <Link className="text-link" to="/forgot-password">
@@ -2006,7 +2033,7 @@ function Auth({ mode = "login", prompt, redirect }) {
               {signup
                 ? L("عندك حساب بالفعل؟", "Already have an account?")
                 : L("جديد هنا؟", "New here?")}{" "}
-              <Link to={signup ? "/login" : "/signup"}>
+              <Link to={signup ? "/login" : "/signup"} state={location.state}>
                 {signup ? t.login : t.signup}
               </Link>
             </div>
@@ -2023,6 +2050,7 @@ function Auth({ mode = "login", prompt, redirect }) {
                 )}
           </p>
         </div>
+        )}
       </div>
       <div className="auth-art">
         {/* Motion PR 6a: the same slow mesh as the landing hero. */}
@@ -3209,10 +3237,10 @@ function PostDetail() {
                     </button>
                   </form>
                 ) : (
-                  <Link to="/login" className="text-link">
+                  <SignInLink className="text-link">
                     {t.login}
                     <ArrowUpLeft size={16} />
-                  </Link>
+                  </SignInLink>
                 )}
               </div>
             </>
@@ -4769,12 +4797,7 @@ function SessionsCard() {
       </Loadable>
       <button
         className="button button-outline"
-        onClick={async () => {
-          await api("/auth/logout-all", { method: "POST" });
-          // A full reload clears the signed-in state; replace (not push) so
-          // Back does not return to a page this tab can no longer show.
-          location.replace("/login");
-        }}
+        onClick={() => endSession("/auth/logout-all")}
       >
         {L("تسجيل الخروج من كل الأجهزة", "Sign out on all devices")}
         <LogOut size={17} />
@@ -6223,10 +6246,10 @@ function PerksPage() {
                   )}
             </p>
           </div>
-          <Link className="button button-accent" to={user ? "/pricing" : "/login"}>
+          <GateLink className="button button-accent" user={user} to="/pricing">
             {user ? L("قارن الخطط", "Compare plans") : L("سجّل الدخول", "Sign in")}
             <ArrowUpLeft size={17} />
-          </Link>
+          </GateLink>
         </section>
       )}
 
@@ -6342,15 +6365,16 @@ function PerksPage() {
                       <ArrowUpLeft size={16} />
                     </button>
                   ) : (
-                    <Link
+                    <GateLink
                       className="button button-outline perk-apply"
-                      to={user ? "/pricing" : "/login"}
+                      user={user}
+                      to="/pricing"
                     >
                       <LockKeyhole size={16} />
                       {user
                         ? L("افتح التقديم", "Unlock applications")
                         : L("سجّل الدخول للتقديم", "Sign in to apply")}
-                    </Link>
+                    </GateLink>
                   )}
                 </article>
               ))}
@@ -11186,7 +11210,8 @@ function ForgotPasswordPage() {
       <div className="auth-panel">
         <div className="auth-top">
           <Brand />
-          <Link to="/login" className="text-link">
+          <AuthBackLinks L={L} home={false} />
+          <Link to="/login" className="text-link auth-home-link">
             {L("العودة لتسجيل الدخول", "Back to sign in")}
             <ArrowUpLeft size={16} />
           </Link>
@@ -11291,6 +11316,7 @@ function ResetPasswordPage() {
       <div className="auth-panel">
         <div className="auth-top">
           <Brand />
+          <AuthBackLinks L={L} />
         </div>
         <div className="auth-form">
           <span className="eyebrow">
@@ -12336,10 +12362,10 @@ function ChallengeDetail() {
                   </p>
                 )
               ) : (
-                <Link className="button button-accent" to="/login">
+                <SignInLink className="button button-accent">
                   {t.login}
                   <ArrowUpLeft size={17} />
-                </Link>
+                </SignInLink>
               )}
             </div>
           ) : (

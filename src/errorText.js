@@ -11,6 +11,14 @@ const M = {
     "Verify your email first. Open the link we sent you, or resend it from Settings.",
   ],
   sign_in_required: ["سجّل الدخول أولًا.", "Sign in first."],
+  origin_rejected: [
+    "تعذّر التحقق من مصدر الطلب. افتح الموقع من العنوان الرسمي وأعد المحاولة.",
+    "We could not verify where this request came from. Open the site from its official address and try again.",
+  ],
+  too_many_requests: [
+    "طلبات كثيرة في وقت قصير. انتظر قليلًا ثم حاول مرة أخرى.",
+    "Too many requests in a short time. Wait a little, then try again.",
+  ],
   session_ended: ["انتهت جلستك. سجّل الدخول مرة أخرى.", "Your session ended. Sign in again."],
   reauthentication_required: ["أكّد كلمة المرور للمتابعة.", "Confirm your password to continue."],
   forbidden: ["ليس لديك صلاحية لهذا الإجراء.", "You do not have access to this action."],
