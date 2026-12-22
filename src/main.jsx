@@ -1729,6 +1729,10 @@ function Auth({ mode = "login", prompt, redirect }) {
       {
         google_cancelled: L("أُلغي تسجيل الدخول عبر Google", "Google sign-in was cancelled"),
         google_email_unverified: L("بريد Google غير موثّق", "Your Google email is not verified"),
+        google_link_unverified_account: L(
+          "هذا البريد مسجّل عندنا ولم يُوثَّق بعد. سجّل الدخول بكلمة السر ووثّق بريدك أولًا.",
+          "This email already has an account that is not verified. Sign in with your password and verify your email first.",
+        ),
         mfa_password_login_required: L(
           "حسابك محمي بالتحقق بخطوتين؛ سجّل الدخول بكلمة المرور والرمز.",
           "Your account uses two-factor; sign in with your password and code.",
