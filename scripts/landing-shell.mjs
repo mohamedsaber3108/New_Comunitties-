@@ -9,6 +9,7 @@
 // (src/landing/HeroScene.jsx), and the text comes from heroCopy.js, so the
 // swap is seamless. e2e/landing-shell.spec.js checks that they match.
 import { HERO_COPY } from "../src/landing/heroCopy.js";
+import { AUTH_LABELS, GUEST_PRIMARY, MORE_LABEL } from "../src/nav/navConfig.js";
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -32,7 +33,11 @@ export const LOGO_SRCSET = "/brand/usam-navigation-logo-240.png 240w, /brand/usa
 export const LOGO_SIZES = "76px";
 
 function header(lang) {
-  const nav = HERO_COPY.nav.map(([to, t]) => `<a href="${to}">${esc(t[lang])}</a>`).join("");
+  // Same links as GuestNav (src/nav/navConfig.js). The "More" button is a
+  // look-alike (no JS yet); React puts the working dropdown there.
+  const nav =
+    GUEST_PRIMARY.map((i) => `<a href="${i.to}">${esc(i[lang])}</a>`).join("") +
+    `<div class="nav-more"><span class="nav-more-btn" aria-hidden="true">${esc(MORE_LABEL[lang])}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></div>`;
   return (
     `<header class="site-header"><div class="site-header-inner">` +
     `<a href="/" class="brand" aria-label="USAM Communities"><img class="usam-logo brand-logo" src="/brand/usam-navigation-logo.png" srcset="${LOGO_SRCSET}" sizes="${LOGO_SIZES}" width="1000" height="559" alt="USAM" decoding="async"><span class="brand-type"><span>COMMUNITIES</span></span></a>` +
@@ -42,7 +47,8 @@ function header(lang) {
     `<div class="header-actions">` +
     `<span class="icon-btn small" aria-hidden="true"><span>${lang === "ar" ? "EN" : "ع"}</span></span>` +
     `<span class="icon-btn small theme-button" aria-hidden="true"></span>` +
-    `<a class="button button-dark header-cta" href="/signup">${esc(HERO_COPY.signup[lang])}</a>` +
+    `<a class="header-signin" href="/login">${esc(AUTH_LABELS.signin[lang])}</a>` +
+    `<a class="button button-dark header-cta" href="/signup">${esc(AUTH_LABELS.join[lang])}</a>` +
     `<span class="icon-btn mobile-menu" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></span>` +
     `</div>` +
     `</div></header>`

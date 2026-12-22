@@ -85,6 +85,8 @@ import {
   Smile,
 } from "lucide-react";
 import { EMOJI_GROUPS, emojiMatches } from "./emoji.js";
+import { AvatarMenu, GuestActions, GuestNav, MobileNav } from "./nav/NavMenus.jsx";
+import { FOOTER_EXPLORE, FOOTER_PLATFORM, SIDEBAR_ACCOUNT, SIDEBAR_MAIN } from "./nav/navConfig.js";
 import { normalizeAr } from "./normalizeAr.js";
 import { MentionSuggest, MentionText } from "./MentionSuggest.jsx";
 import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, ToastProvider, useStagger, useToast } from "./ui.jsx";
@@ -110,6 +112,7 @@ import "./landing/hero-scene.css";
 // Landing Acts 2 and 3 (with GSAP) load in their own chunk.
 const PathwaysScroll = React.lazy(() => import("./landing/PathwaysScroll.jsx"));
 import "./style.css";
+import "./nav/nav.css";
 // Every-page motion moments (after style.css, so they win on equal weight).
 import "./motion/page-life.css";
 import previewApi from "./preview-api.js";
@@ -540,12 +543,20 @@ function Brand({ compact = false }) {
     </Link>
   );
 }
+async function signOut() {
+  try {
+    await api("/auth/logout", { method: "POST" });
+  } finally {
+    window.location.assign("/");
+  }
+}
 function Header() {
   const { lang, setLang, theme, setTheme, user } = useApp();
   const [t, L] = useText();
   const [open, setOpen] = useState(false);
   const location = useLocation();
   useEffect(() => setOpen(false), [location.pathname]);
+  const signInState = { from: location.pathname + location.search };
   return (
     <>
       <a
@@ -563,20 +574,7 @@ function Header() {
       <header className="site-header">
         <div className="site-header-inner">
           <Brand />
-          <nav
-            className="desktop-nav"
-            aria-label={L("التنقل الرئيسي", "Main navigation")}
-          >
-            <NavLink to="/communities">{t.communities}</NavLink>
-            <NavLink to="/feed">{t.feed}</NavLink>
-            <NavLink to="/events">{t.events}</NavLink>
-            <NavLink to="/programs">{L("البرامج", "Programs")}</NavLink>
-            <NavLink to="/rooms">{L("الغرف", "Rooms")}</NavLink>
-            <NavLink to="/pricing">{L("الاشتراكات", "Pricing")}</NavLink>
-            <NavLink to="/perks">{L("المزايا", "Perks")}</NavLink>
-            <NavLink to="/resources">{L("الموارد", "Resources")}</NavLink>
-            <NavLink to="/help">{L("المساعدة", "Help")}</NavLink>
-          </nav>
+          <GuestNav lang={lang} label={L("التنقل الرئيسي", "Main navigation")} />
           <div className="header-actions">
             <button
               className="icon-btn small"
@@ -594,15 +592,23 @@ function Header() {
               {theme === "light" ? <Moon size={18} /> : <Sun size={18} />}
             </button>
             {user ? (
-              <Link className="button button-dark header-cta" to="/home">
-                {t.dashboard}
-                <ArrowUpLeft size={16} />
-              </Link>
+              <>
+                <Link to="/search" className="icon-btn header-member-extra" aria-label={t.search}>
+                  <Search size={18} />
+                </Link>
+                <Link to="/notifications" className="icon-btn header-member-extra" aria-label={t.notifications}>
+                  <Bell size={19} />
+                </Link>
+                <AvatarMenu
+                  lang={lang}
+                  user={user}
+                  label={L("قائمة الحساب", "Account menu")}
+                  avatar={<AvatarImage person={user} className="topbar-avatar-img" />}
+                  onSignOut={signOut}
+                />
+              </>
             ) : (
-              <Link className="button button-dark header-cta" to="/signup">
-                {t.signup}
-                <ArrowUpLeft size={16} />
-              </Link>
+              <GuestActions lang={lang} signInState={signInState} arrow={<ArrowUpLeft size={16} />} />
             )}
             <button
               className="icon-btn mobile-menu"
@@ -616,25 +622,19 @@ function Header() {
         </div>
       </header>
       {open && (
-        <nav className="mobile-nav">
-          <Link to="/communities">{t.communities}</Link>
-          <Link to="/feed">{t.feed}</Link>
-          <Link to="/events">{t.events}</Link>
-          <Link to="/programs">{L("البرامج", "Programs")}</Link>
-          <Link to="/rooms">{L("الغرف", "Rooms")}</Link>
-          <Link to="/pricing">{L("الاشتراكات", "Pricing")}</Link>
-          <Link to="/perks">{L("المزايا", "Perks")}</Link>
-          <Link to="/resources">{L("الموارد", "Resources")}</Link>
-          <Link to="/help">{L("المساعدة", "Help")}</Link>
-          <Link to={user ? "/home" : "/signup"}>
-            {user ? t.dashboard : t.signup}
-          </Link>
-        </nav>
+        <MobileNav
+          lang={lang}
+          user={user}
+          signInState={signInState}
+          onSignOut={signOut}
+          label={L("القائمة", "Menu")}
+        />
       )}
     </>
   );
 }
 function Footer() {
+  const { lang } = useApp();
   const [t, L] = useText();
   return (
     <footer className="footer">
@@ -650,35 +650,19 @@ function Footer() {
         </div>
         <div>
           <h4 aria-level="2">{t.explore}</h4>
-          <Link to="/communities">{t.communities}</Link>
-          <Link to="/events">{t.events}</Link>
-          <Link to="/programs">{L("البرامج", "Programs")}</Link>
-          <Link to="/rooms">{L("الغرف المنسقة", "Curated rooms")}</Link>
-          <Link to="/partners">{L("الشركاء", "Partners")}</Link>
-          <Link to="/pricing">
-            {L("الاشتراكات والأسعار", "Pricing & plans")}
-          </Link>
-          <Link to="/perks">{L("مزايا الأعضاء", "Member perks")}</Link>
-          <Link to="/members">{t.members}</Link>
-          <Link to="/organizations">{t.organizations}</Link>
-          <Link to="/resources">{L("الموارد", "Resources")}</Link>
+          {FOOTER_EXPLORE.map((i) => (
+            <Link key={i.to} to={i.to}>
+              {i[lang]}
+            </Link>
+          ))}
         </div>
         <div>
           <h4 aria-level="2">{L("المنصة", "Platform")}</h4>
-          <Link to="/how-it-works">{L("كيف تعمل", "How it works")}</Link>
-          <Link to="/about">{L("عن المنصة", "About")}</Link>
-          <Link to="/guidelines">{L("قواعد المجتمع", "Guidelines")}</Link>
-          <Link to="/privacy">{L("الخصوصية", "Privacy")}</Link>
-          <Link to="/terms">{L("الشروط", "Terms")}</Link>
-          <Link to="/refund-policy">
-            {L("الإلغاء والاسترداد", "Cancellation & refunds")}
-          </Link>
-          <Link to="/accessibility">
-            {L("إمكانية الوصول", "Accessibility")}
-          </Link>
-          <Link to="/help">{L("المساعدة", "Help")}</Link>
-          <Link to="/faq">{L("الأسئلة الشائعة", "FAQ")}</Link>
-          <Link to="/contact">{L("تواصل معنا", "Contact")}</Link>
+          {FOOTER_PLATFORM.map((i) => (
+            <Link key={i.to} to={i.to}>
+              {i[lang]}
+            </Link>
+          ))}
         </div>
         <div>
           <h4 aria-level="2">{L("منظومة USAM", "USAM ecosystem")}</h4>
@@ -1457,6 +1441,27 @@ function VerifyEmailBanner() {
     </div>
   );
 }
+const SIDE_ICONS = {
+  dashboard: LayoutDashboard,
+  message: MessageCircle,
+  users: Users,
+  layers: Layers,
+  target: Target,
+  card: CreditCard,
+  book: BookOpen,
+  calendar: CalendarDays,
+  user: UserRound,
+  bulb: Lightbulb,
+  gift: Gift,
+  building: Building2,
+  mail: Mail,
+  file: FileText,
+  bookmark: Bookmark,
+  bell: Bell,
+  chart: ChartNoAxesCombined,
+  receipt: ReceiptText,
+  settings: Settings,
+};
 function AppShell({ children }) {
   const { user, lang, setLang, theme, setTheme, liveTick } = useApp();
   const [t, L] = useText();
@@ -1474,34 +1479,9 @@ function AppShell({ children }) {
   const riseMessages = useRiseKey(badge["/messages"]);
   const riseNotes = useRiseKey(badge["/notifications"]);
   const rise = { "/messages": riseMessages, "/notifications": riseNotes };
-  const nav = [
-    ["/home", LayoutDashboard, t.dashboard],
-    ["/feed", MessageCircle, t.feed],
-    ["/communities", Users, t.communities],
-    ["/rooms", Layers, L("الغرف", "Rooms")],
-    ["/programs", Target, L("البرامج", "Programs")],
-    ["/pricing", CreditCard, L("الاشتراكات", "Pricing")],
-    ["/resources", BookOpen, L("الموارد", "Resources")],
-    ["/events", CalendarDays, t.events],
-    ["/members", UserRound, t.members],
-    ["/mentors", Lightbulb, t.mentors],
-    ["/challenges", Target, L("التحديات", "Challenges")],
-    ["/offers", Gift, t.offers],
-    ["/organizations", Building2, t.organizations],
-    ["/opportunities", Target, t.jobs],
-  ];
-  const personal = [
-    ["/messages", Mail, L("الرسائل", "Messages")],
-    ["/mentorship", Lightbulb, L("إرشادي", "Mentorship")],
-    ["/my-submissions", FileText, L("مشاركاتي", "My submissions")],
-    ["/saved", Bookmark, t.saved],
-    ["/notifications", Bell, t.notifications],
-    ["/activity", ChartNoAxesCombined, L("نشاطي", "My activity")],
-    ["/my-events", CalendarDays, L("فعالياتي", "My events")],
-    ["/participation", Layers, L("إدارة مشاركتي", "Participation hub")],
-    ["/billing", ReceiptText, L("خطتي وفواتيري", "Plan & billing")],
-    ["/settings", Settings, t.settings],
-  ];
+  // Links come from src/nav/navConfig.js (one source for every menu).
+  const nav = SIDEBAR_MAIN.map((i) => [i.to, SIDE_ICONS[i.icon], i[lang]]);
+  const personal = SIDEBAR_ACCOUNT.map((i) => [i.to, SIDE_ICONS[i.icon], i[lang]]);
   async function logout() {
     await api("/auth/logout", { method: "POST" });
     window.location.assign("/");
@@ -1637,9 +1617,13 @@ function AppShell({ children }) {
                 <Bell size={19} />
               </span>
             </Link>
-            <Link to="/me" className="topbar-avatar" title={user?.name}>
-              <AvatarImage person={user} className="topbar-avatar-img" />
-            </Link>
+            <AvatarMenu
+              lang={lang}
+              user={user}
+              label={L("قائمة الحساب", "Account menu")}
+              avatar={<AvatarImage person={user} className="topbar-avatar-img" />}
+              onSignOut={signOut}
+            />
           </div>
         </header>
         <AnnouncementBanner />

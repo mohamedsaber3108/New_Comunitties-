@@ -22,11 +22,12 @@ test("Help opens from the footer", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
-test("Help opens from the top nav", async ({ page }) => {
+test("Help opens from the top nav (More menu)", async ({ page }) => {
   await open(page, "en");
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto("/");
-  await page.locator(".desktop-nav").getByRole("link", { name: "Help", exact: true }).click();
+  await page.locator(".desktop-nav").getByRole("button", { name: "More" }).click();
+  await page.locator(".nav-more-list").getByRole("link", { name: "Help", exact: true }).click();
   await expect(page).toHaveURL(/\/help$/);
 });
 

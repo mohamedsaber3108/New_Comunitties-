@@ -1,0 +1,182 @@
+/* Header navigation: More dropdown, Sign in / Join, avatar menu, mobile menu.
+   Loaded after style.css so these rules win. The burger shows below 1150px. */
+html,
+body {
+  overflow-x: clip;
+}
+.site-header-inner > *,
+.header-actions > *,
+.topbar-actions > * {
+  min-width: 0;
+}
+.site-header-inner > .brand,
+.header-actions > .icon-btn,
+.header-actions > .button,
+.header-actions > .header-signin,
+.topbar-actions > .icon-btn,
+.topbar-actions > .avatar-menu {
+  flex-shrink: 0;
+}
+.desktop-nav {
+  gap: 28px;
+  white-space: nowrap;
+}
+.nav-more {
+  position: relative;
+}
+.nav-more-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.nav-more-btn:hover,
+.nav-more-btn.active,
+.nav-more-btn[aria-expanded="true"] {
+  color: var(--ink);
+}
+.nav-more-list,
+.avatar-menu-list {
+  position: absolute;
+  top: calc(100% + 12px);
+  inset-inline-start: 0;
+  min-width: 200px;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  z-index: 70;
+}
+.avatar-menu-list {
+  inset-inline-start: auto;
+  inset-inline-end: 0;
+  top: calc(100% + 10px);
+}
+.nav-more-list a,
+.avatar-menu-list a,
+.avatar-menu-out {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  text-align: start;
+  cursor: pointer;
+}
+.nav-more-list a:hover,
+.nav-more-list a.active,
+.avatar-menu-list a:hover,
+.avatar-menu-out:hover {
+  color: var(--ink);
+  background: var(--soft);
+}
+.avatar-menu {
+  position: relative;
+}
+.avatar-menu-btn {
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.header-signin {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  padding: 8px 10px;
+  white-space: nowrap;
+}
+.header-signin:hover {
+  background: var(--soft);
+}
+.header-cta {
+  margin-inline-start: 0;
+  white-space: nowrap;
+}
+.mobile-nav-pinned {
+  display: flex;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.mobile-nav-pinned > * {
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
+  text-align: center;
+}
+.mobile-nav-group {
+  margin-top: 8px;
+}
+.mobile-nav-group-title {
+  display: block;
+  padding: 10px 12px 2px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+
+/* Burger menu below 1150px: hide the desktop links and the two buttons. */
+@media (max-width: 1149.98px) {
+  .site-header .desktop-nav,
+  .site-header .header-signin,
+  .site-header .header-cta {
+    display: none;
+  }
+  .site-header .mobile-menu {
+    display: inline-flex;
+  }
+  .mobile-nav {
+    display: flex;
+    flex-direction: column;
+    top: 84px;
+    bottom: 0;
+    padding: 12px 24px 16px;
+    overflow-y: auto;
+    box-shadow: none;
+  }
+  .mobile-nav-links {
+    flex: 1;
+    min-height: 0;
+  }
+  .mobile-nav-links > a,
+  .mobile-nav-group > a {
+    display: block;
+    padding: 14px 12px;
+    font-weight: 700;
+    border-bottom: 1px solid var(--line);
+  }
+  .mobile-nav-pinned {
+    position: sticky;
+    bottom: 0;
+    background: var(--surface);
+    padding-block: 14px 4px;
+  }
+}
+@media (max-width: 800px) {
+  .site-header .theme-button {
+    display: inline-flex;
+  }
+  .mobile-nav {
+    top: 72px;
+    padding-inline: 18px;
+  }
+}
+@media (max-width: 560px) {
+  /* Members: search and bell move into the mobile menu so the header fits at 360px. */
+  .site-header .header-member-extra {
+    display: none;
+  }
+}

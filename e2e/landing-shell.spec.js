@@ -5,6 +5,7 @@
 /* global document */ // only inside evaluate() callbacks
 import { test, expect } from "@playwright/test";
 import { HERO_COPY } from "../src/landing/heroCopy.js";
+import { AUTH_LABELS, GUEST_PRIMARY, MORE_LABEL } from "../src/nav/navConfig.js";
 
 const headline = (lang) => HERO_COPY.lines.map((l) => l[lang]).join(" ");
 
@@ -46,11 +47,22 @@ for (const lang of ["ar", "en"]) {
       lang === "ar" ? "rtl" : "ltr",
     ]);
     await expect(shell.locator("h1")).toHaveAttribute("aria-label", headline(lang));
+    // The shell header is built from src/nav/navConfig.js: same links as the app header,
+    // the More button, Sign in and Join.
+    await expect(shell.locator(".desktop-nav > a")).toHaveText(GUEST_PRIMARY.map((i) => i[lang]));
+    await expect(shell.locator(".desktop-nav .nav-more-btn")).toHaveText(MORE_LABEL[lang]);
+    await expect(shell.locator(".header-actions .header-signin")).toHaveText(AUTH_LABELS.signin[lang]);
+    await expect(shell.locator(".header-actions .header-cta")).toHaveText(AUTH_LABELS.join[lang]);
     // The header logo uses the small copy.
     await expect
       .poll(() => shell.locator("img.brand-logo").evaluate((img) => img.currentSrc))
       .toMatch(/usam-navigation-logo-240\.png$/);
     release();
+    // React puts the same header items there (same text, working More button).
+    await expect(page.locator(".boot-shell")).toHaveCount(0);
+    await expect(page.locator(".site-header .desktop-nav > a")).toHaveText(GUEST_PRIMARY.map((i) => i[lang]));
+    await expect(page.locator(".site-header .nav-more-btn")).toHaveText(MORE_LABEL[lang]);
+    await expect(page.locator(".site-header .header-signin")).toHaveText(AUTH_LABELS.signin[lang]);
     // React replaces the shell with the real hero, same headline.
     await expect(page.locator(".boot-shell")).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1, name: headline(lang) })).toBeVisible();
