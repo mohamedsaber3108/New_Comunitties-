@@ -26,36 +26,51 @@ const errorText = (L, code) =>
     invalid_percent: L("النسبة رقم صحيح من 0 إلى 100.", "The percentage is a whole number from 0 to 100."),
     invalid_description: L("الوصف أطول من 240 حرفًا.", "A description is over 240 characters."),
     invalid_flag: L("طلب غير صالح.", "Invalid request."),
-  })[code] || code;
+  })[code] || L("تعذّر إكمال الطلب. حاول مرة أخرى.", "The request could not be completed. Try again.");
+
+// Which input an error belongs to, so it can be marked and focused.
+const ERROR_FIELD = { invalid_key: "flag-key", flag_exists: "flag-key", invalid_percent: "flag-percent", invalid_description: "flag-desc-ar" };
+const KEY_RE = /^[a-z][a-z0-9_]{1,63}$/;
 
 function FlagDialog({ flag, onClose, onSaved }) {
   const { L, lang, api } = useKit();
   const editing = !!flag;
   const [f, setF] = useState(editing ? { ...flag } : BLANK);
   const [percent, setPercent] = useState(String(f.rolloutPercent));
-  const [err, setErr] = useState("");
+  const [err, setErr] = useState(null); // { text, field }
   const [busy, setBusy] = useState(false);
   const firstRef = useRef(null);
   const toggleRole = (r) => setF((x) => ({ ...x, roles: x.roles.includes(r) ? x.roles.filter((y) => y !== r) : [...x.roles, r] }));
 
+  function showError(code) {
+    const field = ERROR_FIELD[code] || null;
+    setErr({ text: errorText(L, code), field });
+    if (field) document.getElementById(field)?.focus();
+  }
+  // aria-invalid and aria-describedby for the input an error belongs to.
+  const bad = (id, extra) => ({
+    "aria-invalid": err?.field === id ? "true" : undefined,
+    "aria-describedby": [extra, err?.field === id ? "flag-error" : null].filter(Boolean).join(" ") || undefined,
+  });
+
   async function submit(e) {
     e.preventDefault();
-    if (!/^\d{1,3}$/.test(percent.trim()) || Number(percent) > 100) {
-      setErr(errorText(L, "invalid_percent"));
-      document.getElementById("flag-percent")?.focus();
+    // Check in page order and focus the first field that is not valid.
+    const local = !editing && !KEY_RE.test(f.key.trim()) ? "invalid_key" : !/^\d{1,3}$/.test(percent.trim()) || Number(percent) > 100 ? "invalid_percent" : null;
+    if (local) {
+      showError(local);
       return;
     }
     const body = { enabled: f.enabled, descriptionAr: f.descriptionAr, descriptionEn: f.descriptionEn, roles: f.roles, rolloutPercent: Number(percent) };
     setBusy(true);
-    setErr("");
+    setErr(null);
     try {
       if (editing) await api(`/admin/feature-flags/${encodeURIComponent(flag.key)}`, { method: "PUT", body: JSON.stringify(body) });
       else await api("/admin/feature-flags", { method: "POST", body: JSON.stringify({ ...body, key: f.key.trim() }) });
       onSaved(editing ? L("تم حفظ الميزة", "Feature flag saved") : L("تم إنشاء الميزة", "Feature flag created"));
     } catch (x) {
-      setErr(errorText(L, x.message));
+      showError(x.message);
       setBusy(false);
-      if (x.message === "invalid_key") document.getElementById("flag-key")?.focus();
     }
   }
 
@@ -65,13 +80,13 @@ function FlagDialog({ flag, onClose, onSaved }) {
       <form className="comm-form flag-form" onSubmit={submit} noValidate>
         <h2 id="flag-dialog-title">{editing ? L("تعديل الميزة", "Edit feature flag") : L("ميزة جديدة", "New feature flag")}</h2>
         {err && (
-          <p className="field-error" role="alert">
-            {err}
+          <p className="field-error" role="alert" id="flag-error">
+            {err.text}
           </p>
         )}
         <label>
           {L("المفتاح", "Key")}
-          <input id="flag-key" ref={firstRef} dir="ltr" value={f.key} readOnly={editing} maxLength={64} onChange={(e) => setF({ ...f, key: e.target.value })} placeholder="new_feature" />
+          <input id="flag-key" ref={firstRef} dir="ltr" value={f.key} readOnly={editing} maxLength={64} onChange={(e) => setF({ ...f, key: e.target.value })} placeholder="new_feature" {...bad("flag-key")} />
         </label>
         <label className="toggle-row">
           <input type="checkbox" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} />
@@ -80,7 +95,7 @@ function FlagDialog({ flag, onClose, onSaved }) {
         <small>{L("المفتاح الرئيسي: إذا أُطفئ تُغلق الميزة للجميع.", "The master switch: when off, nobody gets the feature.")}</small>
         <label>
           {L("الوصف (عربي)", "Description (Arabic)")}
-          <input dir="auto" value={f.descriptionAr} maxLength={240} onChange={(e) => setF({ ...f, descriptionAr: e.target.value })} />
+          <input id="flag-desc-ar" dir="auto" value={f.descriptionAr} maxLength={240} onChange={(e) => setF({ ...f, descriptionAr: e.target.value })} {...bad("flag-desc-ar")} />
         </label>
         <label>
           {L("الوصف (إنجليزي)", "Description (English)")}
@@ -98,7 +113,7 @@ function FlagDialog({ flag, onClose, onSaved }) {
         </fieldset>
         <label>
           {L("نسبة الإطلاق (0 إلى 100)", "Rollout percentage (0 to 100)")}
-          <input id="flag-percent" type="number" inputMode="numeric" min="0" max="100" step="1" value={percent} onChange={(e) => setPercent(e.target.value)} aria-describedby="flag-percent-hint" />
+          <input id="flag-percent" type="number" inputMode="numeric" min="0" max="100" step="1" value={percent} onChange={(e) => setPercent(e.target.value)} {...bad("flag-percent", "flag-percent-hint")} />
           <small id="flag-percent-hint">{L("يحصل عليها الثابت نفسه من الأعضاء كل مرة. الزوار لا يدخلون إذا كانت أقل من 100.", "The same members get it every time. Guests are left out below 100.")}</small>
         </label>
         <div>
@@ -117,7 +132,8 @@ function FlagDialog({ flag, onClose, onSaved }) {
 // `refresh` re-reads the list; `onChanged` tells the admin console a flag changed
 // (it refreshes the other admin pages too).
 export default function FlagsPage({ refresh = 0, onChanged = () => {} }) {
-  const { L, lang, api, useData, Loadable, stateOf, fail, celebrate } = useKit();
+  const { L, lang, api, useData, Loadable, stateOf, fail, celebrate, setToast } = useKit();
+  const pct = (n) => `${new Intl.NumberFormat(lang === "ar" ? "ar-EG" : "en-US").format(n)}%`;
   const [local, setLocal] = useState(0);
   const list = useData("/admin/feature-flags", refresh + local);
   const items = list.data?.items || [];
@@ -146,7 +162,7 @@ export default function FlagsPage({ refresh = 0, onChanged = () => {} }) {
       celebrate(L("تم حذف الميزة", "Feature flag deleted"));
       changed();
     } catch (e) {
-      fail({ message: errorText(L, e.message) });
+      setToast({ kind: "error", text: errorText(L, e.message) });
     } finally {
       setBusy(false);
       setDel(null);
@@ -154,7 +170,7 @@ export default function FlagsPage({ refresh = 0, onChanged = () => {} }) {
   }
   const target = (f) => {
     const roles = f.roles.length ? f.roles.map((r) => ROLES.find((x) => x[0] === r)?.[lang === "ar" ? 1 : 2]).join("، ") : L("كل الأدوار", "All roles");
-    return `${roles} · ${f.rolloutPercent}%`;
+    return `${roles} · ${pct(f.rolloutPercent)}`;
   };
 
   return (

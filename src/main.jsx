@@ -711,6 +711,7 @@ function Footer() {
             {Object.entries(site.social).map(([net, url]) => (
               <a key={net} href={url} target="_blank" rel="noopener noreferrer">
                 {SOCIAL_NAMES[net] || net}
+                <span className="sr-only"> {L("(يفتح في تبويب جديد)", "(opens in a new tab)")}</span>
               </a>
             ))}
           </nav>
@@ -11377,6 +11378,7 @@ function AnnouncementBanner() {
       ) : (
         <a href={banner.link} target="_blank" rel="noopener noreferrer">
           {body}
+          <span className="sr-only"> {lang === "ar" ? "(يفتح في تبويب جديد)" : "(opens in a new tab)"}</span>
         </a>
       )}
     </div>
