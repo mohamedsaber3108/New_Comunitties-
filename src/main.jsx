@@ -544,12 +544,8 @@ function Brand({ compact = false }) {
     </Link>
   );
 }
-async function signOut() {
-  try {
-    await api("/auth/logout", { method: "POST" });
-  } finally {
-    window.location.assign("/");
-  }
+function signOut() {
+  return endSession("/auth/logout");
 }
 function Header() {
   const { lang, setLang, theme, setTheme, user } = useApp();
