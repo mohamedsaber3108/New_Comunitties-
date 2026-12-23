@@ -66,6 +66,8 @@ import {
   PollVote,
   Tag,
   UserTag,
+  CommunityRole,
+  ContentRule,
   publicUser,
   seedReferenceData,
   isPostgres,
@@ -118,6 +120,7 @@ import { registerStatusRoutes } from "./status.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
 import { notifyMentions } from "./mentions.js";
 import { registerReportBulkRoutes } from "./report-bulk.js";
+import { registerAdminCommunityRoutes, checkContent, makeCanModerateIn } from "./routes/admin-communities.js";
 import { registerHubContentRoutes } from "./hub-content.js";
 import { registerExportRoutes } from "./exports.js";
 import { registerPollRoutes, parsePoll, createPoll, pollViews } from "./polls.js";
@@ -493,6 +496,8 @@ const hasRole = (user, role) => {
   return true;
 };
 const superAdmin = atLeast("super_admin");
+// Site moderator+, or owner/moderator of one community (per-community roles).
+const canModerateIn = makeCanModerateIn({ CommunityRole, hasRole });
 // Server-side feature-flag gate. A flag that exists and is switched OFF blocks
 // the action for everyone (the UI also hides it, but hiding is only cosmetic).
 // A flag that doesn't exist yet defaults to ON so new deployments aren't
@@ -652,10 +657,10 @@ const postInclude = [
 async function postStats(ids, viewer) {
   const empty = new Map(ids.map((id) => [id, { comments: 0, reactions: 0, liked: false, saved: false }]));
   if (!ids.length) return empty;
-  const grouped = (Model) =>
+  const grouped = (Model, extra = {}) =>
     Model.findAll({
       attributes: ["PostId", [sequelize.fn("COUNT", sequelize.col("id")), "n"]],
-      where: { PostId: { [Op.in]: ids } },
+      where: { PostId: { [Op.in]: ids }, ...extra },
       group: ["PostId"],
       raw: true,
     });
@@ -664,7 +669,7 @@ async function postStats(ids, viewer) {
       ? Model.findAll({ attributes: ["PostId"], where: { UserId: viewer.id, PostId: { [Op.in]: ids } }, raw: true })
       : Promise.resolve([]);
   const [comments, reactions, liked, saved] = await Promise.all([
-    grouped(Comment),
+    grouped(Comment, { status: "published" }),
     grouped(Reaction),
     mine(Reaction),
     mine(Bookmark),
@@ -1431,7 +1436,7 @@ app.get("/api/v1/activity", auth, async (req, res, next) => {
           limit: 20,
         }),
         Comment.findAll({
-          where: { UserId: id },
+          where: { UserId: id, status: "published" },
           include: [
             { model: Post, where: { status: "published" }, attributes: ["id"] },
           ],
@@ -1557,7 +1562,18 @@ app.patch("/api/v1/me", auth, async (req, res, next) => {
 });
 app.get("/api/v1/communities", async (req, res, next) => {
   try {
-    const rows = await Community.findAll({ order: [["createdAt", "ASC"]] });
+    // Archived communities are not listed (their data is kept). Private ones
+    // are listed only to their members.
+    const mine = req.user
+      ? (await Membership.findAll({ where: { UserId: req.user.id }, attributes: ["CommunityId"], raw: true })).map((m) => m.CommunityId)
+      : [];
+    const rows = await Community.findAll({
+      where: {
+        archivedAt: null,
+        [Op.or]: [{ visibility: "public" }, ...(mine.length ? [{ id: { [Op.in]: mine } }] : [])],
+      },
+      order: [["createdAt", "ASC"]],
+    });
     res.json({ items: rows });
   } catch (e) {
     next(e);
@@ -1565,7 +1581,7 @@ app.get("/api/v1/communities", async (req, res, next) => {
 });
 app.get("/api/v1/communities/:slug", async (req, res, next) => {
   try {
-    const c = await Community.findOne({ where: { slug: req.params.slug } });
+    const c = await Community.findOne({ where: { slug: req.params.slug, archivedAt: null } });
     if (!c) return fail(res, 404, "not_found");
     const count = await Membership.count({ where: { CommunityId: c.id } });
     const joined = req.user
@@ -1582,6 +1598,7 @@ app.post("/api/v1/communities/:slug/join", auth, requireVerified, async (req, re
   try {
     const c = await Community.findOne({ where: { slug: req.params.slug } });
     if (!c) return fail(res, 404, "not_found");
+    if (c.archivedAt) return fail(res, 409, "community_archived");
     const banned = await restriction(ModerationAction, Op, req.user.id, { kinds: ["ban"], communityId: c.id });
     if (banned) return res.status(403).json(restrictedBody(banned));
     await Membership.findOrCreate({
@@ -1611,10 +1628,14 @@ app.get("/api/v1/posts", async (req, res, next) => {
     const where = {};
     if (req.query.community) {
       const c = await Community.findOne({
-        where: { slug: req.query.community },
+        where: { slug: req.query.community, archivedAt: null },
       });
       if (!c) return res.json({ items: [] });
       where.CommunityId = c.id;
+    } else {
+      // The all-communities feed leaves out archived communities.
+      const archived = await Community.findAll({ where: { archivedAt: { [Op.ne]: null } }, attributes: ["id"], raw: true });
+      if (archived.length) where.CommunityId = { [Op.notIn]: archived.map((a) => a.id) };
     }
     if (req.query.mode === "following") {
       if (!req.user) return signInRequired(req, res);
@@ -1636,7 +1657,7 @@ app.get("/api/v1/posts", async (req, res, next) => {
     // the first page only (no cursor), and are left out of the cursor list,
     // so no post appears twice across pages. At most MAX_PINNED, on top of PAGE.
     let pinned = [];
-    if (where.CommunityId && req.query.mode !== "following") {
+    if (req.query.community && where.CommunityId && req.query.mode !== "following") {
       where.pinnedAt = null;
       if (!req.query.before)
         pinned = await getPosts(
@@ -1669,7 +1690,7 @@ app.get("/api/v1/posts/:id", async (req, res, next) => {
       postStats([p.id], req.user),
       pollViews(pollDeps(), [p.id], req.user),
       Comment.findAll({
-        where: { PostId: p.id },
+        where: { PostId: p.id, status: "published" },
         include: [{ model: User, attributes: ["id", "name", "username"] }],
         order: [["createdAt", "ASC"]],
         limit: 500,
@@ -1695,6 +1716,7 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
     const body = clean(req.body.body, 3000),
       c = await Community.findOne({ where: { slug: clean(req.body.community, 64) } });
     if (!c || body.length < 2) return fail(res, 400, "invalid_post");
+    if (c.archivedAt) return fail(res, 409, "community_archived");
     if (
       !(await Membership.findOne({
         where: { UserId: req.user.id, CommunityId: c.id },
@@ -1716,6 +1738,9 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
     }
     const imageIds = [...new Set(rawIds.map(String))];
     if (imageIds.some((x) => !UUID_RE.test(x))) return fail(res, 400, "invalid_image");
+    // Keyword / link rules (admin-set): hold waits for a moderator, flag marks
+    // the post in the content queue. Site staff are never held.
+    const ruleHit = hasRole(req.user, "moderator") ? null : await checkContent(ContentRule, body);
     const p = await sequelize.transaction(async (t) => {
       const assets = imageIds.length
         ? await MediaAsset.findAll({
@@ -1729,7 +1754,13 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
       // moderator (hidden + a report in the queue). Staff are never held.
       const held = needsNewMemberReview(req.user);
       const post = await Post.create(
-        { UserId: req.user.id, CommunityId: c.id, body, ...(held ? { status: "hidden" } : {}) },
+        {
+          UserId: req.user.id,
+          CommunityId: c.id,
+          body,
+          ...(ruleHit?.action === "hold" ? { status: "held" } : held ? { status: "hidden" } : {}),
+          ...(ruleHit ? { flaggedRuleId: ruleHit.rule.id } : {}),
+        },
         { transaction: t },
       );
       if (held) await Report.create({ UserId: req.user.id, PostId: post.id, reason: NEW_MEMBER_REVIEW }, { transaction: t });
@@ -1746,7 +1777,8 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
     });
     track("post_create", req.user, { community: c.slug });
     // Mention alerts never break the post: failures are logged and ignored.
-    await notifyMentions({
+    // A post held by a content rule alerts nobody until a moderator releases it.
+    if (p.status !== "held") await notifyMentions({
       models: { User, Block, Membership },
       notify,
       actor: req.user,
@@ -1754,7 +1786,7 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
       text: body,
       kindLabel: "post",
     }).catch((err) => logger.warn("mentions.failed", { error: String(err) }));
-    res.status(201).json({ id: p.id, ...(p.status === "hidden" ? { pendingReview: true } : {}) });
+    res.status(201).json({ id: p.id, ...(p.status === "hidden" || p.status === "held" ? { pendingReview: true } : {}) });
   } catch (e) {
     next(e);
   }
@@ -1768,8 +1800,14 @@ app.patch("/api/v1/posts/:id", auth, async (req, res, next) => {
     if (body.length < 2) return fail(res, 400, "invalid_post");
     const held = await restriction(ModerationAction, Op, req.user.id, { kinds: ["mute", "ban"], communityId: p.CommunityId });
     if (held) return res.status(403).json(restrictedBody(held));
-    await p.update({ body });
-    res.json({ ok: true });
+    // An edit that now matches a content rule is checked like a new post.
+    const ruleHit = hasRole(req.user, "moderator") ? null : await checkContent(ContentRule, body);
+    await p.update({
+      body,
+      ...(ruleHit ? { flaggedRuleId: ruleHit.rule.id } : {}),
+      ...(ruleHit?.action === "hold" && p.status === "published" ? { status: "held" } : {}),
+    });
+    res.json({ ok: true, ...(ruleHit?.action === "hold" ? { pendingReview: true } : {}) });
   } catch (e) {
     next(e);
   }
@@ -1778,7 +1816,8 @@ app.delete("/api/v1/posts/:id", auth, async (req, res, next) => {
   try {
     const p = await Post.findByPk(req.params.id);
     if (!p) return fail(res, 404, "not_found");
-    if (p.UserId !== req.user.id && !hasRole(req.user, "moderator"))
+    // Site moderators, or an owner/moderator of THIS post's community.
+    if (p.UserId !== req.user.id && !(await canModerateIn(req.user, p.CommunityId)))
       return fail(res, 403, "forbidden");
     await p.update({ status: "hidden" });
     // An author deleting their own post also deletes its image files (they
@@ -1840,7 +1879,16 @@ app.post("/api/v1/posts/:id/comments", auth, requireVerified, async (req, res, n
     if (!body) return fail(res, 400, "invalid_comment");
     const held = await restriction(ModerationAction, Op, req.user.id, { kinds: ["mute", "ban"], communityId: p.CommunityId });
     if (held) return res.status(403).json(restrictedBody(held));
-    const c = await Comment.create({ body, PostId: p.id, UserId: req.user.id });
+    const ruleHit = hasRole(req.user, "moderator") ? null : await checkContent(ContentRule, body);
+    const c = await Comment.create({
+      body,
+      PostId: p.id,
+      UserId: req.user.id,
+      ...(ruleHit?.action === "hold" ? { status: "held" } : {}),
+      ...(ruleHit ? { flaggedRuleId: ruleHit.rule.id } : {}),
+    });
+    // A comment held by a content rule is not announced until it is released.
+    if (c.status === "held") return res.status(201).json({ id: c.id, pendingReview: true });
     if (p.UserId !== req.user.id)
       await notify(
         p.UserId,
@@ -1872,8 +1920,10 @@ app.delete(
         where: { id: req.params.commentId, PostId: req.params.id },
       });
       if (!c) return fail(res, 404, "not_found");
-      if (c.UserId !== req.user.id && !hasRole(req.user, "moderator"))
-        return fail(res, 403, "forbidden");
+      if (c.UserId !== req.user.id) {
+        const parent = await Post.findByPk(c.PostId, { attributes: ["CommunityId"] });
+        if (!(await canModerateIn(req.user, parent?.CommunityId))) return fail(res, 403, "forbidden");
+      }
       await c.destroy();
       res.json({ ok: true });
     } catch (e) {
@@ -4717,6 +4767,7 @@ registerTagRoutes(app, routeDeps);
 registerStatusRoutes(app, routeDeps);
 registerModerationRoutes(app, routeDeps);
 registerReportBulkRoutes(app, routeDeps);
+registerAdminCommunityRoutes(app, { ...routeDeps, Post, Comment, MediaAsset, Membership, CommunityRole, ContentRule, moderationLimiter });
 registerHubContentRoutes(app, routeDeps);
 registerExportRoutes(app, { ...routeDeps, superAdmin });
 registerPollRoutes(app, { ...routeDeps, Poll, PollOption, PollVote, Post, blocked, restriction, restrictedBody });
