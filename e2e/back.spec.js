@@ -65,11 +65,14 @@ test("admin tabs: each tab is in the address, Back returns to the previous tab",
   await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
-test("FE-01b: participation tabs are in the address; Back returns to the previous tab", async ({ page }) => {
+test("FE-01b: /me/activity tabs are in the address; Back returns to the previous tab", async ({ page }) => {
   const email = uniqueEmail("back-part");
   await signUp(page, { name: "Back Member", email });
   await verifyEmail(email);
-  await page.goto("/participation");
+  // The old address redirects (replace, so Back does not return to it) and keeps the tab.
+  await page.goto("/participation?tab=teams");
+  await expect(page).toHaveURL(/\/me\/activity\?tab=teams$/);
+  await page.goto("/me/activity");
   await page.getByRole("tab", { name: "Notification preferences", exact: true }).click();
   await expect(page).toHaveURL(/tab=preferences/);
   await page.getByRole("tab", { name: "Organization teams", exact: true }).click();
@@ -79,7 +82,7 @@ test("FE-01b: participation tabs are in the address; Back returns to the previou
   await expect(page.getByRole("tab", { name: "Notification preferences", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.goBack();
   await expect(page).not.toHaveURL(/tab=/);
-  await expect(page.getByRole("tab", { name: "Groups & chapters", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "My activity", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 
 test("FE-01b: a signed-out visitor who taps Register signs in inside the app and comes back to the event", async ({ browser }) => {

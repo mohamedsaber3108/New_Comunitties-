@@ -274,7 +274,7 @@
 }
 .core-disc strong {
   font:
-    800 9px "Manrope",
+    800 var(--fs-12) "Manrope",
     sans-serif;
   letter-spacing: 0.18em;
 }
@@ -327,7 +327,7 @@
   align-items: center;
   gap: var(--space-3, 12px);
   min-width: 190px;
-  padding: 12px 16px;
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-md, 12px);
   background: color-mix(in srgb, #ffffff 9%, transparent);
   border: 1px solid color-mix(in srgb, var(--tone) 45%, #ffffff22);
@@ -384,7 +384,7 @@
 .hero-card-name {
   display: block;
   font:
-    800 14px "Manrope",
+    800 var(--fs-14) "Manrope",
     sans-serif;
 }
 .hero-card small {
@@ -392,7 +392,7 @@
   margin-top: 3px;
   color: var(--muted);
   font:
-    600 12px "DM Sans",
+    600 var(--fs-12) "DM Sans",
     sans-serif;
 }
 :lang(ar) .hero-card small {
@@ -439,7 +439,7 @@
 }
 @media (max-width: 560px) {
   .hero-grid {
-    padding-block: 48px 56px;
+    padding-block: var(--space-7) 56px;
   }
   .hero-stage {
     height: 380px;
@@ -452,25 +452,25 @@
     width: 62px;
   }
   .core-disc strong {
-    font-size: 6px;
+    font-size: var(--fs-12);
   }
   .core-ring-2 {
     inset: -46px;
   }
   .hero-card {
     min-width: 0;
-    padding: 8px 10px;
-    gap: 8px;
+    padding: var(--space-2) 10px;
+    gap: var(--space-2);
   }
   .hero-card-icon {
     width: 28px;
     height: 28px;
   }
   .hero-card-name {
-    font-size: 12px;
+    font-size: var(--fs-12);
   }
   .hero-card small {
-    font-size: 12px;
+    font-size: var(--fs-12);
   }
 }
 

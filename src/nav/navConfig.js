@@ -38,34 +38,78 @@ export const SEARCH_LABEL = { ar: "بحث", en: "Search" };
 export const NOTIFICATIONS_LABEL = { ar: "الإشعارات", en: "Notifications" };
 export const STAFF_ROLES = ["moderator", "admin", "super_admin"];
 
-// Sidebar (signed-in app). `icon` is a key into the icon map in main.jsx.
-export const SIDEBAR_MAIN = [
-  item("/home", "مساحتي", "My space", { icon: "dashboard" }),
+// Sidebar (signed-in app), in five collapsible groups. `icon` is a key into the
+// icon map in main.jsx. Every item has its own icon (server/nav-config.test.js
+// checks it). The Admin group shows to staff only (`staff: true`).
+export const SIDEBAR_GROUPS = [
+  {
+    id: "home",
+    ar: "الرئيسية",
+    en: "Home",
+    items: [
+      item("/home", "مساحتي", "My space", { icon: "dashboard" }),
+      item("/feed", "المنشورات", "Feed", { icon: "message" }),
+      item("/messages", "الرسائل", "Messages", { icon: "mail" }),
+      item("/notifications", "الإشعارات", "Notifications", { icon: "bell" }),
+    ],
+  },
+  {
+    id: "discover",
+    ar: "اكتشف",
+    en: "Discover",
+    items: [
+      item("/communities", "المجتمعات", "Communities", { icon: "users" }),
+      item("/events", "الفعاليات", "Events", { icon: "calendar" }),
+      item("/rooms", "الغرف", "Rooms", { icon: "layers" }),
+      item("/programs", "البرامج", "Programs", { icon: "target" }),
+      item("/challenges", "التحديات", "Challenges", { icon: "trophy" }),
+      item("/resources", "الموارد", "Resources", { icon: "book" }),
+      item("/opportunities", "الفرص", "Opportunities", { icon: "briefcase" }),
+      item("/perks", "المزايا", "Perks", { icon: "gift" }),
+      item("/pricing", "الاشتراكات", "Pricing", { icon: "card" }),
+    ],
+  },
+  {
+    id: "people",
+    ar: "الناس",
+    en: "People",
+    items: [
+      item("/members", "الأعضاء", "Members", { icon: "user" }),
+      item("/mentors", "المرشدون", "Mentors", { icon: "bulb" }),
+      item("/mentorship", "إرشادي", "Mentorship", { icon: "cap" }),
+      item("/organizations", "المؤسسات", "Organizations", { icon: "building" }),
+    ],
+  },
+  {
+    id: "me",
+    ar: "حسابي",
+    en: "Me",
+    items: [
+      item("/me", "ملفي", "My profile", { icon: "profile", me: true }),
+      item("/me/activity", "نشاطي", "My activity", { icon: "chart" }),
+      item("/saved", "المحفوظات", "Saved", { icon: "bookmark" }),
+      item("/billing", "خطتي وفواتيري", "Plan & billing", { icon: "receipt" }),
+      item("/settings", "الإعدادات", "Settings", { icon: "settings" }),
+    ],
+  },
+  {
+    id: "admin",
+    ar: "الإدارة",
+    en: "Admin",
+    staff: true,
+    items: [item("/admin", "الإدارة", "Admin", { icon: "shield", staff: true })],
+  },
+];
+export const SIDEBAR_ITEMS = SIDEBAR_GROUPS.flatMap((g) => g.items);
+
+// Mobile bottom bar (signed-in members only). `me` opens the member's own
+// profile; `badge` names the unread counter shown on the item.
+export const BOTTOM_NAV = [
+  item("/home", "الرئيسية", "Home", { icon: "dashboard" }),
   item("/feed", "المنشورات", "Feed", { icon: "message" }),
   item("/communities", "المجتمعات", "Communities", { icon: "users" }),
-  item("/rooms", "الغرف", "Rooms", { icon: "layers" }),
-  item("/programs", "البرامج", "Programs", { icon: "target" }),
-  item("/pricing", "الاشتراكات", "Pricing", { icon: "card" }),
-  item("/resources", "الموارد", "Resources", { icon: "book" }),
-  item("/events", "الفعاليات", "Events", { icon: "calendar" }),
-  item("/members", "الأعضاء", "Members", { icon: "user" }),
-  item("/mentors", "المرشدون", "Mentors", { icon: "bulb" }),
-  item("/challenges", "التحديات", "Challenges", { icon: "target" }),
-  item("/offers", "المزايا", "Perks", { icon: "gift" }),
-  item("/organizations", "المؤسسات", "Organizations", { icon: "building" }),
-  item("/opportunities", "الفرص", "Opportunities", { icon: "target" }),
-];
-export const SIDEBAR_ACCOUNT = [
-  item("/messages", "الرسائل", "Messages", { icon: "mail" }),
-  item("/mentorship", "إرشادي", "Mentorship", { icon: "bulb" }),
-  item("/my-submissions", "مشاركاتي", "My submissions", { icon: "file" }),
-  item("/saved", "المحفوظات", "Saved", { icon: "bookmark" }),
-  item("/notifications", "الإشعارات", "Notifications", { icon: "bell" }),
-  item("/activity", "نشاطي", "My activity", { icon: "chart" }),
-  item("/my-events", "فعالياتي", "My events", { icon: "calendar" }),
-  item("/participation", "إدارة مشاركتي", "Participation hub", { icon: "layers" }),
-  item("/billing", "خطتي وفواتيري", "Plan & billing", { icon: "receipt" }),
-  item("/settings", "الإعدادات", "Settings", { icon: "settings" }),
+  item("/messages", "الرسائل", "Messages", { icon: "mail", badge: "messages" }),
+  item("/me", "أنا", "Me", { icon: "profile", me: true }),
 ];
 
 // Footer columns (the title is the column heading; the last column is

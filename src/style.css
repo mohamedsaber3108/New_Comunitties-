@@ -128,7 +128,7 @@ select:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);
 }
 p {
-  line-height: 1.6;
+  line-height: var(--lh-body);
 }
 h1,
 h2,
@@ -176,7 +176,7 @@ strong {
   padding: 14px 23px;
   min-height: 48px;
   font-weight: 800;
-  font-size: 14px;
+  font-size: var(--fs-14);
   transition:
     transform var(--usam-motion-duration-hover) var(--usam-motion-easing-standard),
     background var(--usam-motion-duration-hover) var(--usam-motion-easing-standard),
@@ -239,7 +239,7 @@ strong {
 }
 .text-link {
   font-weight: 800;
-  font-size: 14px;
+  font-size: var(--fs-14);
   display: inline-flex;
   align-items: center;
   gap: 11px;
@@ -253,7 +253,7 @@ strong {
   align-items: center;
   gap: 11px;
   font-family: "DM Sans", "Tajawal", sans-serif;
-  font-size: 11px;
+  font-size: var(--fs-12);
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -346,12 +346,12 @@ strong {
   display: flex;
   flex-direction: column;
   font-weight: 800;
-  font-size: 20px;
+  font-size: var(--fs-20);
   letter-spacing: -0.07em;
   line-height: 1;
 }
 .brand-type span {
-  font-size: 8px;
+  font-size: var(--fs-12);
   letter-spacing: 0.2em;
   margin-top: var(--space-1);
 }
@@ -359,7 +359,7 @@ strong {
   display: flex;
   align-items: center;
   gap: 35px;
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 700;
   color: var(--muted);
 }
@@ -388,7 +388,7 @@ strong {
   background: var(--soft);
 }
 .icon-btn.small {
-  font-size: 11px;
+  font-size: var(--fs-12);
   font-weight: 800;
 }
 .header-cta {
@@ -410,7 +410,7 @@ strong {
   max-width: 600px;
 }
 .hero h1 {
-  font-size: clamp(58px, 5.8vw, 95px);
+  font-size: var(--fs-display);
   font-weight: 800;
   margin: 30px 0 28px;
   letter-spacing: -0.075em;
@@ -442,7 +442,7 @@ strong {
 }
 .asterisk {
   color: var(--accent);
-  font-size: 24px;
+  font-size: var(--fs-24);
 }
 .ticker {
   overflow: hidden;
@@ -453,7 +453,7 @@ strong {
   align-items: center;
   white-space: nowrap;
   font:
-    800 14px "DM Sans",
+    800 var(--fs-14) "DM Sans",
     sans-serif;
   letter-spacing: 0.14em;
 }
@@ -467,7 +467,7 @@ strong {
 }
 .ticker span {
   color: #d9ad47;
-  font-size: 24px;
+  font-size: var(--fs-24);
   padding-inline-start: 35px;
   vertical-align: middle;
 }
@@ -478,8 +478,8 @@ strong {
 .landing-stats-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-  gap: 24px;
-  margin: 0 0 48px;
+  gap: var(--space-5);
+  margin: 0 0 var(--space-7);
 }
 .landing-stats-grid > div {
   display: flex;
@@ -491,7 +491,7 @@ strong {
 .landing-stats-grid dd {
   margin: 0;
   font:
-    800 clamp(40px, 4.4vw, 64px) / 1 "Manrope",
+    800 var(--fs-display) / 1 "Manrope",
     sans-serif;
   letter-spacing: -0.04em;
   color: var(--ink);
@@ -504,7 +504,7 @@ strong {
   font-weight: 700;
 }
 .landing-partners li {
-  padding: 12px 28px;
+  padding: var(--space-3) 28px;
   margin-inline-end: 14px;
   border: 1px solid var(--line);
   border-radius: 999px;
@@ -528,9 +528,9 @@ strong {
   margin-bottom: 39px;
 }
 .section-head h2 {
-  font-size: clamp(35px, 3.7vw, 56px);
+  font-size: var(--fs-h2);
   max-width: 680px;
-  margin: 20px 0 12px;
+  margin: 20px 0 var(--space-3);
 }
 .section-head p {
   color: var(--muted);
@@ -596,7 +596,7 @@ strong {
 }
 .persona-card-top > span:first-child {
   font:
-    800 11px "DM Sans",
+    800 var(--fs-12) "DM Sans",
     sans-serif;
   letter-spacing: 0.06em;
 }
@@ -622,10 +622,10 @@ strong {
     800 clamp(23px, 2vw, 31px) "Manrope",
     sans-serif;
   letter-spacing: -0.06em;
-  margin: 12px 0 17px;
+  margin: var(--space-3) 0 17px;
 }
 .persona-card p {
-  font-size: 14px;
+  font-size: var(--fs-14);
   line-height: 1.7;
   min-height: 95px;
   margin: 0;
@@ -636,7 +636,7 @@ strong {
   flex-wrap: wrap;
 }
 .persona-tags span {
-  font-size: 10px;
+  font-size: var(--fs-12);
   border: 1px solid #1b2d253c;
   padding: 6px 7px;
   font-weight: 700;
@@ -661,7 +661,7 @@ strong {
   align-items: center;
 }
 .philosophy-copy h2 {
-  font-size: clamp(36px, 4vw, 63px);
+  font-size: var(--fs-h2);
   margin: 23px 0;
 }
 .philosophy-copy p {
@@ -682,7 +682,7 @@ strong {
 }
 .step b {
   font:
-    800 12px "DM Sans",
+    800 var(--fs-12) "DM Sans",
     sans-serif;
   /* 5.1:1 on the step band #e9eae0 (#6a8372 was 3.4:1). */
   color: #4f6657;
@@ -694,13 +694,13 @@ strong {
   align-items: center;
 }
 .step strong {
-  font-size: 20px;
+  font-size: var(--fs-20);
 }
 .step small {
   grid-column: 2;
   /* 5.3:1 on #e9eae0 (#647067 was 4.3:1). */
   color: #55625a;
-  font-size: 14px;
+  font-size: var(--fs-14);
   margin-top: 5px;
 }
 .feature-grid {
@@ -710,7 +710,7 @@ strong {
   gap: 15px;
 }
 .feature {
-  padding: 29px 32px;
+  padding: 29px var(--space-6);
   display: flex;
   flex-direction: column;
   position: relative;
@@ -727,15 +727,16 @@ strong {
 }
 .feature-no {
   font:
-    800 11px "DM Sans",
+    800 var(--fs-12) "DM Sans",
     sans-serif;
   letter-spacing: 0.12em;
 }
 .feature-symbol {
   align-self: center;
   background: #c9decf;
-  width: 194px;
-  height: 194px;
+  /* Was 194px and dominated the card (launch spec 3.5). */
+  width: 128px;
+  height: 128px;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -743,7 +744,7 @@ strong {
 }
 .feature h3 {
   font-size: 28px;
-  margin: 14px 0 8px;
+  margin: 14px 0 var(--space-2);
 }
 .feature p {
   color: #536859;
@@ -762,7 +763,8 @@ strong {
 .feature:not(.feature-tall) > svg {
   position: absolute;
   top: 75px;
-  right: 32px;
+  /* inline-end: in Arabic the icon sat on top of the right-aligned title. */
+  inset-inline-end: var(--space-6);
 }
 .integration {
   background: #082f2c;
@@ -775,12 +777,12 @@ strong {
   align-items: center;
 }
 .integration h2 {
-  font-size: clamp(37px, 4vw, 61px);
+  font-size: var(--fs-h2);
   margin: 23px 0;
 }
 .integration p {
   color: #c1d1c3;
-  font-size: 16px;
+  font-size: var(--fs-16);
   max-width: 630px;
 }
 .integration-map {
@@ -811,7 +813,7 @@ strong {
 }
 .integration-map small {
   font:
-    800 10px "DM Sans",
+    800 var(--fs-12) "DM Sans",
     sans-serif;
 }
 .integration-dot {
@@ -831,7 +833,7 @@ strong {
   overflow: hidden;
 }
 .cta-card h2 {
-  font-size: clamp(42px, 5vw, 76px);
+  font-size: var(--fs-h2);
   margin: 20px 0;
 }
 .cta-card p {
@@ -845,7 +847,8 @@ strong {
   position: absolute;
   right: 9%;
   top: 0;
-  font-size: 380px;
+  /* Was 380px and filled the card; kept as a quiet accent (launch spec 3.5). */
+  font-size: 200px;
   line-height: 1;
   color: #f5e0a96b;
   pointer-events: none;
@@ -871,7 +874,7 @@ strong {
   color: #aac0b1;
   max-width: 300px;
   margin-top: 26px;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .footer h4 {
   font-size: 13px;
@@ -899,7 +902,7 @@ strong {
   display: flex;
   justify-content: space-between;
   color: #a6bba9;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 .page-hero {
   padding-block: 83px 69px;
@@ -909,7 +912,7 @@ strong {
   border-bottom: 1px solid var(--line);
 }
 .page-hero h1 {
-  font-size: clamp(48px, 6vw, 88px);
+  font-size: var(--fs-display);
   margin: 23px 0 17px;
 }
 .page-hero p {
@@ -969,7 +972,7 @@ strong {
   margin: 7px 0 18px;
 }
 .community-banner-title p {
-  font-size: 18px;
+  font-size: var(--fs-18);
   max-width: 570px;
 }
 .big-community-icon {
@@ -997,13 +1000,13 @@ strong {
   margin-bottom: 15px;
 }
 .aside-card h3 {
-  font-size: 20px;
-  margin: 20px 0 8px;
+  font-size: var(--fs-20);
+  margin: 20px 0 var(--space-2);
 }
 .aside-card p,
 .mini-panel p {
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .aside-stat {
   border-top: 1px solid var(--line);
@@ -1011,7 +1014,7 @@ strong {
   display: flex;
   gap: 10px;
   align-items: center;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .aside-link {
   display: flex;
@@ -1019,12 +1022,12 @@ strong {
   align-items: center;
   border-top: 1px solid var(--line);
   padding: 13px 0;
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 700;
 }
 .aside-link span {
   font:
-    700 11px "DM Sans",
+    700 var(--fs-12) "DM Sans",
     sans-serif;
   color: var(--accent);
 }
@@ -1125,7 +1128,7 @@ strong {
   display: flex;
   gap: 10px;
   align-items: center;
-  font-size: 14px;
+  font-size: var(--fs-14);
   /* Springs in: a small overshoot, then settles (motion PR 5). */
   animation: usam-toast-in calc(var(--usam-motion-duration-dialog) * 2) var(--usam-easing-spring) backwards;
 }
@@ -1247,7 +1250,7 @@ strong {
   z-index: 70;
 }
 .sidebar-logo {
-  padding: 0 12px 38px;
+  padding: 0 var(--space-3) 38px;
   display: flex;
   justify-content: space-between;
 }
@@ -1260,11 +1263,11 @@ strong {
   font-size: 17px;
 }
 .sidebar .brand-type span {
-  font-size: 7px;
+  font-size: var(--fs-12);
 }
 .side-group-label {
   font:
-    800 10px "DM Sans",
+    800 var(--fs-12) "DM Sans",
     sans-serif;
   letter-spacing: 0.14em;
   color: var(--muted);
@@ -1304,26 +1307,26 @@ strong {
   background: #e7eee4;
   color: #20382d;
   padding: 18px;
-  margin: 0 4px 15px;
+  margin: 0 var(--space-1) 15px;
 }
 .sidebar-callout > span {
-  font-size: 24px;
+  font-size: var(--fs-24);
   color: #d9ad47;
 }
 .sidebar-callout strong {
-  font-size: 14px;
+  font-size: var(--fs-14);
   display: block;
-  margin: 8px 0;
+  margin: var(--space-2) 0;
 }
 .sidebar-callout p {
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.4;
 }
 .sidebar-callout a {
   display: inline-flex;
   gap: var(--space-2);
   align-items: center;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
 }
 .sidebar-close {
@@ -1347,14 +1350,14 @@ strong {
 }
 .topbar-crumb {
   font:
-    800 12px "Manrope",
+    800 var(--fs-12) "Manrope",
     sans-serif;
   letter-spacing: 0.04em;
   color: var(--muted);
 }
 .topbar-crumb span {
   color: var(--accent);
-  padding: 0 8px;
+  padding: 0 var(--space-2);
 }
 .topbar-actions {
   display: flex;
@@ -1367,17 +1370,17 @@ strong {
   gap: 10px;
   background: var(--bg);
   border: 1px solid var(--line);
-  padding: 10px 12px;
-  font-size: 12px;
+  padding: 10px var(--space-3);
+  font-size: var(--fs-12);
   color: var(--muted);
   width: 205px;
 }
 .topbar-search kbd {
   margin-inline-start: auto;
   border: 1px solid var(--line);
-  padding: 2px 4px;
+  padding: 2px var(--space-1);
   font:
-    600 10px "DM Sans",
+    600 var(--fs-12) "DM Sans",
     sans-serif;
 }
 .topbar-avatar,
@@ -1402,7 +1405,7 @@ strong {
   justify-content: space-between;
   color: var(--muted);
   font:
-    800 10px "DM Sans",
+    800 var(--fs-12) "DM Sans",
     "Tajawal",
     sans-serif;
   letter-spacing: 0.07em;
@@ -1472,7 +1475,7 @@ strong {
   max-width: 480px;
 }
 .dashboard-persona .button {
-  font-size: 12px;
+  font-size: var(--fs-12);
   min-height: 39px;
   padding: 9px 14px;
   margin-top: 9px;
@@ -1485,18 +1488,18 @@ strong {
   display: flex;
   justify-content: space-between;
   align-items: end;
-  margin: 35px 0 16px;
+  margin: 35px 0 var(--space-4);
 }
 .feed-toolbar h2 {
-  font-size: 24px;
-  margin: 8px 0 0;
+  font-size: var(--fs-24);
+  margin: var(--space-2) 0 0;
 }
 .mini-panel {
   margin-bottom: 17px;
 }
 .mini-panel h3 {
-  font-size: 20px;
-  margin: 18px 0 8px;
+  font-size: var(--fs-20);
+  margin: 18px 0 var(--space-2);
 }
 .mini-panel .text-link {
   margin-top: 14px;
@@ -1516,7 +1519,7 @@ strong {
 .tiny-event {
   display: flex;
   flex-direction: column;
-  padding: 12px 0;
+  padding: var(--space-3) 0;
   border-bottom: 1px solid var(--line);
   font-size: 13px;
   font-weight: 700;
@@ -1536,7 +1539,7 @@ strong {
   padding: var(--space-2);
   border: 1px solid var(--line);
   font:
-    800 12px "Manrope",
+    800 var(--fs-12) "Manrope",
     sans-serif;
 }
 .switch-panel > a svg:last-child {
@@ -1550,7 +1553,7 @@ strong {
 .post-card {
   background: var(--surface);
   border: 1px solid var(--line);
-  padding: 24px 25px;
+  padding: var(--space-5) 25px;
 }
 .post-top {
   display: flex;
@@ -1558,7 +1561,7 @@ strong {
   gap: var(--space-3);
 }
 .post-author {
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 800;
 }
 .post-author:hover {
@@ -1566,7 +1569,7 @@ strong {
 }
 .post-meta {
   font:
-    600 11px "DM Sans",
+    600 var(--fs-12) "DM Sans",
     "Tajawal",
     sans-serif;
   color: var(--muted);
@@ -1581,9 +1584,9 @@ strong {
 .post-meta .pinned-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin-inline-start: 8px;
-  padding: 1px 8px;
+  gap: var(--space-1);
+  margin-inline-start: var(--space-2);
+  padding: 1px var(--space-2);
   border-radius: 999px;
   background: color-mix(in srgb, var(--brand-gold) 22%, transparent);
   color: var(--brand-deep);
@@ -1594,7 +1597,7 @@ strong {
   font-size: 15px;
   line-height: 1.8;
   white-space: pre-wrap;
-  margin: 20px 0 24px;
+  margin: 20px 0 var(--space-5);
   overflow-wrap: anywhere;
 }
 .post-actions {
@@ -1613,7 +1616,7 @@ strong {
   border: 0;
   color: var(--muted);
   padding: 7px 10px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
 }
 .post-actions button:hover,
@@ -1640,7 +1643,7 @@ strong {
   padding: 10px 13px;
   white-space: nowrap;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
 }
 .feed-filters button.active,
@@ -1668,7 +1671,7 @@ strong {
   color: var(--ink);
   padding: 15px;
   outline: 0;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .compose-bottom {
   display: flex;
@@ -1678,12 +1681,12 @@ strong {
   gap: var(--space-2);
   margin-top: 14px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-12);
 }
 .compose-bottom .button {
   min-height: 38px;
-  padding: 8px 16px;
-  font-size: 12px;
+  padding: var(--space-2) var(--space-4);
+  font-size: var(--fs-12);
 }
 .join-prompt {
   display: flex;
@@ -1705,10 +1708,10 @@ strong {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 12px 0;
+  padding: var(--space-3) 0;
   border-top: 1px solid var(--line);
   font:
-    800 12px "Manrope",
+    800 var(--fs-12) "Manrope",
     sans-serif;
 }
 .side-community svg:last-child {
@@ -1746,7 +1749,7 @@ strong {
 }
 .comments-panel h2 span {
   color: var(--muted);
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .comment {
   display: flex;
@@ -1761,7 +1764,7 @@ strong {
   font-size: 13px;
 }
 .comment p {
-  font-size: 14px;
+  font-size: var(--fs-14);
   margin: 5px 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1793,7 +1796,7 @@ strong {
 }
 .directory-intro p {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .directory-intro svg {
   color: var(--accent);
@@ -1827,7 +1830,7 @@ strong {
 }
 .directory-index {
   font:
-    800 10px "DM Sans",
+    800 var(--fs-12) "DM Sans",
     sans-serif;
   color: var(--muted);
   letter-spacing: 0.1em;
@@ -1838,16 +1841,16 @@ strong {
 }
 .directory-card p {
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-14);
   flex: 1;
 }
 .directory-meta {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
   display: flex;
   gap: 13px;
   flex-wrap: wrap;
-  margin: 12px 0;
+  margin: var(--space-3) 0;
 }
 .directory-meta span {
   display: inline-flex;
@@ -1863,9 +1866,9 @@ strong {
   margin-top: 10px;
 }
 .small-button {
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   min-height: 37px;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 .button-reset {
   background: none;
@@ -1882,7 +1885,7 @@ strong {
   padding: 38px;
 }
 .event-detail > p {
-  font-size: 16px;
+  font-size: var(--fs-16);
   white-space: pre-wrap;
 }
 .event-date-card {
@@ -1895,7 +1898,7 @@ strong {
   flex-wrap: wrap;
 }
 .event-date-card strong {
-  font-size: 18px;
+  font-size: var(--fs-18);
 }
 .event-date-card span {
   color: var(--muted);
@@ -1912,7 +1915,7 @@ strong {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .success-note {
   color: #408262;
@@ -1920,7 +1923,7 @@ strong {
   align-items: center;
   gap: 7px;
   margin-top: 18px !important;
-  font-size: 14px !important;
+  font-size: var(--fs-14) !important;
 }
 .profile-card {
   max-width: 700px;
@@ -1945,7 +1948,7 @@ strong {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: 14px;
+  font-size: var(--fs-14);
   margin: 10px 0;
 }
 .profile-card > p {
@@ -1961,7 +1964,7 @@ strong {
 .skill-list span {
   border: 1px solid var(--line);
   padding: 7px 11px;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 .profile-privacy {
   margin-top: 30px;
@@ -2057,10 +2060,10 @@ strong {
   gap: 5px;
 }
 .notification strong {
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .notification small {
-  font-size: 11px;
+  font-size: var(--fs-12);
   color: var(--muted);
 }
 .notification-icon {
@@ -2082,7 +2085,7 @@ strong {
   max-width: 820px;
 }
 .search-form > svg {
-  margin-inline: 8px;
+  margin-inline: var(--space-2);
 }
 .search-form input {
   flex: 1;
@@ -2110,7 +2113,7 @@ strong {
   max-width: 820px;
 }
 .search-results h2 {
-  font-size: 20px;
+  font-size: var(--fs-20);
   padding-bottom: 9px;
   border-bottom: 1px solid var(--line);
   margin-top: 33px;
@@ -2126,7 +2129,7 @@ strong {
   display: flex;
   gap: 13px;
   align-items: center;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .search-item svg:last-child {
   margin-inline-start: auto;
@@ -2137,7 +2140,7 @@ strong {
   border: 1px solid var(--line);
   border-radius: 999px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 .search-type + svg:last-child {
   margin-inline-start: 0;
@@ -2159,7 +2162,7 @@ strong {
 }
 .external-journey h2 {
   font:
-    800 30px "Manrope",
+    800 var(--fs-30) "Manrope",
     sans-serif;
 }
 .external-journey p {
@@ -2177,7 +2180,7 @@ strong {
 .admin-nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 22px;
+  gap: var(--space-3) 22px;
   margin-bottom: 27px;
 }
 .admin-nav-group {
@@ -2187,7 +2190,7 @@ strong {
 }
 .admin-nav-label {
   color: var(--muted);
-  font-size: 11px;
+  font-size: var(--fs-12);
   font-weight: 700;
   text-transform: uppercase;
 }
@@ -2227,13 +2230,13 @@ strong {
 }
 .admin-sidebar .admin-nav {
   display: grid;
-  gap: 16px;
+  gap: var(--space-4);
   margin-bottom: 0;
 }
 .admin-sidebar .admin-tabs {
   flex-direction: column;
   align-items: stretch;
-  gap: 4px;
+  gap: var(--space-1);
   overflow: visible;
 }
 .admin-sidebar .admin-tabs button {
@@ -2269,7 +2272,7 @@ strong {
   padding: 0;
   list-style: none;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 .admin-breadcrumb li + li::before {
   content: "/";
@@ -2323,7 +2326,7 @@ strong {
   border: 1px solid var(--line);
   border-radius: var(--radius-xs);
   padding: 1px 6px;
-  font-size: 11px;
+  font-size: var(--fs-12);
   font-family: inherit;
 }
 .admin-palette {
@@ -2401,11 +2404,11 @@ strong {
 }
 .admin-palette-box p {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 .chart-table {
   margin-block-start: 6px;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 .chart-table table {
   border-collapse: collapse;
@@ -2414,22 +2417,22 @@ strong {
 .chart-table th,
 .chart-table td {
   border-block-end: 1px solid var(--line);
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   text-align: start;
 }
 .kpi-meta {
-  font-size: 12px;
-  margin-block: 0 12px;
+  font-size: var(--fs-12);
+  margin-block: 0 var(--space-3);
 }
 .kpi-def {
   margin-block-start: 6px;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 .kpi-def p {
-  margin: 4px 0;
+  margin: var(--space-1) 0;
 }
 .admin-inbox h2 .unread-badge {
-  margin-inline-start: 8px;
+  margin-inline-start: var(--space-2);
 }
 /* COM-ADM-07: moderation lists (admin and member) and the restriction notice. */
 .moderation-list {
@@ -2444,8 +2447,8 @@ strong {
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 8px 14px;
-  padding: 12px 14px;
+  gap: var(--space-2) 14px;
+  padding: var(--space-3) 14px;
   border: 1px solid var(--line);
   border-inline-start: 4px solid var(--line);
   background: var(--surface);
@@ -2487,7 +2490,7 @@ strong {
   border-inline-start: 4px solid var(--brand-gold);
 }
 .toast-restricted p {
-  margin: 4px 0;
+  margin: var(--space-1) 0;
   overflow-wrap: anywhere;
 }
 .toast-restricted a {
@@ -2514,7 +2517,7 @@ strong {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 8px 14px;
+  gap: var(--space-2) 14px;
   padding: 10px 14px;
   border: 1px solid var(--line);
   border-inline-start-width: 4px;
@@ -2544,7 +2547,7 @@ strong {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap: var(--space-2) var(--space-3);
   margin-bottom: 14px;
   padding: 10px 14px;
   border: 1px solid var(--line);
@@ -2557,7 +2560,7 @@ strong {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 14px;
+  gap: var(--space-2) 14px;
   margin: 0 0 14px;
   padding: 10px 14px;
   border: 2px solid var(--accent);
@@ -2568,7 +2571,7 @@ strong {
 .preview-banner nav {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: var(--space-2) 14px;
 }
 .preview-banner a {
   color: var(--accent-dark);
@@ -2579,7 +2582,7 @@ strong {
 }
 .hub-section {
   margin: 0 0 18px;
-  padding: 12px;
+  padding: var(--space-3);
   border: 1px solid var(--line);
   border-radius: 10px;
   min-width: 0;
@@ -2590,7 +2593,7 @@ strong {
 }
 .hub-field {
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
   min-width: 0;
 }
 .hub-field [aria-invalid="true"] {
@@ -2627,14 +2630,14 @@ strong {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin: 12px 0;
+  margin: var(--space-3) 0;
 }
 .hub-versions {
   list-style: none;
   padding: 0;
   margin: 0;
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .stat-grid {
   display: grid;
@@ -2672,7 +2675,7 @@ strong {
   margin: 9px 0;
 }
 .admin-row strong {
-  font-size: 16px;
+  font-size: var(--fs-16);
 }
 .admin-row small {
   display: block;
@@ -2690,7 +2693,7 @@ strong {
   background: var(--soft);
   color: var(--ink);
   border: 1px solid var(--line);
-  padding: 8px 13px;
+  padding: var(--space-2) 13px;
 }
 .admin-form {
   margin: 0;
@@ -2722,7 +2725,7 @@ strong {
 .explore-card-top small {
   color: var(--muted);
   font:
-    800 12px "DM Sans",
+    800 var(--fs-12) "DM Sans",
     sans-serif;
 }
 .explore-card h2 {
@@ -2751,7 +2754,7 @@ strong {
   gap: 10px;
   padding: 18px;
   background: var(--soft);
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--muted);
   margin: 35px 0;
 }
@@ -2768,22 +2771,22 @@ strong {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
-  padding: 20px 24px;
+  padding: 20px var(--space-5);
 }
 .help-section h2 {
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
   font-size: 22px;
 }
 .help-section ul {
   margin: 0;
   padding-inline-start: 22px;
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   line-height: 1.7;
 }
 .help-section p {
   color: var(--muted);
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
 }
 .help-products {
   list-style: none;
@@ -2793,7 +2796,7 @@ strong {
 .help-products span {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   min-height: 44px;
   font-weight: 700;
 }
@@ -2815,7 +2818,7 @@ strong {
   color: var(--accent);
 }
 .not-found h1 {
-  font-size: 48px;
+  font-size: var(--fs-48);
 }
 .not-found p {
   color: var(--muted);
@@ -2835,6 +2838,7 @@ strong {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: var(--space-3);
 }
 .auth-form {
   margin: auto 0;
@@ -2845,10 +2849,10 @@ strong {
 }
 .auth-form h1 {
   font-size: clamp(45px, 4vw, 65px);
-  margin: 20px 0 12px;
+  margin: 20px 0 var(--space-3);
 }
 .auth-form > p {
-  font-size: 16px;
+  font-size: var(--fs-16);
   color: var(--muted);
   margin-bottom: 30px;
 }
@@ -2867,14 +2871,14 @@ strong {
 }
 .auth-switch {
   margin-top: 26px;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .auth-switch a {
   color: var(--accent-dark);
   font-weight: 800;
 }
 .auth-legal {
-  font-size: 11px !important;
+  font-size: var(--fs-12) !important;
   margin-top: 26px;
   color: var(--muted);
 }
@@ -2934,12 +2938,12 @@ strong {
 }
 .auth-art p {
   color: #c2d7c6;
-  font-size: 18px;
+  font-size: var(--fs-18);
 }
 .auth-art-names {
   margin-top: 55px;
   font:
-    700 11px "DM Sans",
+    700 var(--fs-12) "DM Sans",
     sans-serif;
   color: #bcd1bc;
   display: flex;
@@ -2993,9 +2997,6 @@ strong {
   .hero {
     gap: 25px;
   }
-  .hero h1 {
-    font-size: 66px;
-  }
   .persona-grid {
     grid-template-columns: repeat(2, 1fr);
   }
@@ -3039,9 +3040,6 @@ strong {
     grid-template-columns: 1fr;
     padding-block: 60px;
     gap: 50px;
-  }
-  .hero h1 {
-    font-size: clamp(51px, 10vw, 78px);
   }
   .hero-foot {
     margin-top: 35px;
@@ -3150,7 +3148,7 @@ strong {
     justify-content: center;
     flex-direction: column;
     gap: 3px;
-    font-size: 10px;
+    font-size: var(--fs-12);
     color: var(--muted);
     min-width: 65px;
   }
@@ -3179,7 +3177,7 @@ strong {
     width: calc(100% - 32px);
   }
   .brand-type {
-    font-size: 18px;
+    font-size: var(--fs-18);
   }
   .site-header-inner {
     gap: var(--space-2);
@@ -3188,14 +3186,13 @@ strong {
     gap: 1px;
   }
   .hero {
-    padding-block: 48px 65px;
+    padding-block: var(--space-7) 65px;
   }
   .hero h1 {
-    font-size: clamp(50px, 11.5vw, 66px);
     margin: 22px 0;
   }
   .hero-copy > p {
-    font-size: 16px;
+    font-size: var(--fs-16);
   }
   .hero-actions {
     flex-direction: column;
@@ -3203,9 +3200,6 @@ strong {
   }
   .section-head {
     display: block;
-  }
-  .section-head h2 {
-    font-size: 37px;
   }
   .section-head .text-link {
     margin-top: 17px;
@@ -3220,9 +3214,6 @@ strong {
   .persona-card p {
     min-height: auto;
   }
-  .philosophy-copy h2 {
-    font-size: 42px;
-  }
   .step {
     grid-template-columns: 42px 1fr;
   }
@@ -3232,18 +3223,12 @@ strong {
   .feature-grid {
     grid-template-rows: 400px 235px 235px;
   }
-  .integration h2 {
-    font-size: 41px;
-  }
   .cta-card {
     padding: 40px 25px;
   }
-  .cta-card h2 {
-    font-size: 44px;
-  }
   .cta-decor {
-    right: -25%;
-    font-size: 260px;
+    right: -10%;
+    font-size: 140px;
     bottom: -20%;
     top: auto;
   }
@@ -3262,11 +3247,8 @@ strong {
     gap: 10px;
     margin-top: 50px;
   }
-  .page-hero h1 {
-    font-size: 52px;
-  }
   .page-hero p {
-    font-size: 16px;
+    font-size: var(--fs-16);
   }
   .page-hero-icon {
     display: none;
@@ -3278,7 +3260,7 @@ strong {
     font-size: clamp(47px, 11vw, 65px);
   }
   .community-banner-title p {
-    font-size: 16px;
+    font-size: var(--fs-16);
   }
   .big-community-icon {
     display: none;
@@ -3333,7 +3315,10 @@ strong {
     flex-direction: column;
   }
   .topbar-crumb {
-    font-size: 10px;
+    font-size: var(--fs-12);
+  }
+  .topbar-crumb span {
+    padding: 0 var(--space-1);
   }
   .topbar-actions {
     gap: 1px;
@@ -3351,7 +3336,7 @@ strong {
   .post-actions button,
   .post-actions a {
     padding: 6px 5px;
-    font-size: 11px;
+    font-size: var(--fs-12);
   }
   .post-actions {
     justify-content: space-between;
@@ -3521,7 +3506,7 @@ strong {
   background: var(--surface);
   border: 1px solid var(--line);
   padding: 11px 14px;
-  margin: 0 8px 12px 0;
+  margin: 0 var(--space-2) var(--space-3) 0;
   display: inline-flex;
   gap: var(--space-3);
   align-items: center;
@@ -3546,7 +3531,7 @@ strong {
   border: 1px solid var(--line);
 }
 .message-list h2 {
-  font-size: 18px;
+  font-size: var(--fs-18);
   padding: 20px;
   margin: 0;
   border-bottom: 1px solid var(--line);
@@ -3570,7 +3555,7 @@ strong {
   font-size: 13px;
 }
 .message-peer small {
-  font-size: 10px;
+  font-size: var(--fs-12);
   color: var(--muted);
 }
 .message-thread {
@@ -3585,7 +3570,7 @@ strong {
   border-bottom: 1px solid var(--line);
 }
 .message-thread > header strong {
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .message-thread > header button {
   margin-inline-start: auto;
@@ -3615,10 +3600,10 @@ strong {
   margin: 0 0 5px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .message-bubble small {
-  font-size: 10px;
+  font-size: var(--fs-12);
   opacity: 0.65;
 }
 .message-compose {
@@ -3637,7 +3622,7 @@ strong {
 }
 .message-compose .button {
   min-height: 40px;
-  padding: 8px 13px;
+  padding: var(--space-2) 13px;
 }
 .message-thread > .empty {
   border: 0;
@@ -3679,9 +3664,19 @@ strong {
   line-height: 1;
 }
 .brand-type span {
-  font-size: 8px;
+  font-size: var(--fs-12);
   letter-spacing: 0.18em;
   margin: 0;
+}
+/* Phones: at the 12px minimum (was 8px) the lockup word no longer fits next
+   to the header actions (language, theme, avatar, menu) at 360px, so the
+   header and auth pages show the logo mark alone. The link keeps its
+   accessible name. */
+@media (max-width: 560px) {
+  .site-header .brand-type,
+  .auth-top .brand-type {
+    display: none;
+  }
 }
 .visual-logo {
   width: 108px;
@@ -3802,10 +3797,10 @@ strong {
   outline: 0;
 }
 .resource-count {
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--muted);
   font-weight: 700;
-  margin: 30px 0 16px;
+  margin: 30px 0 var(--space-4);
 }
 .resource-grid {
   display: grid;
@@ -3833,13 +3828,13 @@ strong {
   justify-content: space-between;
   color: var(--accent);
   font:
-    800 11px "DM Sans",
+    800 var(--fs-12) "DM Sans",
     "Tajawal",
     sans-serif;
   letter-spacing: 0.04em;
 }
 .resource-kind {
-  font-size: 11px;
+  font-size: var(--fs-12);
   color: var(--muted);
   font-weight: 800;
   margin-top: 29px;
@@ -3849,7 +3844,7 @@ strong {
   margin: 10px 0 10px;
 }
 .resource-card p {
-  font-size: 14px;
+  font-size: var(--fs-14);
   color: var(--muted);
   margin-bottom: var(--space-5);
 }
@@ -3872,7 +3867,7 @@ strong {
   display: flex;
   gap: 25px;
   color: var(--accent);
-  font-size: 11px;
+  font-size: var(--fs-12);
   font-weight: 800;
   letter-spacing: 0.05em;
 }
@@ -3895,12 +3890,12 @@ strong {
 }
 .step-number {
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
 }
 .resource-reading li h3 {
   font-size: 22px;
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
 }
 .resource-reading li p {
   color: var(--muted);
@@ -3942,13 +3937,13 @@ strong {
   border-bottom: 1px solid var(--line);
   padding: 18px 0;
   font-weight: 800;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .reading-note {
   background: var(--soft);
   padding: 20px;
   margin-top: 25px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   line-height: 1.7;
   color: var(--muted);
 }
@@ -3980,7 +3975,7 @@ strong {
   gap: 19px;
   list-style: none;
   cursor: pointer;
-  padding: 24px 4px;
+  padding: var(--space-5) var(--space-1);
   font-weight: 800;
   font-size: 17px;
 }
@@ -3990,7 +3985,7 @@ strong {
 .faq-list summary span {
   color: var(--accent);
   font:
-    800 11px "DM Sans",
+    800 var(--fs-12) "DM Sans",
     sans-serif;
   min-width: 26px;
 }
@@ -4043,7 +4038,7 @@ strong {
   font-size: 15px;
 }
 .activity-item small {
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--muted);
 }
 .activity-item > svg {
@@ -4058,13 +4053,13 @@ strong {
   color: var(--accent);
   padding: 10px 18px;
   font-weight: 800;
-  margin: 12px auto 25px;
+  margin: var(--space-3) auto 25px;
 }
 .onboarding-panel {
   border: 1px solid var(--line);
   background: var(--surface);
   padding: 25px;
-  margin: 24px 0 28px;
+  margin: var(--space-5) 0 28px;
 }
 .onboarding-top {
   display: flex;
@@ -4097,7 +4092,7 @@ strong {
   gap: 10px;
   padding: 13px;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 .onboarding-steps a:hover {
   border-color: var(--accent);
@@ -4111,7 +4106,7 @@ strong {
   background: var(--soft);
   color: var(--accent);
   font:
-    800 11px "DM Sans",
+    800 var(--fs-12) "DM Sans",
     sans-serif;
 }
 .onboarding-steps a.done > span {
@@ -4156,7 +4151,7 @@ strong {
   display: grid;
   gap: 9px;
   font-weight: 800;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .post-edit-wrap textarea {
   min-height: 130px;
@@ -4186,7 +4181,7 @@ strong {
   color: var(--muted);
 }
 .contact-side .text-link {
-  margin: 12px 0 28px;
+  margin: var(--space-3) 0 28px;
 }
 .contact-note {
   display: flex;
@@ -4225,7 +4220,7 @@ strong {
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--ink);
-  padding: 12px 13px;
+  padding: var(--space-3) 13px;
   min-height: 46px;
 }
 .contact-panel textarea {
@@ -4252,7 +4247,7 @@ strong {
   color: var(--accent);
 }
 .contact-success h2 {
-  font-size: 30px;
+  font-size: var(--fs-30);
   margin: 15px 0;
 }
 .contact-success p {
@@ -4331,7 +4326,7 @@ strong {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
-  padding-top: 48px;
+  padding-top: var(--space-7);
   padding-bottom: 30px;
 }
 .experience-card {
@@ -4371,7 +4366,7 @@ strong {
   align-items: center;
   color: var(--muted);
   font:
-    700 12px/1 "DM Sans",
+    700 var(--fs-12)/1 "DM Sans",
     sans-serif;
   letter-spacing: 0.12em;
 }
@@ -4414,14 +4409,14 @@ strong {
 }
 .experience-flow span {
   font:
-    700 12px/1 "DM Sans",
+    700 var(--fs-12)/1 "DM Sans",
     sans-serif;
   color: var(--accent);
 }
 .experience-flow strong {
   display: block;
-  font-size: 20px;
-  margin: 16px 0 8px;
+  font-size: var(--fs-20);
+  margin: var(--space-4) 0 var(--space-2);
 }
 .experience-flow p {
   color: var(--muted);
@@ -4474,8 +4469,8 @@ strong {
   border-color: var(--ink);
 }
 .pricing-toolbar button span {
-  font-size: 11px;
-  margin-inline-start: 8px;
+  font-size: var(--fs-12);
+  margin-inline-start: var(--space-2);
   color: var(--accent);
 }
 /* On the active (filled) button the accent label sat on --ink: 2.9:1 light,
@@ -4494,7 +4489,7 @@ strong {
   position: relative;
   display: flex;
   flex-direction: column;
-  padding: 28px 24px;
+  padding: 28px var(--space-5);
   border: 1px solid var(--line);
   border-radius: var(--radius-xl);
   background: var(--surface);
@@ -4517,12 +4512,12 @@ strong {
   background: var(--accent);
   color: #fff;
   padding: 6px 10px;
-  font-size: 11px;
+  font-size: var(--fs-12);
   font-weight: 800;
 }
 .pricing-card h2 {
   font-size: 34px;
-  margin: 16px 0 10px;
+  margin: var(--space-4) 0 10px;
 }
 .pricing-card > p {
   min-height: 84px;
@@ -4533,7 +4528,7 @@ strong {
   display: flex;
   align-items: flex-end;
   gap: 7px;
-  margin: 20px 0 4px;
+  margin: 20px 0 var(--space-1);
 }
 .price-line strong {
   font-size: 32px;
@@ -4546,7 +4541,7 @@ strong {
 .pricing-card ul {
   list-style: none;
   padding: 0;
-  margin: 24px 0;
+  margin: var(--space-5) 0;
   display: grid;
   gap: var(--space-3);
   flex: 1;
@@ -4659,7 +4654,7 @@ strong {
   color: var(--accent);
 }
 .billing-plan span {
-  font-size: 11px;
+  font-size: var(--fs-12);
   letter-spacing: 0.12em;
   color: var(--muted);
 }
@@ -4684,7 +4679,7 @@ strong {
 .status-pill {
   border-radius: 999px;
   padding: 7px 11px;
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 800;
   background: var(--soft);
 }
@@ -4732,7 +4727,7 @@ strong {
   background: var(--surface);
   color: var(--ink);
   padding: var(--space-3);
-  margin: 12px 0;
+  margin: var(--space-3) 0;
 }
 .activity-item > a {
   display: flex;
@@ -4766,7 +4761,7 @@ strong {
     top: 74px;
     z-index: 5;
     background: var(--bg);
-    padding: 8px 0;
+    padding: var(--space-2) 0;
   }
   .pricing-toolbar button {
     padding: 10px 13px;
@@ -4865,7 +4860,7 @@ strong {
   font-weight: 800;
 }
 .perks-value-panel > strong {
-  margin: 8px 0 2px;
+  margin: var(--space-2) 0 2px;
   color: #f4c45d;
   font-size: clamp(2.2rem, 3.8vw, 4rem);
   letter-spacing: -0.06em;
@@ -4886,7 +4881,7 @@ strong {
   gap: var(--space-2);
 }
 .perks-brand-row b {
-  padding: 11px 12px;
+  padding: 11px var(--space-3);
   border: 1px solid rgba(255, 255, 255, 0.15);
   border-radius: 10px;
   background: rgba(0, 0, 0, 0.13);
@@ -4913,12 +4908,12 @@ strong {
 }
 .perks-access-banner span {
   color: #8b6c22;
-  font-size: 0.74rem;
+  font-size: var(--fs-12);
   font-weight: 900;
   letter-spacing: 0.12em;
 }
 .perks-access-banner h2 {
-  margin: 4px 0;
+  margin: var(--space-1) 0;
   font-size: 1.22rem;
 }
 .perks-access-banner p {
@@ -4953,7 +4948,7 @@ strong {
   border-radius: 999px;
   color: #fff;
   background: var(--accent);
-  font-size: 0.74rem;
+  font-size: var(--fs-12);
 }
 .perks-toolbar {
   display: flex;
@@ -4991,7 +4986,7 @@ strong {
 }
 .perks-search input {
   width: 100%;
-  padding: 12px 0;
+  padding: var(--space-3) 0;
   border: 0;
   color: var(--ink);
   background: transparent;
@@ -5051,12 +5046,12 @@ strong {
   border-radius: 13px;
   color: var(--accent);
   background: var(--soft);
-  font-size: 1.25rem;
+  font-size: var(--fs-20);
   font-weight: 900;
 }
 .perk-featured {
   margin-inline-start: auto;
-  padding: 6px 8px;
+  padding: 6px var(--space-2);
   border-radius: 999px;
   color: #745712 !important;
   background: #f4dfa6;
@@ -5067,13 +5062,13 @@ strong {
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  margin: 22px 0 16px;
+  margin: 22px 0 var(--space-4);
   padding: 14px 0;
   border-block: 1px solid var(--line);
 }
 .perk-card-value span {
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: var(--fs-12);
   font-weight: 700;
   text-transform: uppercase;
 }
@@ -5102,7 +5097,7 @@ strong {
   border-radius: 999px;
   color: var(--muted);
   background: var(--soft);
-  font-size: 0.72rem;
+  font-size: var(--fs-12);
   font-weight: 700;
 }
 .perk-source.usam {
@@ -5154,7 +5149,7 @@ strong {
 }
 .perk-applications-list h2 {
   margin: 3px 0;
-  font-size: 1rem;
+  font-size: var(--fs-16);
 }
 .perk-applications-list span,
 .perk-applications-list small {
@@ -5270,9 +5265,9 @@ strong {
   gap: 7px;
 }
 .admin-perk-actions button {
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
 }
-@media (max-width: 1180px) {
+@media (max-width: 1150px) {
   .perks-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -5371,19 +5366,19 @@ strong {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: 12px 14px;
+  padding: var(--space-3) 14px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface);
 }
 .session-row strong {
   display: block;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .session-row small {
   /* --muted: 5.6:1 on the light surface (the 55% ink mix was 3.7:1). */
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 .session-current {
   color: var(--accent);
@@ -5445,7 +5440,7 @@ strong {
 .audit-row {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 4px 16px;
+  gap: var(--space-1) var(--space-4);
   padding: 10px 14px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -5458,7 +5453,7 @@ strong {
 .audit-row small {
   grid-column: 1 / -1;
   color: color-mix(in srgb, var(--ink) 50%, transparent);
-  font-size: 11px;
+  font-size: var(--fs-12);
 }
 /* COM-ADM-01: audit filters and the read-only role table. */
 .audit-filters {
@@ -5485,7 +5480,7 @@ strong {
 .roles-table th,
 .roles-table td {
   border-block-end: 1px solid var(--line);
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   text-align: start;
   vertical-align: top;
 }
@@ -5541,11 +5536,11 @@ strong {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 10px 16px;
+  padding: 10px var(--space-4);
   background: var(--soft);
   color: var(--accent-dark);
   border-bottom: 1px solid var(--line);
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 700;
   text-align: center;
 }
@@ -5566,7 +5561,7 @@ strong {
 
 .chip-link {
   display: inline-block;
-  padding: 6px 12px;
+  padding: 6px var(--space-3);
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--surface);
@@ -5582,7 +5577,7 @@ strong {
 
 .mfa-secret {
   display: block;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--surface);
@@ -5591,8 +5586,8 @@ strong {
   user-select: all;
 }
 .mfa-codes {
-  margin: 8px 0 0;
-  padding: 10px 12px;
+  margin: var(--space-2) 0 0;
+  padding: 10px var(--space-3);
   border-radius: 10px;
   background: var(--surface);
   columns: 2;
@@ -5610,7 +5605,7 @@ strong {
   place-items: center;
   background: var(--accent);
   color: var(--surface, #fff);
-  font-size: 11px;
+  font-size: var(--fs-12);
   font-weight: 700;
   line-height: 1;
 }
@@ -5627,7 +5622,7 @@ strong {
 }
 .load-older {
   align-self: center;
-  margin: 6px auto 12px;
+  margin: 6px auto var(--space-3);
 }
 .danger-zone {
   margin-top: var(--space-4);
@@ -5653,7 +5648,7 @@ strong {
 .post-images {
   display: grid;
   gap: 6px;
-  margin: 4px 0 12px;
+  margin: var(--space-1) 0 var(--space-3);
   border-radius: 14px;
   overflow: hidden;
 }
@@ -5705,8 +5700,8 @@ strong {
 }
 .compose-images .icon-btn {
   position: absolute;
-  inset-block-start: 4px;
-  inset-inline-end: 4px;
+  inset-block-start: var(--space-1);
+  inset-inline-end: var(--space-1);
   width: 24px;
   height: 24px;
   background: var(--surface);
@@ -5766,7 +5761,7 @@ strong {
   border: 1px solid var(--line);
   background: transparent;
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--fs-12);
   padding: var(--space-1) var(--space-2);
   min-height: 28px;
 }
@@ -5784,7 +5779,7 @@ strong {
 .emoji-opt {
   border: 0;
   background: transparent;
-  font-size: 20px;
+  font-size: var(--fs-20);
   line-height: 1;
   min-height: 32px;
   padding: 0;
@@ -5797,7 +5792,7 @@ strong {
 .emoji-empty {
   margin: 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 .emoji-note {
   position: absolute;
@@ -5810,7 +5805,7 @@ strong {
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 /* Organization analytics */
 .org-analytics {
@@ -5819,8 +5814,8 @@ strong {
   gap: var(--space-3);
 }
 .org-analytics h3 {
-  margin: 4px 0 0;
-  font-size: 14px;
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-14);
 }
 .org-bars {
   display: grid;
@@ -5848,18 +5843,18 @@ strong {
 }
 .org-bar small {
   color: var(--muted);
-  font-size: 10px;
+  font-size: var(--fs-12);
 }
 .org-bar b {
-  font-size: 11px;
+  font-size: var(--fs-12);
 }
 .auth-divider {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  margin: 18px 0 12px;
+  margin: 18px 0 var(--space-3);
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 .auth-divider::before,
 .auth-divider::after {
@@ -5873,32 +5868,32 @@ strong {
   gap: 10px;
 }
 /* Promo codes */
-.coupon-field { display: grid; gap: 6px; margin: 12px 0; }
-.coupon-row { display: flex; gap: 8px; margin-top: 6px; }
+.coupon-field { display: grid; gap: 6px; margin: var(--space-3) 0; }
+.coupon-row { display: flex; gap: var(--space-2); margin-top: 6px; }
 .coupon-row input { flex: 1; min-width: 0; text-transform: uppercase; }
 .coupon-applied {
-  display: flex; align-items: center; gap: 8px; margin: 12px 0; padding: 10px 12px;
+  display: flex; align-items: center; gap: var(--space-2); margin: var(--space-3) 0; padding: 10px var(--space-3);
   border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
   border-radius: 12px; background: color-mix(in srgb, var(--accent) 8%, var(--surface));
 }
 .coupon-applied span { flex: 1; }
-.coupon-plans { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
-.coupon-plans legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
+.coupon-plans { border: 1px solid var(--line); border-radius: 12px; padding: 10px var(--space-3); display: flex; flex-wrap: wrap; gap: 6px var(--space-4); }
+.coupon-plans legend { font-size: var(--fs-12); color: var(--muted); padding: 0 var(--space-1); }
 .coupon-row-admin { flex-wrap: wrap; }
-.coupon-redemptions { flex-basis: 100%; display: grid; gap: 4px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.coupon-redemptions { flex-basis: 100%; display: grid; gap: var(--space-1); padding-top: var(--space-2); border-top: 1px dashed var(--line); }
 
 /* Admin analytics */
 .analytics-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .analytics-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin: 14px 0; }
 .analytics-charts h3, .analytics-panel h3 { margin: 0 0 6px; font-size: 13px; }
-.analytics-bars { display: flex; align-items: flex-end; gap: 2px; block-size: 110px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; }
+.analytics-bars { display: flex; align-items: flex-end; gap: 2px; block-size: 110px; padding: var(--space-2); border: 1px solid var(--line); border-radius: 12px; }
 .analytics-bars span { flex: 1; min-inline-size: 2px; border-radius: 3px 3px 1px 1px; background: var(--accent); }
-.analytics-funnel { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.analytics-funnel { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: var(--space-2); margin-bottom: 14px; }
 .analytics-funnel div { display: grid; gap: 2px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
-.analytics-funnel strong { font-size: 20px; }
+.analytics-funnel strong { font-size: var(--fs-20); }
 .analytics-funnel small { color: var(--muted); }
 .analytics-segments { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
-.analytics-seg-row { display: grid; grid-template-columns: 1fr 2fr auto; align-items: center; gap: 8px; font-size: 13px; padding: 3px 0; }
+.analytics-seg-row { display: grid; grid-template-columns: 1fr 2fr auto; align-items: center; gap: var(--space-2); font-size: 13px; padding: 3px 0; }
 .analytics-seg-bar { block-size: 8px; border-radius: 99px; background: var(--soft); overflow: hidden; }
 .analytics-seg-bar i { display: block; block-size: 100%; background: var(--accent); }
 
@@ -5915,7 +5910,7 @@ html[lang="ar"] *:not(kbd)::after {
 /* Motion PR 7: Arabic headings get room for their marks (line-height 1.3
    or more). Letter-spacing is already normal above. */
 html[lang="ar"] :is(h1, h2, h3, h4) {
-  line-height: 1.3;
+  line-height: var(--lh-heading);
 }
 /* FE-10 first-run tour. Reduced motion is handled by the global rule. */
 .tour-overlay {
@@ -5924,7 +5919,7 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 16px;
+  padding: var(--space-4);
   background: rgba(3, 18, 16, 0.58);
   animation: usam-fade-in var(--usam-motion-duration-dialog) var(--usam-motion-easing-standard) backwards;
 }
@@ -5932,7 +5927,7 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   width: min(100%, 440px);
   max-height: 100%;
   overflow-y: auto;
-  padding: 24px;
+  padding: var(--space-5);
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--line);
@@ -5940,12 +5935,12 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   box-shadow: var(--shadow-lg);
 }
 .tour-card h2 {
-  margin: 4px 0 8px;
+  margin: var(--space-1) 0 var(--space-2);
 }
 .tour-count {
   margin: 0;
   color: var(--muted);
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 700;
 }
 .tour-actions {
@@ -5981,8 +5976,8 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 .compose-image-alt {
   width: 100%;
   min-height: 32px;
-  padding: 4px 8px;
-  font-size: 12px;
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--fs-12);
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
@@ -5993,7 +5988,7 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-block: 16px;
+  margin-block: var(--space-4);
 }
 
 /* Landing testimonials and partner logos (src/landing/Testimonials.jsx). */
@@ -6008,7 +6003,7 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 .testimonial {
   margin: 0;
   height: 100%;
-  padding: 24px;
+  padding: var(--space-5);
   background: var(--surface);
   border: 1px solid var(--line);
   display: flex;
@@ -6025,7 +6020,7 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 .testimonial figcaption {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
 }
 .testimonial figcaption img {
   border-radius: 50%;
@@ -6066,8 +6061,8 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   inset-inline-start: 0;
   top: 100%;
   z-index: 20;
-  margin: 4px 0 0;
-  padding: 4px 0;
+  margin: var(--space-1) 0 0;
+  padding: var(--space-1) 0;
   list-style: none;
   min-width: 240px;
   max-width: 100%;
@@ -6077,9 +6072,9 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 }
 .mention-list li {
   display: flex;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: baseline;
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   cursor: pointer;
 }
 .mention-list li.active,
@@ -6094,7 +6089,7 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 /* Admin Reports: the text of a held new-member post. */
 .admin-held-post {
   margin: 6px 0 0;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   background: var(--soft);
   color: var(--ink);
   white-space: pre-wrap;
@@ -6103,7 +6098,7 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 /* Polls in posts. Logical properties keep Arabic (RTL) and English (LTR) correct. */
 .poll-card,
 .poll-compose {
-  margin-block: 12px;
+  margin-block: var(--space-3);
   padding: 14px;
   border: 1px solid var(--line);
   background: var(--surface);
@@ -6112,7 +6107,7 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 .poll-card fieldset,
 .poll-compose {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   min-inline-size: 0;
 }
 .poll-card fieldset {
@@ -6121,7 +6116,7 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   border: 0;
 }
 .poll-question {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
   padding: 0;
   font-size: 15px;
   font-weight: 700;
@@ -6149,11 +6144,11 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 .poll-row {
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   font-size: 13px;
 }
 .poll-bar {
-  margin-block-start: 4px;
+  margin-block-start: var(--space-1);
   block-size: 8px;
   background: var(--line);
 }
@@ -6169,23 +6164,23 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-3);
   margin-block-start: 10px;
 }
 .poll-note {
-  margin: 8px 0 0;
+  margin: var(--space-2) 0 0;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-12);
 }
 .poll-compose-option {
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
 }
 .poll-compose input[type="text"],
 .poll-compose input[type="datetime-local"] {
   inline-size: 100%;
   min-block-size: 40px;
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--ink);
@@ -6201,8 +6196,8 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 .member-tag {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding-inline: 8px;
+  gap: var(--space-1);
+  padding-inline: var(--space-2);
   padding-block: 2px;
   border-radius: 999px;
   font-size: 0.8rem;
@@ -6224,14 +6219,14 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 .member-tag-blue { background: #bfdbfe; }
 .member-tag-purple { background: #e9d5ff; }
 .tag-manager {
-  margin-block: 8px;
+  margin-block: var(--space-2);
 }
 .tag-manager-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
-  padding-block: 4px;
+  padding-block: var(--space-1);
 }
 /* Community admin pages (src/admin/communities/). Existing tokens only; logical properties for RTL. */
 .comm-admin {
@@ -6272,17 +6267,17 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 .comm-table {
   inline-size: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--fs-14);
 }
 .comm-table th,
 .comm-table td {
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   text-align: start;
   vertical-align: top;
   border-block-end: 1px solid var(--line);
 }
 .comm-table thead th {
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--muted);
   white-space: nowrap;
 }
@@ -6297,12 +6292,12 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 }
 .comm-badge {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 2px var(--space-2);
   margin-inline-end: 6px;
   border: 1px solid var(--line);
   background: var(--soft);
   color: var(--ink);
-  font-size: 12px;
+  font-size: var(--fs-12);
   font-weight: 700;
 }
 .comm-badge.is-off {
@@ -6325,7 +6320,7 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 }
 .comm-excerpt {
   display: block;
-  margin-block-start: 4px;
+  margin-block-start: var(--space-1);
   overflow-wrap: anywhere;
 }
 .comm-filters {
@@ -6346,14 +6341,14 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--ink);
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   min-block-size: 44px;
   min-inline-size: 0;
 }
 .comm-filters .comm-check {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .comm-filters .comm-check input {
   min-block-size: 0;
@@ -6441,7 +6436,7 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   border: 1px solid var(--line);
   background: var(--surface);
 }
@@ -6463,7 +6458,7 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--ink);
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   min-block-size: 44px;
 }
 .comm-test-result ul {
@@ -6473,7 +6468,7 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
 @media (max-width: 600px) {
   .comm-table th,
   .comm-table td {
-    padding: 8px;
+    padding: var(--space-2);
   }
   .comm-actions .button {
     padding-inline: 10px;
@@ -6561,7 +6556,7 @@ html[data-theme="dark"][data-accent="rust"] { --accent: #f0a58c; --accent-dark: 
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--ink);
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   min-block-size: 44px;
 }
 .settings-field textarea {
@@ -6589,13 +6584,13 @@ html[data-theme="dark"][data-accent="rust"] { --accent: #f0a58c; --accent-dark: 
 }
 .settings-accents {
   border: 1px solid var(--line);
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   min-inline-size: 0;
 }
 .accent-option span {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .accent-swatch {
   display: inline-block;
@@ -6610,9 +6605,9 @@ html[data-theme="dark"][data-accent="rust"] { --accent: #f0a58c; --accent-dark: 
 }
 .flag-roles {
   border: 1px solid var(--line);
-  padding: 8px 12px;
+  padding: var(--space-2) var(--space-3);
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
   min-inline-size: 0;
 }
 .flag-form {

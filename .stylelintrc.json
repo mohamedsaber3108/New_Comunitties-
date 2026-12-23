@@ -1,0 +1,15 @@
+{
+  "rules": {
+    "declaration-property-value-disallowed-list": [
+      {
+        "font-size": ["/(?<!var\\([^)]*)\\b\\d+(\\.\\d+)?px/"],
+        "/^font$/": ["/(?<!var\\([^)]*)\\b\\d+(\\.\\d+)?px/"],
+        "/^(margin|padding)(-(top|right|bottom|left|block|inline)(-(start|end))?)?$/": ["/(?<!var\\([^)]*)\\b\\d+(\\.\\d+)?px/"],
+        "/^(gap|row-gap|column-gap)$/": ["/(?<!var\\([^)]*)\\b\\d+(\\.\\d+)?px/"]
+      },
+      {
+        "message": "Use a design token (--fs-*, --space-*) from src/styles/tokens.css instead of a raw px value. See docs/DESIGN_SYSTEM.md."
+      }
+    ]
+  }
+}

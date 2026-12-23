@@ -7,6 +7,11 @@ test("robots.txt points at the sitemap", async ({ request }) => {
   const body = await res.text();
   expect(body).toContain("Sitemap:");
   expect(body).toContain("Disallow: /admin");
+  // Member-only pages are not indexed; /members, /mentors and /messages-style pages are not caught by a loose prefix.
+  expect(body).toContain("Disallow: /me/");
+  expect(body).toContain("Disallow: /me$");
+  expect(body).not.toMatch(/^Disallow: \/me$/m);
+  for (const old of ["/activity", "/participation", "/my-events", "/my-submissions"]) expect(body).toContain(`Disallow: ${old}`);
 });
 
 test("sitemap.xml lists public pages, not admin", async ({ request }) => {
@@ -16,6 +21,8 @@ test("sitemap.xml lists public pages, not admin", async ({ request }) => {
   const body = await res.text();
   expect(body).toContain("/pricing");
   expect(body).not.toContain("/admin");
+  // Signed-in pages and the old redirecting addresses are never listed.
+  for (const p of ["/me", "/me/activity", "/activity", "/participation", "/my-events", "/my-submissions", "/offers"]) expect(body).not.toContain(`${p}</loc>`);
 });
 
 test("favicon and og:image resolve", async ({ page, request }) => {

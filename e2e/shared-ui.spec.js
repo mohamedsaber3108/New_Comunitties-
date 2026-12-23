@@ -141,12 +141,13 @@ test("Tabs (admin) in Arabic (RTL): the arrows are mirrored", async ({ browser }
   }
 });
 
-test("Tabs (participation): tablist, selected tab, arrows, panel and Back", async ({ browser }) => {
+test("Tabs (/me/activity): tablist, selected tab, arrows, panel and Back", async ({ browser }) => {
   test.setTimeout(90_000);
   const { ctx, page } = await person(browser, "member");
   try {
-    await page.goto("/participation");
-    const list = page.getByRole("tablist", { name: "Participation sections" });
+    // /participation is now a set of tabs of /me/activity.
+    await page.goto("/me/activity?tab=groups");
+    const list = page.getByRole("tablist", { name: "Activity sections" });
     await expect(list.getByRole("tab", { selected: true })).toHaveText("Groups & chapters");
     await expect(page.getByRole("tabpanel")).toBeVisible();
     await checkArrows(page, list, "ArrowRight", "ArrowLeft");

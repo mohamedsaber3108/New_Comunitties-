@@ -20,8 +20,9 @@ const GROUPS = {
   member: {
     role: null,
     signedIn: true,
-    // /participation: the shared Tabs (COM-SHC-02).
-    pages: ["/home", "/feed", "/events", "/checkout/plus?cycle=monthly", "/settings", "/messages", "/search", "/members?q=a&community=launchpad&sort=name", "/participation"],
+    // /me/activity: the shared Tabs (COM-SHC-02), with the old /participation panels. The catalogue pages
+    // (/pricing, /communities, /perks, /programs) open inside the app shell for a member.
+    pages: ["/home", "/feed", "/events", "/checkout/plus?cycle=monthly", "/settings", "/messages", "/search", "/members?q=a&community=launchpad&sort=name", "/me/activity", "/me/activity?tab=groups", "/pricing", "/communities", "/communities/launchpad", "/perks", "/programs"],
   },
   // ?tab=audit: the shared Tabs with a tab other than the first open (COM-SHC-02).
   admin: {

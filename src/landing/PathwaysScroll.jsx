@@ -6,6 +6,7 @@ import { m } from "motion/react";
 import { MotionProvider, Tilt, motionTokens, useMedia, useMotionPrefs, useMotionTier } from "../motion/index.js";
 import "./pathways.css";
 import { scrollToY } from "./useLenis.js";
+import { ICON } from "../styles/icons.js";
 
 // Landing Acts 2 and 3. Loaded lazily (own chunk with GSAP).
 //
@@ -209,7 +210,7 @@ function PathwayCard({ L, p, stats, state }) {
         <>
           <div className="pathway-top">
             <span className="pathway-icon" aria-hidden="true">
-              <Icon size={22} />
+              <Icon size={ICON.md} />
             </span>
             <span className="pathway-num" aria-hidden="true">
               {p.num}

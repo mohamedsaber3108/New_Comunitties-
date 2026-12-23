@@ -30,7 +30,7 @@
 .au-filters {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 12px;
+  gap: var(--space-3);
   align-items: end;
   margin-block-end: var(--space-3, 12px);
 }
@@ -54,7 +54,7 @@
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--ink);
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   min-height: 44px;
   max-inline-size: 100%;
   inline-size: 100%;
@@ -66,7 +66,7 @@
 .au-presets {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
   margin-block-end: var(--space-3, 12px);
 }
@@ -77,12 +77,12 @@
 .au-table th,
 .au-table td {
   text-align: start;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   border-block-end: 1px solid var(--line);
   vertical-align: top;
 }
 .au-table th {
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--muted);
 }
 .au-cards {
@@ -97,16 +97,16 @@
   background: var(--surface);
   padding: 14px;
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
   overflow-wrap: anywhere;
 }
 .au-pill {
   display: inline-block;
-  padding: 2px 8px;
+  padding: 2px var(--space-2);
   border: 1px solid var(--line);
   background: var(--soft);
-  font-size: 12px;
-  margin-inline-end: 4px;
+  font-size: var(--fs-12);
+  margin-inline-end: var(--space-1);
 }
 .au-pill-warn {
   border-color: #b45309;
@@ -121,7 +121,7 @@
 .au-form,
 .au-panel {
   display: grid;
-  gap: 16px;
+  gap: var(--space-4);
   max-inline-size: 760px;
 }
 .au-grid {
@@ -156,7 +156,7 @@
 .au-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .au-actions button,
 .au-bar .button,
@@ -166,7 +166,7 @@
 .au-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: var(--space-2) var(--space-4);
   align-items: center;
 }
 .au-head h2 {
@@ -175,7 +175,7 @@
 }
 .au-list {
   display: grid;
-  gap: 8px;
+  gap: var(--space-2);
   padding: 0;
   margin: 0;
   list-style: none;
@@ -183,9 +183,9 @@
 .au-list li {
   border: 1px solid var(--line);
   background: var(--surface);
-  padding: 12px;
+  padding: var(--space-3);
   display: grid;
-  gap: 4px;
+  gap: var(--space-1);
   overflow-wrap: anywhere;
 }
 .au-list small,
@@ -194,7 +194,7 @@
 }
 .au-mono {
   font-family: ui-monospace, monospace;
-  font-size: 12px;
+  font-size: var(--fs-12);
   direction: ltr;
   unicode-bidi: plaintext;
   white-space: pre-wrap;
@@ -208,13 +208,13 @@
 .au-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--space-2);
   align-items: center;
 }
 .au-notice {
   border: 1px solid var(--line);
   background: var(--soft);
-  padding: 12px 14px;
+  padding: var(--space-3) 14px;
 }
 .au-notice-ok {
   border-color: #15803d;
@@ -230,8 +230,8 @@
 }
 .au-bulkbar {
   display: grid;
-  gap: 8px;
-  padding: 12px 14px;
+  gap: var(--space-2);
+  padding: var(--space-3) 14px;
   border: 2px solid var(--ink);
   background: var(--soft);
   position: sticky;
@@ -239,7 +239,7 @@
   z-index: 5;
 }
 .au-waiting p {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
 }
 .au-dialog {
   display: grid;
@@ -259,20 +259,20 @@
   border: 1px solid var(--line);
   background: var(--bg);
   color: var(--ink);
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   min-height: 44px;
   max-inline-size: 100%;
   inline-size: 100%;
   box-sizing: border-box;
 }
 .au-dialog input[type="file"] {
-  padding: 8px;
+  padding: var(--space-2);
 }
 .au-stepup {
   display: grid;
   gap: 10px;
   margin: 0;
-  padding: 10px 12px;
+  padding: 10px var(--space-3);
   border: 1px solid var(--line);
   min-inline-size: 0;
 }
