@@ -12,9 +12,9 @@
 - TASK-005 — Persist rate limiting; owner=Backend/Security; priority=P0; acceptance=linked feature test and evidence.
 - TASK-006 — Generate OpenAPI; owner=Backend/Security; priority=P0; acceptance=linked feature test and evidence.
 - TASK-007 — Add request IDs; owner=Backend/Security; priority=P0; acceptance=linked feature test and evidence.
-- TASK-008 — Verify Paymob merchant eligibility; owner=Backend/Security; priority=P0; acceptance=linked feature test and evidence.
+- TASK-008 — Verify the payment gateway merchant eligibility; owner=Backend/Security; priority=P0; acceptance=linked feature test and evidence.
 - TASK-009 — Implement hosted checkout adapter; owner=Backend/Security; priority=P0; acceptance=linked feature test and evidence.
-- TASK-010 — Verify Paymob HMAC webhook; owner=Backend/Security; priority=P0; acceptance=linked feature test and evidence.
+- TASK-010 — Verify the payment gateway HMAC webhook; owner=Backend/Security; priority=P0; acceptance=linked feature test and evidence.
 - TASK-011 — Deduplicate webhook events; owner=Backend/Security; priority=P0; acceptance=linked feature test and evidence.
 - TASK-012 — Add reconciliation report; owner=Backend/Security; priority=P0; acceptance=linked feature test and evidence.
 - TASK-013 — Approve refund policy; owner=Backend/Security; priority=P0; acceptance=linked feature test and evidence.

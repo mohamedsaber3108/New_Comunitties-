@@ -70,7 +70,8 @@ function CompDialog({ onClose, onDone }) {
   const [planCode, setPlanCode] = useState("");
   const [cycle, setCycle] = useState("monthly");
   const [months, setMonths] = useState(1);
-  const list = plans.data?.items || [];
+  // A plan with no price for the chosen cycle cannot be granted (the server refuses it).
+  const list = (plans.data?.items || []).filter((p) => (cycle === "yearly" ? p.yearlyAvailable : p.monthlyAvailable));
   const plan = list.find((p) => p.code === planCode);
   const price = plan ? (cycle === "yearly" ? plan.yearlyEgp : plan.monthlyEgp) : 0;
   const paid = price > 0;

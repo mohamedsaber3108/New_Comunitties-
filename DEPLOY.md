@@ -88,7 +88,7 @@ Before release, an owner decision: keep `REQUIRE_ADMIN_MFA=true` in the live env
 
 ## Bank of Alexandria card payments (MPGS)
 
-Card payments use the bank's Mastercard Payment Gateway (MPGS), Hosted Checkout. The member types the card on the bank's page, never on ours. Paymob is removed. The code is built but **off** (`PAYMENTS_ENABLED=false`) until you finish this section. Migration `0026_mpgs_payments` (additive: one new column, one new table `PaymentRefunds`) runs with the normal deploy. Old payment rows from Paymob stay in the database and still show in billing history, receipts and the admin payments list.
+Card payments use the bank's Mastercard Payment Gateway (MPGS), Hosted Checkout. The member types the card on the bank's page, never on ours. The previous card provider is removed. The code is built but **off** (`PAYMENTS_ENABLED=false`) until you finish this section. Migration `0026_mpgs_payments` (additive: one new column, one new table `PaymentRefunds`) runs with the normal deploy. Old payment rows from the previous provider stay in the database and still show in billing history, receipts and the admin payments list.
 
 ### What the bank gives you
 
@@ -144,7 +144,7 @@ Expect `"enabled":true,"configured":true,"currency":"EGP"` from the first and `4
 
 - [ ] The full test list above passed on the bank's TEST gateway, with the bank's own test cards.
 - [ ] The bank gave the **live** merchant id, API password and gateway URL, and confirmed the live gateway has Hosted Checkout, refunds and webhook notifications enabled for EGP.
-- [ ] Old-provider payments still waiting are settled by hand first. List them with the admin payments API (`GET /api/v1/admin/payments?status=pending`, signed in as admin; each item has `provider`), or in Admin → Payments filtered to Pending (rows created before the switch). Every row with `provider` = `paymob` and status `pending` or `created` must be checked in the Paymob dashboard. Paid there: activate the membership by hand (Admin → Billing, two-person approval). Not paid: leave it, the member simply pays again on the new gateway. Do this before switching payments on, because the new job does not re-check old-provider rows.
+- [ ] Old-provider payments still waiting are settled by hand first. List them with the admin payments API (`GET /api/v1/admin/payments?status=pending`, signed in as admin; each item has `provider`), or in Admin → Payments filtered to Pending (rows created before the switch). Every row with `provider` = `paymob` and status `pending` or `created` must be checked in the previous provider's dashboard. Paid there: activate the membership by hand (Admin → Billing, two-person approval). Not paid: leave it, the member simply pays again on the new gateway. Do this before switching payments on, because the new job does not re-check old-provider rows.
 - [ ] The notification URL and the secret are set in the bank's **live** merchant settings, and the same secret is in `MPGS_WEBHOOK_SECRET`.
 - [ ] `APP_ORIGIN` and `FRONTEND_URL` are exactly `https://communities.usamif.com` (the bank sends members back to this address).
 - [ ] Disk snapshot of Hub taken (AWS console → EC2 → Instances → Hub → Storage → volume → Create snapshot).

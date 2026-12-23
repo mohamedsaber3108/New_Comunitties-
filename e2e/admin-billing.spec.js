@@ -43,7 +43,7 @@ test.describe.serial("admin billing", () => {
     await member?.ctx.close();
   });
 
-  test("create a free plan, then it shows in the list and on the public plans", async () => {
+  test("a new plan has no price: badge in the list, hidden from the public plans until a price is set", async () => {
     const { page } = admin;
     await page.goto("/admin/billing/plans");
     await expect(page.getByRole("heading", { level: 1, name: "Plans" })).toBeVisible();
@@ -57,12 +57,29 @@ test.describe.serial("admin billing", () => {
     await expect(page.getByRole("status").filter({ hasText: "Plan created" })).toBeVisible();
     const row = page.getByRole("row", { name: new RegExp(`E2E plan ${STAMP}`) });
     await expect(row).toContainText("Active");
+    await expect(row).toContainText("No price - hidden from the site");
+    await expect(row).toContainText("Not set");
     planId = (await dbAll("SELECT id FROM Plans WHERE code = ?", [CODE]))[0].id;
-    const pub = await (await page.request.get("/api/v1/plans")).json();
+    let pub = await (await page.request.get("/api/v1/plans")).json();
+    expect(pub.items.some((p) => p.code === CODE)).toBe(false);
+    // The pricing page does not list it either.
+    await page.goto("/pricing");
+    await expect(page.getByRole("heading", { level: 2, name: `E2E plan ${STAMP}` })).toHaveCount(0);
+    // Edit: the price fields start empty (not 0); setting a price puts it on sale.
+    await page.goto("/admin/billing/plans");
+    await row.getByRole("button", { name: "Edit" }).click();
+    const edit = page.getByRole("dialog");
+    await expect(edit.getByLabel("Monthly price (EGP)")).toHaveValue("");
+    await edit.getByLabel("Monthly price (EGP)").fill("10");
+    await edit.getByLabel("Yearly price (EGP)").fill("100");
+    await edit.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Plan saved" })).toBeVisible();
+    await expect(row).not.toContainText("No price - hidden from the site");
+    pub = await (await page.request.get("/api/v1/plans")).json();
     expect(pub.items.some((p) => p.code === CODE)).toBe(true);
   });
 
-  test("comp the free plan to a member", async () => {
+  test("comp the free plan to a member (the plan with code free)", async () => {
     const { page } = admin;
     await page.goto("/admin/billing");
     await page.getByRole("button", { name: "Comp a plan" }).click();
@@ -70,7 +87,7 @@ test.describe.serial("admin billing", () => {
     await dlg.getByLabel("Search by name or username").fill(`billmember ${STAMP}`);
     await dlg.getByRole("button", { name: "Search" }).click();
     await dlg.getByLabel("Choose the member").selectOption({ index: 1 });
-    await dlg.locator("select").nth(1).selectOption({ label: `E2E plan ${STAMP}` });
+    await dlg.locator("select").nth(1).selectOption({ label: "Free" });
     await expect(dlg).toContainText("A free plan is granted right away");
     await fillReason(dlg);
     await dlg.getByRole("button", { name: "Grant" }).click();

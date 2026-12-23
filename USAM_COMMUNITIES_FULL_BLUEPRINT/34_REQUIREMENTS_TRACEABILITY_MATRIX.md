@@ -16,7 +16,7 @@
 | REQ-007 rooms | FEAT-007 | rooms | target application | TASK-018 | P0 | catalog only |
 | REQ-008 membership pricing | FEAT-010 | pricing | plans | suite 8 | P0 | tested |
 | REQ-009 monthly/annual | FEAT-010 | pricing/checkout | subscription | suite 8 | P0 | tested |
-| REQ-010 live payments | FEAT-010 | checkout/billing | Paymob/webhooks | TASK-008..012 | P0 | blocked |
+| REQ-010 live payments | FEAT-010 | checkout/billing | the payment gateway/webhooks | TASK-008..012 | P0 | blocked |
 | REQ-011 legal/accessibility | FEAT-011 | terms/refund/accessibility | N/A | counsel/a11y | P0 | partial |
 | REQ-012 admin controls | FEAT-011 | admin | admin APIs/audit | negative tests | P0 | partial/tested |
 | REQ-013 EC2 | platform | N/A | deployment | TASK-041..043 | P0 | package ready, not deployed |

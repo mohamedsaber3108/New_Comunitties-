@@ -31,6 +31,7 @@ const PAGE = {
   subscriptions: lazy(() => import("./billing/SubscriptionsPage.jsx")),
   payments: lazy(() => import("./billing/PaymentsPage.jsx")),
   revenue: lazy(() => import("./billing/RevenuePage.jsx")),
+  gateway: lazy(() => import("./billing/GatewayPage.jsx")),
   jobs: lazy(() => import("./ops/JobsPage.jsx")),
   audit: lazy(() => import("./ops/AuditPage.jsx")),
   backups: lazy(() => import("./ops/BackupsPage.jsx")),

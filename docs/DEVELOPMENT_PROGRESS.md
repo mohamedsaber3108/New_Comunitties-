@@ -22,7 +22,7 @@ _Working copy: `m:\Comunities _New\app`. The original archives under `_extracted
 | 2 | Backend core: PostgreSQL, migrations, config guard, logging, request ids | done, tested |
 | 2 | Identity: verify email, reset, change password, sessions, deletion, lockout, RBAC (4 roles) | done, tested (API + browser) |
 | 2 | Services: email abstraction (console/SES/SMTP) + durable outbox; storage (local/S3); scheduler; housekeeping | done; SES/S3 stub-tested only |
-| 2 | Payments: Paymob checkout, signed webhook, refunds, reconciliation, expiry, reminders | done; **mock-tested only** |
+| 2 | Payments: the payment gateway checkout, signed webhook, refunds, reconciliation, expiry, reminders | done; **mock-tested only** |
 | 3 | Frontend wiring of every backend-only feature (rooms, org teams, avatar, flags/CMS, unblock, mentor request, my-connections, perk catalog, admin panels, billing, checkout) | done |
 | 3 | New pages: forgot/reset/verify email, 403 | done |
 | 4 | Deployment: Nginx, systemd, ec2-setup, deploy/rollback, backup/restore, TLS, CloudWatch, alarms | written; partly rehearsed locally (see testing report) |
@@ -38,7 +38,7 @@ _Working copy: `m:\Comunities _New\app`. The original archives under `_extracted
 | Outbox table + in-process worker, not Redis/SQS | Durable and inspectable with zero new infrastructure for a single node; documented migration path. |
 | Verification/reset completed with POST | Mail scanners prefetch GET links and would burn one-time tokens. |
 | Cancel-at-period-end for paid plans | A customer who paid for a year must not lose it by clicking Cancel. |
-| Webhook validates amount + currency | A valid signature proves Paymob sent it, not that the amount is right. |
+| Webhook validates amount + currency | A valid signature proves the payment gateway sent it, not that the amount is right. |
 | Single global `app.param` UUID check | PostgreSQL throws on malformed UUIDs; one place fixes dozens of routes. |
 | Replaced "assume it works" with real containers (Postgres, Nginx, Linux node) | Windows dev machine; production is Linux. |
 | Did not take new dependencies for CI/browser beyond Playwright (dev) | Minimal supply-chain growth; load tester and doc generator are dependency-free scripts. |
@@ -56,7 +56,7 @@ AI assistant (blocked by the blueprint pending provider/privacy approval); WebAu
 ## 6. Blockers - need the owner
 | # | Needs | Unblocks |
 |---|---|---|
-| 1 | Paymob sandbox, then live, credentials + dashboard callbacks | verifying checkout/webhook/refund for real (guide section 8) |
+| 1 | the payment gateway sandbox, then live, credentials + dashboard callbacks | verifying checkout/webhook/refund for real (guide section 8) |
 | 2 | AWS account (EC2, RDS, S3, SES, IAM, CloudWatch, SNS, EIP) and a **go-ahead to incur cost** | any deployment |
 | 3 | Domain + DNS | TLS, email sender, links |
 | 4 | A private Git remote | `deploy.sh` |
@@ -76,7 +76,7 @@ AI assistant (blocked by the blueprint pending provider/privacy approval); WebAu
 | 2026-11-04 | load test, 50 conns, 2k users / 6k posts | 0 errors; feed 213 -> 408 req/s, search 244 -> 524 req/s |
 | 2026-11-04 | backup -> restore | identical counts + checksum |
 | 2026-11-04 | production boot + SIGTERM | clean (12 ms shutdown) |
-| 2026-11-10 | manual activation restricted to super_admin when Paymob is live | `payments.test.js` 13/13 |
+| 2026-11-10 | manual activation restricted to super_admin when the payment gateway is live | `payments.test.js` 13/13 |
 | 2026-11-22 | promo codes + admin analytics (migration 0006); live host on HTTPS | 136/136 SQLite + 136/136 PostgreSQL; 26/26 E2E; live-release DB upgraded with 0006 |
 | 2026-11-17 | realtime, paid tickets, post images, Google sign-in, org analytics, deletion purge, event cancel + refunds (migrations 0004-0005) | 125/125 SQLite + 125/125 PostgreSQL; 25/25 Edge E2E; 20/20 Nginx container checks; old-release DB upgraded in place |
 | 2026-11-10 | TOTP two-factor (migration 0003) | `mfa.test.js` 8/8 (RFC 6238 vectors); migration add/down/re-add verified on PostgreSQL; full suite 105/105 SQLite + 105/105 PostgreSQL; Edge E2E 16/16 |

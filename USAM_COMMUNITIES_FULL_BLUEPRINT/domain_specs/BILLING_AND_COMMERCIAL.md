@@ -5,7 +5,7 @@
 **Sources:** audited source and Universal Blueprint v1.1  
 **Status:** CURRENT + TARGET
 
-Plans are Free, Plus, Pro and Organization in EGP with monthly/annual cycles. Annual equals ten months. Free activates; paid requests stay pending until verified. Paymob and legal/tax decisions block live collection.
+Plans are Free, Plus, Pro and Organization in EGP with monthly/annual cycles. Annual equals ten months. Free activates; paid requests stay pending until verified. the payment gateway and legal/tax decisions block live collection.
 
 ## Definition of Done
 

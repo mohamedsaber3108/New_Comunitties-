@@ -47,9 +47,12 @@ export function PricingPage() {
       <div className="wrap">
         <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
           <div className="pricing-grid">
-            {(data?.items || []).map((plan) => {
+            {/* The server already hides plans with no price; this keeps a stale or preview list honest too. */}
+            {(data?.items || []).filter((plan) => plan.priceSet !== false).map((plan) => {
               const amount =
                 cycle === "yearly" ? plan.yearlyEgp : plan.monthlyEgp;
+              // A priced plan can still lack the other cycle's price: never show that as free.
+              const cycleUnset = (cycle === "yearly" ? plan.yearlyAvailable : plan.monthlyAvailable) === false;
               const features =
                 lang === "ar" ? plan.featuresAr : plan.featuresEn;
               return (
@@ -73,14 +76,16 @@ export function PricingPage() {
                   </p>
                   <div className="price-line">
                     <strong className="price-amount" key={`${cycle}-${amount}`}>
-                      {formatEgp(amount, lang)}
+                      {cycleUnset ? "—" : formatEgp(amount, lang)}
                     </strong>
                     <span>
-                      {amount
-                        ? cycle === "yearly"
-                          ? L("/ سنة", "/ year")
-                          : L("/ شهر", "/ month")
-                        : L("دائمًا", "forever")}
+                      {cycleUnset
+                        ? L("غير متاح بهذه الدورة", "not offered for this cycle")
+                        : amount
+                          ? cycle === "yearly"
+                            ? L("/ سنة", "/ year")
+                            : L("/ شهر", "/ month")
+                          : L("دائمًا", "forever")}
                     </span>
                   </div>
                   {cycle === "yearly" && amount > 0 && (
@@ -99,15 +104,21 @@ export function PricingPage() {
                       </li>
                     ))}
                   </ul>
-                  <Link
-                    className={`button ${plan.featured ? "button-accent" : "button-outline"}`}
-                    to={`/checkout/${plan.code}?cycle=${cycle}`}
-                  >
-                    {amount
-                      ? L("اختَر الخطة", "Choose plan")
-                      : L("ابدأ مجانًا", "Start free")}
-                    <ArrowUpLeft size={17} />
-                  </Link>
+                  {cycleUnset ? (
+                    <span className="button button-outline" aria-disabled="true">
+                      {L("غير متاح بهذه الدورة", "Not available for this cycle")}
+                    </span>
+                  ) : (
+                    <Link
+                      className={`button ${plan.featured ? "button-accent" : "button-outline"}`}
+                      to={`/checkout/${plan.code}?cycle=${cycle}`}
+                    >
+                      {amount
+                        ? L("اختَر الخطة", "Choose plan")
+                        : L("ابدأ مجانًا", "Start free")}
+                      <ArrowUpLeft size={17} />
+                    </Link>
+                  )}
                 </article>
               );
             })}

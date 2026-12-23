@@ -9,8 +9,8 @@
 
 - Circle official pricing: Professional $89/month, Business $199, Scale $419 — https://circle.so/pricing
 - Mighty Networks official pricing: Launch $79/month, Scale $179, Growth $354; annual option shows two months included — https://www.mightynetworks.com/pricing
-- Paymob official subscriptions page confirms recurring billing capability — https://www.paymob.com/en/subscriptions
-- Paymob developer documentation describes subscription-plan creation — https://developers.paymob.com/paymob-docs/developers/subscription/create-subscription-plan
+- the payment gateway official subscriptions page confirms recurring billing capability — https://www.payment gateway.com/en/subscriptions
+- the payment gateway developer documentation describes subscription-plan creation — https://developers.payment gateway.com/payment gateway-docs/developers/subscription/create-subscription-plan
 - Stripe’s official global-availability page does not establish Egypt as a supported merchant country; adoption is rejected until eligibility is verified — https://stripe.com/global
 
 USAM differentiates through Egyptian professional pathways and ecosystem continuity, not by cloning a creator-community SaaS. Competitor platform fees are not member-price benchmarks; local willingness-to-pay must be tested.

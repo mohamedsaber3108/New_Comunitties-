@@ -11,6 +11,7 @@
 //   gw.decline(orderId)                                      mark an order failed
 //   gw.refundMode = "ok" | "4xx" | "5xx" | "network" | "lost"
 //   gw.retrieveMode = "ok" | "5xx"
+//   gw.inquiryMode = "ok" | "5xx" | "hang"   (GET .../paymentOptionsInquiry, the read-only connection test)
 //   gw.calls                                                 every request seen
 // -------------------------------------------------------------------------
 import http from "node:http";
@@ -35,12 +36,14 @@ export async function startMockGateway() {
     refundMode: "ok",
     retrieveMode: "ok",
     sessionMode: "ok",
+    inquiryMode: "ok",
     reset() {
       orders.clear();
       calls.length = 0;
       gw.refundMode = "ok";
       gw.retrieveMode = "ok";
       gw.sessionMode = "ok";
+      gw.inquiryMode = "ok";
     },
     callsTo(re) {
       return calls.filter((c) => re.test(`${c.method} ${c.path}`));
@@ -110,6 +113,12 @@ export async function startMockGateway() {
       if (req.headers.authorization !== expected || m[2] !== MOCK_MERCHANT)
         return send(401, { error: { cause: "INVALID_REQUEST", explanation: "bad credentials" } });
       const rest = m[3];
+
+      if (req.method === "GET" && rest === "/paymentOptionsInquiry") {
+        if (gw.inquiryMode === "hang") return; // never answers: the client must time out
+        if (gw.inquiryMode === "5xx") return send(503, { error: { cause: "SERVER_BUSY" } });
+        return send(200, { merchant: MOCK_MERCHANT, result: "SUCCESS", paymentTypes: { card: { cardTypes: { MASTERCARD: {}, VISA: {} } } } });
+      }
 
       if (req.method === "POST" && rest === "/session") {
         if (gw.sessionMode === "5xx") return send(503, { error: { cause: "SERVER_BUSY" } });

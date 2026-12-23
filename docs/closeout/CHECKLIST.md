@@ -75,7 +75,7 @@ How to read the marks:
 | Audit rows adopted: indexes (AUD-01), CSP reports (AUD-07), lockout email (AUD-09), incident note (AUD-10) | ✅ | ❌ | ❌ | ❌ | ❌ | 🆕 parked by the Lead |
 | Queued lows (LOWS-4) | ✅ | ❌ | ❌ | ❌ | ❌ | 🆕 parked by the Lead |
 | SEC-04 rest: step-up for role change, bulk delete, mass publish | ✅ | ❌ | ❌ | ❌ | ❌ | Bulk actions do not exist yet |
-| 38 owner-decision rows (money, wallet, points, org model, Paymob, AI agent, 3D hero, SEO, backups, branch protection and more) | ✅ | ❌ | ❌ | ❌ | ❓ | Waiting on owner. Not built by design. See REMAINING |
+| 38 owner-decision rows (money, wallet, points, org model, the payment gateway, AI agent, 3D hero, SEO, backups, branch protection and more) | ✅ | ❌ | ❌ | ❌ | ❓ | Waiting on owner. Not built by design. See REMAINING |
 | Wallet, points, central packages (O19-10a to 10c) | ✅ | ❌ | ❌ | ❌ | ❌ | 🆕 needs a shared service decision |
 | Screen reader pass with real assistive tech (O19-13c) | ✅ | ❌ | ❌ | ❌ | ❓ | No record of it |
 | Parked toast fix: single moderation toast slot, days-field hint placement (PRS.md line 88, from PR 34 judges) | ✅ | ❌ | ❌ | ❌ | ❌ | 🆕 Parked by chat-3 |

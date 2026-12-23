@@ -13,9 +13,9 @@ flowchart TD
   N --> R[React static build]
   N --> A[Express /api/v1]
   A --> D[(MySQL/RDS)]
-  A --> P[Paymob adapter - gated]
+  A --> P[the payment gateway adapter - gated]
   A --> J[Jobs/notifications - target]
 ```
 
-ADR-001 retain modular monolith; ADR-002 versioned REST; ADR-003 httpOnly sessions; ADR-004 admin-created official communities; ADR-005 Paymob candidate with hosted payment and signed webhooks; ADR-006 no raw card storage; ADR-007 Sites mode remains device-local and transparent; ADR-008 multi-tenant architecture deferred until organization isolation requirements are approved.
+ADR-001 retain modular monolith; ADR-002 versioned REST; ADR-003 httpOnly sessions; ADR-004 admin-created official communities; ADR-005 the payment gateway candidate with hosted payment and signed webhooks; ADR-006 no raw card storage; ADR-007 Sites mode remains device-local and transparent; ADR-008 multi-tenant architecture deferred until organization isolation requirements are approved.
 

@@ -9,7 +9,7 @@ _Last updated 2026-11-04. Every number below was produced by running the command
 | Does the full automated suite pass? | **Yes** - 136/136 server tests on SQLite **and** on PostgreSQL 16; 26/26 real-browser tests; 20/20 Nginx + app container checks. |
 | Is the product **production verified**? | **No.** Nothing has been deployed to AWS or used with real credentials. |
 | Can it be deployed? | **Yes, once the external dependencies in section 7 are provided.** Deployment artifacts are written and the parts that can be tested locally were tested. |
-| Is Paymob verified end-to-end? | **No.** Our side is fully tested against a *mocked* Paymob. The real sandbox has not been called (no credentials). |
+| Is the payment gateway verified end-to-end? | **No.** Our side is fully tested against a *mocked* the payment gateway. The real sandbox has not been called (no credentials). |
 | Is AWS SES verified? | **No.** The SMTP path was verified against a real socket; the SES request shape against a stub. No email has been sent through AWS. |
 
 "Implemented", "tested", and "production verified" are different things in this report and are never conflated.
@@ -59,7 +59,7 @@ Tests are hermetic: they set or clear every environment variable they depend on,
 | `config.test.js` | 5 | Production refuses to start on unsafe configuration. |
 
 ### Browser tests (`e2e/journey.spec.js`)
-Arabic/RTL default and English/LTR toggle with dark-theme persistence; no horizontal overflow at 375 px on 6 public pages; 404 and 403 pages; anonymous visitors are asked to sign in; sign-up -> unverified banner -> server refuses join; verify via emailed link (single-use) -> join -> post appears; forgot/reset password end to end; settings (sessions, data export); **avatar upload and removal**; **paid checkout with Paymob off is honest and grants nothing**; account deletion; plain member vs admin vs moderator UI; CMS announcement appears site-wide; a feature flag hides a tab.
+Arabic/RTL default and English/LTR toggle with dark-theme persistence; no horizontal overflow at 375 px on 6 public pages; 404 and 403 pages; anonymous visitors are asked to sign in; sign-up -> unverified banner -> server refuses join; verify via emailed link (single-use) -> join -> post appears; forgot/reset password end to end; settings (sessions, data export); **avatar upload and removal**; **paid checkout with the payment gateway off is honest and grants nothing**; account deletion; plain member vs admin vs moderator UI; CMS announcement appears site-wide; a feature flag hides a tab.
 
 ## 3. Bugs the tests found (and that are now fixed)
 These are the reason the test depth matters; every one was invisible to "does it return 200?" checking.
@@ -101,14 +101,14 @@ Changes behind it: counts are now grouped queries per page (previously a comment
 **What this does and does not tell you.** It shows no errors and acceptable latency at 50 concurrent connections on a laptop, and where the hot spots were. It does **not** establish how many users the platform supports: that needs a representative instance size (RDS class, EC2 type), a realistic read/write mix, and a soak test. Write-path load (posting, registering for events) was not load-tested.
 
 ## 5. What was NOT tested / known gaps
-- **Live Paymob sandbox**: not called. Request shapes, the HMAC field order, the refund and transaction-inquiry endpoints follow Paymob's public documentation but are **unverified against the real service**. The refund-callback handling (`has_parent_transaction` semantics) is the most likely place to need adjustment.
+- **Live the payment gateway sandbox**: not called. Request shapes, the HMAC field order, the refund and transaction-inquiry endpoints follow the payment gateway's public documentation but are **unverified against the real service**. The refund-callback handling (`has_parent_transaction` semantics) is the most likely place to need adjustment.
 - **AWS SES, S3, RDS, IAM, CloudWatch, certbot**: not exercised (no account). Code paths exist and are stub/mock tested only.
 - **systemd units / `ec2-setup.sh` / `deploy.sh` / `ssl-setup.sh` / `rollback.sh`** were syntax-checked (`bash -n`) but **never executed on an Ubuntu host**. Treat the first real run as a rehearsal on a staging instance.
 - **Browser coverage** is Edge (Chromium) only; no Firefox/Safari; no screen-reader or keyboard-only audit; no visual-regression baseline.
 - **Not browser-tested** (API-tested only): room apply/cancel/feedback UI, organization team UI, admin group/room/plan/user/payment panels (tabs render; actions are API-tested), messaging, events registration UI, mentorship UI.
 - **Preview (localStorage) mode** is preserved and builds, but is not covered by the suite.
 - **Load**: single-node only; no write-path or soak testing; no CDN.
-- **Not implemented** (documented, not faked): AI assistant (blueprint marks it blocked pending provider, privacy and evaluation approval), tenant isolation for organizations, file types other than images, WebAuthn. Google sign-in, Paymob event tickets, SES and S3 are implemented but verified only against in-process stubs, never against the live services.
+- **Not implemented** (documented, not faked): AI assistant (blueprint marks it blocked pending provider, privacy and evaluation approval), tenant isolation for organizations, file types other than images, WebAuthn. Google sign-in, the payment gateway event tickets, SES and S3 are implemented but verified only against in-process stubs, never against the live services.
 - **Database upgrade path:** a database created by the previous release (f7bc609, migrations 0001-0003) was upgraded in place with 0004-0005 on PostgreSQL 16; the new app booted on it and served events and posts; 0005 and 0004 rolled back and re-applied cleanly.
 
 ## 6. Release gate checklist
@@ -123,7 +123,7 @@ Changes behind it: counts are now grouped queries per page (previously a comment
 | Nginx + app integration | pass |
 | Dependency audit (production deps) | 2 moderate accepted (see SECURITY_AUDIT.md); nodemailer fixed |
 | Staging deploy rehearsal on EC2 | **open** |
-| Paymob sandbox E2E (checkout, webhook, refund) | **open - needs credentials** |
+| the payment gateway sandbox E2E (checkout, webhook, refund) | **open - needs credentials** |
 | SES domain verified + out of sandbox + test mail delivered | **open - needs AWS** |
 | S3 bucket + IAM role + upload test | **open - needs AWS** |
 | Restore drill from an RDS snapshot | **open** |
@@ -132,7 +132,7 @@ Changes behind it: counts are now grouped queries per page (previously a comment
 | Legal pages reviewed (privacy, terms, refunds) | **open - business** |
 
 ## 7. External dependencies that block "production verified"
-1. **Paymob** merchant account: API key, secret/public keys, card integration id, iframe id, HMAC secret; set the dashboard's *transaction processed callback* to `https://<domain>/api/v1/payments/webhook/paymob` and the *redirection URL* to `https://<domain>/billing?payment=return`.
+1. **the payment gateway** merchant account: API key, secret/public keys, card integration id, iframe id, HMAC secret; set the dashboard's *transaction processed callback* to `https://<domain>/api/v1/payments/webhook/payment gateway` and the *redirection URL* to `https://<domain>/billing?payment=return`.
 2. **AWS account** with permission to create: EC2, RDS PostgreSQL, S3, SES (verified domain/identity + production access), IAM instance role, CloudWatch, SNS topic for alarms, an Elastic IP and a DNS A record. **No resources have been created and no cost incurred.**
 3. A **domain name** and DNS control.
 4. A decision on **who is on call** for the alarms (SNS subscription).
