@@ -116,6 +116,7 @@ import { registerMediaRoutes, destroyAssets } from "./media.js";
 import { registerAccountRoutes } from "./account.js";
 import { registerTagRoutes } from "./tags.js";
 import { registerAdminUserRoutes } from "./routes/admin-users.js";
+import { registerAdminBillingRoutes, LIST_KEYS as BILLING_LIST_KEYS } from "./routes/admin-billing.js";
 import { registerStatusRoutes } from "./status.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
 import { notifyMentions } from "./mentions.js";
@@ -4477,6 +4478,8 @@ app.patch(
 );
 app.get("/api/v1/admin/subscriptions", auth, admin, async (req, res, next) => {
   try {
+    // Any filter or page key: the all-status list in server/routes/admin-billing.js answers.
+    if (BILLING_LIST_KEYS.some((k) => req.query[k] !== undefined)) return next();
     // T-21: oldest first, 50 a page, no silent cap at 100.
     const page = await keysetPage(Subscription, { status: "pending_payment" }, req, {
       oldestFirst: true,
@@ -4764,6 +4767,7 @@ registerMediaRoutes(app, routeDeps);
 registerAdminUserRoutes(app, routeDeps); // before account.js: PATCH with no action field is handled here
 registerAccountRoutes(app, routeDeps);
 registerTagRoutes(app, routeDeps);
+registerAdminBillingRoutes(app, routeDeps);
 registerStatusRoutes(app, routeDeps);
 registerModerationRoutes(app, routeDeps);
 registerReportBulkRoutes(app, routeDeps);

@@ -799,7 +799,7 @@ export const ApprovalRequest = sequelize.define(
   {
     ...common,
     action: {
-      type: DataTypes.ENUM("activate_subscription", "refund_payment"),
+      type: DataTypes.ENUM("activate_subscription", "refund_payment", "comp_plan"),
       allowNull: false,
     },
     targetType: { type: DataTypes.STRING(40), allowNull: false },
