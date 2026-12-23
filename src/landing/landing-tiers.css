@@ -19,11 +19,11 @@
 .hero-link {
   color: var(--ink);
   font-weight: 700;
-  font-size: 16px;
+  font-size: var(--fs-16);
   text-decoration: underline;
   text-underline-offset: 5px;
   text-decoration-thickness: 1px;
-  padding: 10px 6px;
+  padding: var(--space-3) var(--space-2);
 }
 .hero-link:hover,
 .hero-link:focus-visible {

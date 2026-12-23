@@ -1,26 +1,27 @@
 /* PageHeader: Back link and breadcrumbs above a page's heading. Logical
-   properties only, so it mirrors in Arabic (RTL). */
+   properties only, so it mirrors in Arabic (RTL). Sizes come from the design
+   tokens (src/styles/tokens.css). */
 .page-nav {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 16px;
-  margin-block-end: 14px;
+  gap: var(--space-2) var(--space-4);
+  margin-block-end: var(--space-3);
   min-width: 0;
 }
 .page-nav-wrap {
-  padding-block-start: 28px;
+  padding-block-start: var(--space-5);
 }
 .page-back {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   min-height: 36px;
-  padding-inline: 12px 14px;
+  padding-inline: var(--space-3) var(--space-4);
   border: 1px solid var(--line, #d8d8d8);
   border-radius: 999px;
   color: var(--ink, inherit);
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 600;
   letter-spacing: 0;
   text-decoration: none;
@@ -38,14 +39,14 @@
 }
 .page-crumbs {
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--fs-14);
   color: var(--muted, #666);
 }
 .page-crumbs ol {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 0;
+  gap: var(--space-1) 0;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -58,7 +59,7 @@
 }
 .page-crumbs li + li::before {
   content: "/";
-  margin-inline: 8px;
+  margin-inline: var(--space-2);
   opacity: 0.55;
 }
 .page-crumbs a {
