@@ -1,0 +1,316 @@
+// /admin/users: search, filters, saved filter presets and a paged list. The
+// table turns into cards on a phone. Filters live in the address, so Back and
+// shared links keep them.
+// eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
+import React, { useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { UserPlus, Users } from "lucide-react";
+import { adminDeps } from "../bridge.js";
+import { useToast } from "../../ui.jsx";
+import { ROLES, PERSONAS, roleLabel, personaLabel, statusLabel, fmtDate, maskEmail, errMsg, loadPresets, savePresets } from "./text.js";
+import "./users.css";
+
+const FILTER_KEYS = ["q", "role", "status", "plan", "persona", "emailVerified", "tag", "joinFrom", "joinTo"];
+const PAGE_SIZE = 25;
+
+export default function UsersList() {
+  const { useApp, useText, useData, api, Loadable, stateOf, Empty, AdminTagManager } = adminDeps();
+  const { user: viewer, lang } = useApp();
+  const [, L] = useText();
+  const toast = useToast();
+  const [params, setParams] = useSearchParams();
+  const get = (k) => params.get(k) || "";
+  const page = Math.max(1, Number(params.get("page")) || 1);
+  const [q, setQ] = useState(get("q"));
+  const [presets, setPresets] = useState(loadPresets);
+  const [presetName, setPresetName] = useState("");
+
+  const qs = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+  for (const k of FILTER_KEYS) if (get(k)) qs.set(k, get(k));
+  const list = useData(`/admin/users?${qs}`);
+  const plans = useData("/admin/plans");
+  const tags = useData("/admin/tags");
+  async function tagAction(path, method, body, okText) {
+    try {
+      await api(path, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+      tags.reload();
+      list.reload();
+      toast.show({ kind: "success", text: okText || L("تم الحفظ", "Saved") });
+    } catch (e) {
+      toast.show({ kind: "error", text: errMsg(e.message, L, lang) });
+    }
+  }
+  const planItems = plans.data?.items || [];
+  const tagItems = tags.data?.items || [];
+  const activeCount = FILTER_KEYS.filter((k) => get(k)).length;
+  const pii = viewer.role === "super_admin";
+
+  function setFilter(patch) {
+    const next = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(patch)) {
+      if (v) next.set(k, v);
+      else next.delete(k);
+    }
+    next.delete("page");
+    setParams(next);
+  }
+  const setPage = (n) => {
+    const next = new URLSearchParams(params);
+    if (n > 1) next.set("page", String(n));
+    else next.delete("page");
+    setParams(next);
+  };
+  const clear = () => {
+    setQ("");
+    setParams(new URLSearchParams());
+  };
+  function savePreset(e) {
+    e.preventDefault();
+    const name = presetName.trim().slice(0, 60);
+    if (!name || !activeCount) return;
+    const filters = Object.fromEntries(FILTER_KEYS.filter((k) => get(k)).map((k) => [k, get(k)]));
+    const next = [...presets.filter((p) => p.name !== name), { name, filters }];
+    setPresets(next);
+    savePresets(next);
+    setPresetName("");
+    toast.show({ kind: "success", text: L("حُفظ الفلتر في هذا المتصفح.", "Filter saved in this browser.") });
+  }
+  function applyPreset(p) {
+    setQ(p.filters.q || "");
+    setParams(new URLSearchParams(Object.entries(p.filters).filter(([k, v]) => FILTER_KEYS.includes(k) && typeof v === "string")));
+  }
+  function removePreset(p) {
+    const next = presets.filter((x) => x.name !== p.name);
+    setPresets(next);
+    savePresets(next);
+  }
+
+  const items = list.data?.items || [];
+  const totalPages = list.data?.totalPages || 1;
+  const emailOf = (u) => (pii ? u.email : maskEmail(u.email));
+  const planName = (p) => (lang === "ar" ? p.nameAr : p.nameEn) || p.code;
+  const flags = (u) => (
+    <>
+      <span className="au-pill">{roleLabel(u.role, L)}</span>
+      <span className={`au-pill${u.status !== "active" ? " au-pill-warn" : ""}`}>{statusLabel(u.status, L)}</span>
+      {!u.emailVerified && <span className="au-pill au-pill-warn">{L("غير موثّق", "Unverified")}</span>}
+    </>
+  );
+  const tagPills = (u) => (u.tags || []).map((t) => (
+    <span className="au-pill" key={t.id}>
+      {t.name}
+    </span>
+  ));
+
+  return (
+    <div className="au-panel" style={{ maxInlineSize: "none" }}>
+      <div className="au-bar">
+        <h2 style={{ margin: 0 }}>{L("المستخدمون", "Users")}</h2>
+        <Link className="button button-accent" to="/admin/users/new" data-testid="add-user">
+          <UserPlus size={16} aria-hidden="true" /> {L("إضافة مستخدم", "Add user")}
+        </Link>
+      </div>
+
+      <form
+        className="au-filters"
+        role="search"
+        aria-label={L("بحث وتصفية المستخدمين", "Search and filter users")}
+        onSubmit={(e) => {
+          e.preventDefault();
+          setFilter({ q: q.trim() });
+        }}
+      >
+        <label className="au-search">
+          {L("بحث بالاسم أو البريد أو اسم المستخدم", "Search name, email or username")}
+          <input type="search" value={q} maxLength={80} onChange={(e) => setQ(e.target.value)} />
+        </label>
+        <label>
+          {L("الدور", "Role")}
+          <select value={get("role")} onChange={(e) => setFilter({ role: e.target.value })}>
+            <option value="">{L("الكل", "All")}</option>
+            {ROLES.map((r) => (
+              <option key={r} value={r}>
+                {roleLabel(r, L)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {L("الحالة", "Status")}
+          <select value={get("status")} onChange={(e) => setFilter({ status: e.target.value })}>
+            <option value="">{L("الكل", "All")}</option>
+            <option value="active">{statusLabel("active", L)}</option>
+            <option value="suspended">{statusLabel("suspended", L)}</option>
+            <option value="deleted">{statusLabel("deleted", L)}</option>
+          </select>
+        </label>
+        <label>
+          {L("الخطة", "Plan")}
+          <select value={get("plan")} onChange={(e) => setFilter({ plan: e.target.value })}>
+            <option value="">{L("الكل", "All")}</option>
+            {planItems.map((p) => (
+              <option key={p.code} value={p.code}>
+                {planName(p)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {L("المسار", "Persona")}
+          <select value={get("persona")} onChange={(e) => setFilter({ persona: e.target.value })}>
+            <option value="">{L("الكل", "All")}</option>
+            {PERSONAS.map((p) => (
+              <option key={p} value={p}>
+                {personaLabel(p, L)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {L("توثيق البريد", "Email verified")}
+          <select value={get("emailVerified")} onChange={(e) => setFilter({ emailVerified: e.target.value })}>
+            <option value="">{L("الكل", "All")}</option>
+            <option value="true">{L("موثّق", "Verified")}</option>
+            <option value="false">{L("غير موثّق", "Not verified")}</option>
+          </select>
+        </label>
+        <label>
+          {L("الوسم", "Tag")}
+          <select value={get("tag")} onChange={(e) => setFilter({ tag: e.target.value })}>
+            <option value="">{L("الكل", "All")}</option>
+            {tagItems.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {L("انضم من", "Joined from")}
+          <input type="date" value={get("joinFrom")} max={get("joinTo") || undefined} onChange={(e) => setFilter({ joinFrom: e.target.value })} />
+        </label>
+        <label>
+          {L("انضم حتى", "Joined to")}
+          <input type="date" value={get("joinTo")} min={get("joinFrom") || undefined} onChange={(e) => setFilter({ joinTo: e.target.value })} />
+        </label>
+        <div className="au-actions">
+          <button type="submit" className="button button-accent">
+            {L("بحث", "Search")}
+          </button>
+          {activeCount > 0 && (
+            <button type="button" className="button button-outline" onClick={clear}>
+              {L("مسح التصفية", "Clear filters")}
+            </button>
+          )}
+        </div>
+      </form>
+
+      <AdminTagManager tags={tagItems} colors={tags.data?.colors || []} onAction={tagAction} />
+
+      <section className="au-presets" aria-label={L("فلاتر محفوظة", "Saved filters")}>
+        <strong>{L("فلاتر محفوظة:", "Saved filters:")}</strong>
+        {presets.length === 0 && <span className="au-help">{L("لا توجد فلاتر محفوظة بعد. تُحفظ في هذا المتصفح فقط.", "None yet. They are kept in this browser only.")}</span>}
+        {presets.map((p) => (
+          <span className="au-actions" key={p.name}>
+            <button type="button" className="button button-outline" onClick={() => applyPreset(p)}>
+              {p.name}
+            </button>
+            <button type="button" className="button button-outline" aria-label={L(`حذف الفلتر ${p.name}`, `Delete saved filter ${p.name}`)} onClick={() => removePreset(p)}>
+              ×
+            </button>
+          </span>
+        ))}
+        {activeCount > 0 && (
+          <form className="au-actions" onSubmit={savePreset}>
+            <input
+              aria-label={L("اسم الفلتر", "Filter name")}
+              placeholder={L("اسم الفلتر", "Filter name")}
+              value={presetName}
+              maxLength={60}
+              onChange={(e) => setPresetName(e.target.value)}
+              style={{ minHeight: 44 }}
+            />
+            <button type="submit" className="button button-outline" disabled={!presetName.trim()}>
+              {L("حفظ الفلتر الحالي", "Save current filter")}
+            </button>
+          </form>
+        )}
+      </section>
+
+      <Loadable {...stateOf(list)}>
+        {items.length === 0 ? (
+          <Empty
+            icon={Users}
+            title={activeCount ? L("لا نتائج تطابق التصفية", "No users match these filters") : L("لا يوجد مستخدمون بعد", "No users yet")}
+            body={activeCount ? L("جرّب تغيير التصفية أو مسحها.", "Try changing or clearing the filters.") : L("أضف أول مستخدم من الزر أعلاه.", "Add the first user with the button above.")}
+          />
+        ) : (
+          <>
+            <table className="au-table" data-testid="users-table">
+              <caption className="sr-only">{L("قائمة المستخدمين", "Users list")}</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{L("المستخدم", "User")}</th>
+                  <th scope="col">{L("البريد", "Email")}</th>
+                  <th scope="col">{L("الحالة", "Status")}</th>
+                  <th scope="col">{L("المسار", "Persona")}</th>
+                  <th scope="col">{L("الوسوم", "Tags")}</th>
+                  <th scope="col">{L("تاريخ الانضمام", "Joined")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((u) => (
+                  <tr key={u.id} data-testid="user-row">
+                    <td>
+                      <Link to={`/admin/users/${u.id}`}>
+                        <strong>{u.name}</strong>
+                      </Link>
+                      <br />
+                      <small dir="ltr">@{u.username}</small>
+                    </td>
+                    <td dir="ltr" style={{ textAlign: "start" }}>
+                      {emailOf(u)}
+                    </td>
+                    <td>{flags(u)}</td>
+                    <td>{u.persona ? personaLabel(u.persona, L) : ""}</td>
+                    <td>{tagPills(u)}</td>
+                    <td>{fmtDate(u.createdAt, lang, false)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <ul className="au-cards" aria-label={L("قائمة المستخدمين", "Users list")}>
+              {items.map((u) => (
+                <li className="au-card" key={u.id}>
+                  <Link to={`/admin/users/${u.id}`}>
+                    <strong>{u.name}</strong> <small dir="ltr">@{u.username}</small>
+                  </Link>
+                  <span dir="ltr" style={{ textAlign: "start" }}>
+                    {emailOf(u)}
+                  </span>
+                  <span>{flags(u)}</span>
+                  <span>{tagPills(u)}</span>
+                  <small>
+                    {u.persona ? `${personaLabel(u.persona, L)} · ` : ""}
+                    {fmtDate(u.createdAt, lang, false)}
+                  </small>
+                </li>
+              ))}
+            </ul>
+            <nav className="au-pager" aria-label={L("التنقل بين الصفحات", "Pagination")}>
+              <button type="button" className="button button-outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+                {L("السابق", "Previous")}
+              </button>
+              <span role="status" aria-live="polite">
+                {L(`صفحة ${page} من ${totalPages} · ${list.data?.total ?? 0} مستخدم`, `Page ${page} of ${totalPages} · ${list.data?.total ?? 0} users`)}
+              </span>
+              <button type="button" className="button button-outline" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+                {L("التالي", "Next")}
+              </button>
+            </nav>
+          </>
+        )}
+      </Loadable>
+    </div>
+  );
+}

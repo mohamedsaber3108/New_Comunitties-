@@ -71,7 +71,7 @@ test("an admin sees the groups, not the super-admin sections; deep links and bre
   await page.goto("/admin/communities");
   await selected(page, "Groups & rooms");
   await page.goto("/admin/users/abc123");
-  await expect(page.getByText("User page coming soon")).toBeVisible();
+  await expect(page.getByText("We could not find this user")).toBeVisible();
   await selected(page, "Users");
 
   // Old links redirect; a super-admin URL sends an admin back to Overview.

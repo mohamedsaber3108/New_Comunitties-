@@ -25,13 +25,15 @@ test.describe.serial("admin operations", () => {
     const target = await person(browser, "Tamer");
     await root.page.goto("/admin");
     await root.page.getByRole("tab", { name: "Users", exact: true }).click();
-    await root.page.getByPlaceholder("Search name or email").fill(target.email);
+    await root.page.getByLabel("Search name, email or username").fill(target.email);
     await root.page.getByRole("button", { name: "Search", exact: true }).click();
-    const row = root.page.locator(".admin-row", { hasText: target.email });
-    await expect(row.getByText("member · active")).toBeVisible();
-    root.page.once("dialog", (d) => d.accept("Spam reports"));
-    await row.getByRole("button", { name: "Suspend" }).click();
-    await expect(row.getByText("member · suspended")).toBeVisible();
+    await root.page.getByTestId("users-table").getByRole("link", { name: "Tamer" }).click();
+    const head = root.page.locator(".au-head");
+    await expect(head.getByText("Active")).toBeVisible();
+    await root.page.getByTestId("user-action-suspend").click();
+    await root.page.getByLabel("Reason (optional)").fill("Spam reports");
+    await root.page.getByTestId("dialog-confirm").click();
+    await expect(head.getByText("Suspended")).toBeVisible();
     const [u] = await dbAll("SELECT status, suspensionReason FROM Users WHERE email = ?", [target.email]);
     expect(u).toEqual({ status: "suspended", suspensionReason: "Spam reports" });
 
@@ -44,13 +46,14 @@ test.describe.serial("admin operations", () => {
     await target.page.locator("button.auth-submit").click();
     await expect(target.page.getByText("This account is suspended")).toBeVisible();
 
-    await row.getByRole("button", { name: "Reinstate" }).click();
-    await expect(row.getByText("member · active")).toBeVisible();
+    await root.page.getByTestId("user-action-reinstate").click();
+    await expect(head.getByText("Active")).toBeVisible();
     await logIn(target.page, { email: target.email });
 
     // Super admin promotes the member to moderator; they now see the Admin entry.
-    await row.locator("select").selectOption("moderator");
-    await expect(row.getByText("moderator · active")).toBeVisible();
+    await root.page.getByRole("form", { name: "Change role" }).getByLabel("Role").selectOption("moderator");
+    await root.page.getByRole("button", { name: "Change role" }).click();
+    await expect(head.getByText("Moderator")).toBeVisible();
     // A role change revokes every session of the target (A-03): they are signed
     // out, and must sign in again to pick up the new role.
     await target.page.goto("/settings");
@@ -62,7 +65,7 @@ test.describe.serial("admin operations", () => {
     await root.page.getByRole("tab", { name: "Audit log", exact: true }).click();
     await expect(root.page.getByText(/suspend/i).first()).toBeVisible();
     const actions = (await dbAll("SELECT action FROM AuditLogs ORDER BY createdAt")).map((r) => r.action);
-    expect(actions).toEqual(expect.arrayContaining(["user_suspend", "user_reinstate", "user_set_role"]));
+    expect(actions).toEqual(expect.arrayContaining(["user_suspend", "user_reinstate", "admin_user_update"]));
     await root.ctx.close();
     await target.ctx.close();
   });
