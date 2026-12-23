@@ -101,6 +101,9 @@ export const makeAdmin = (email, role = "admin") =>
 export const verifyEmail = (email) =>
   run(`UPDATE Users SET emailVerified = 1 WHERE email = ?`, [email]);
 
+// Write helper for seeding rows the UI cannot create (a paid payment while the provider is off).
+export const dbRun = run;
+
 // Read-only lookup helper for assertions against the real database.
 export const dbAll = all;
 

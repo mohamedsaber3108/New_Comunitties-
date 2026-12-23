@@ -9614,6 +9614,7 @@ function adminNavGroups(L, t) {
         ["approvals", L("الموافقات", "Approvals")],
         ["plans", L("الخطط", "Plans")],
         ["coupons", L("أكواد الخصم", "Promo codes")],
+        ["revenue", L("الإيرادات", "Revenue")],
       ],
     ],
     [

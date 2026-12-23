@@ -22,6 +22,10 @@ const TabSection = lazy(() => import("./sections/TabBody.jsx"));
 const PAGE = {
   settings: lazy(() => import("./sections/SettingsSection.jsx")),
   userDetail: lazy(() => import("./sections/UserDetailSection.jsx")),
+  plans: lazy(() => import("./billing/PlansPage.jsx")),
+  subscriptions: lazy(() => import("./billing/SubscriptionsPage.jsx")),
+  payments: lazy(() => import("./billing/PaymentsPage.jsx")),
+  revenue: lazy(() => import("./billing/RevenuePage.jsx")),
 };
 
 function Fallback() {
@@ -40,7 +44,7 @@ function Page({ tabKey, detail }) {
   const { user } = useApp();
   const navigate = useNavigate();
   if (!canAccess(user.role, tabKey)) return <Navigate to={pathFor(defaultKey(user.role))} replace />;
-  const Body = detail ? PAGE.userDetail : tabKey === "settings" ? PAGE.settings : TabSection;
+  const Body = detail ? PAGE.userDetail : PAGE[tabKey] || TabSection;
   return (
     <AdminShell user={user} tabKey={tabKey}>
       <Suspense fallback={<Fallback />}>
