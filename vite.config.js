@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite';
+import { readFileSync } from 'node:fs';
 import { renderLandingShell } from './scripts/landing-shell.mjs';
 
 // First paint without the app script: a tiny boot script sets the language
@@ -31,10 +32,34 @@ function deferAppScript() {
         // boot.js goes first in <head> (after the charset), with the app
         // meta tags before it: it must run before the stylesheet, so other
         // pages start the app at once, in parallel with the CSS.
+        // Page files for the opened address (src/pages/routes.json): boot.js
+        // asks for them next to the app script, so the first screen does not
+        // wait for the app to start and then fetch the page.
+        const entryName = scripts[0][1].replace(/^\//, '');
+        const skip = new Set([entryName, ...preloads.map((m) => m[1].replace(/^\//, ''))]);
+        const bundle = ctx.bundle || {};
+        const closure = (file, seen = new Set()) => {
+          if (seen.has(file) || skip.has(file) || !bundle[file]) return seen;
+          seen.add(file);
+          for (const dep of bundle[file].imports || []) closure(dep, seen);
+          return seen;
+        };
+        const byName = (name) => Object.keys(bundle).find((f) => bundle[f].type === 'chunk' && bundle[f].name === name);
+        // {f: files, r: [[regex, [file index...]], ...]}: file names once.
+        const table = { f: [], r: [] };
+        for (const r of JSON.parse(readFileSync(new URL('./src/pages/routes.json', import.meta.url), 'utf8'))) {
+          const files = new Set();
+          for (const c of r.chunks) {
+            const f = byName(c);
+            if (f) for (const x of closure(f)) files.add('/' + x);
+          }
+          table.r.push([r.re, [...files].map((x) => { let k = table.f.indexOf(x); if (k < 0) k = table.f.push(x) - 1; return k; })]);
+        }
+        const routeMeta = `<meta name="usam-routes" content='${JSON.stringify(table)}'>`;
         out = out.replace(/\s*<script src="\/boot\.js"><\/script>/, '');
         const charset = '<meta charset="UTF-8"/>';
         if (!out.includes(charset)) return html;
-        out = out.replace(charset, `${charset}${meta}<script src="/boot.js"></script>`);
+        out = out.replace(charset, () => `${charset}${meta}${routeMeta}<script src="/boot.js"></script>`);
         return out.replace('</title>', `</title>${fontLinks}`);
       },
     },
@@ -79,6 +104,9 @@ export default defineConfig(({ mode }) => {
           manualChunks(id) {
             if (!id.includes('node_modules')) return undefined;
             if (id.includes('lucide-react')) return 'icons';
+            // GSAP is reached only through dynamic imports (landing Acts 2-3);
+            // three and lottie-web are dynamic too (Full tier) and keep their own chunks.
+            if (/[\\/]gsap[\\/]/.test(id)) return 'gsap';
             if (/[\\/](react|react-dom|scheduler|react-router|react-router-dom|cookie|set-cookie-parser)[\\/]/.test(id)) return 'react';
             return undefined;
           },

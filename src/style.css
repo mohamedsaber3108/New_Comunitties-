@@ -6616,3 +6616,8 @@ html[data-theme="dark"][data-accent="rust"] { --accent: #f0a58c; --accent-dark: 
   max-block-size: 85vh;
   overflow-y: auto;
 }
+
+/* Reserved height while a page file loads (no layout shift). */
+.page-pending {
+  min-height: 70vh;
+}
