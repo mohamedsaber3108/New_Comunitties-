@@ -28,6 +28,12 @@ Written 2026-12-15. Nothing here has been run on the server. The owner runs it. 
 | Testimonials, partner logos (optional) | empty | fill `src/landing/socialProof.js` (format in the file) in a PR; they show after the next deploy |
 | Hero text (optional) | current text stays | edit `src/landing/heroCopy.js` in a PR |
 
+## Check: sign-in origin settings
+
+Both `APP_ORIGIN` and `FRONTEND_URL` in `/etc/usam-communities/env` must equal exactly `https://communities.usamif.com` (no trailing slash, no `www`, no `http`). A wrong value makes sign-in fail with `origin_rejected` or sends Google sign-in back to the wrong address. Run on the Hub server:
+
+`sudo grep -E '^(APP_ORIGIN|FRONTEND_URL)=' /etc/usam-communities/env`
+
 ## Commands, in order
 
 The install script `deploy/install-alongside.sh` does pull → install (`npm ci`) → build (`npm run build:ec2`) → database backup → migrations (`node server/migrate.js up`) → systemd restart of `usam-communities` → health check, in one run.

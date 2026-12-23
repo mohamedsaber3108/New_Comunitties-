@@ -127,7 +127,9 @@ export async function logIn(page, { email, password = "abcdef1234", keepTour = f
   await page.getByLabel(/Email address|البريد الإلكتروني/).fill(email);
   await page.getByLabel(/Password|كلمة المرور/).fill(password);
   await page.locator("button.auth-submit").click();
-  await page.waitForURL("**/home");
+  // Members land on /home; admins, super admins and moderators on /admin; a
+  // page the visitor was sent from (kept in history state) wins over both.
+  await page.waitForURL((u) => u.pathname !== "/login");
   if (!keepTour) await dismissTour(page);
 }
 
