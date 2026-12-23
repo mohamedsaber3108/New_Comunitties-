@@ -19,7 +19,20 @@ export const HERO_COPY = {
     en: "Made for founders, independents, organizations, and students.",
   },
   signup: { ar: "انضم الآن", en: "Join now" },
+  signin: { ar: "تسجيل الدخول", en: "Sign in" },
   explore: { ar: "استكشف المجتمعات", en: "Explore communities" },
+  // Ticker words and feature labels of the landing, in both languages.
+  ticker: [
+    { ar: "أفكار", en: "IDEAS" },
+    { ar: "أشخاص", en: "PEOPLE" },
+    { ar: "مهارات", en: "SKILLS" },
+    { ar: "فرص", en: "OPPORTUNITY" },
+  ],
+  features: {
+    community: { ar: "٠١ / المجتمع", en: "01 / COMMUNITY" },
+    gather: { ar: "٠٢ / اللقاءات", en: "02 / GATHER" },
+    grow: { ar: "٠٣ / النمو", en: "03 / GROW" },
+  },
   cardsLabel: { ar: "المسارات الأربعة", en: "The four pathways" },
   // In personaData order (src/main.jsx).
   pathways: [

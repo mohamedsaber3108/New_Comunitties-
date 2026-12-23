@@ -7,7 +7,6 @@ import { CountUp, Marquee } from "../motion/index.js";
 // markup stays as it is. The hero is never in this list: it shows at once.
 export const LANDING_REVEAL = [
   ".section-head",
-  ".persona-grid > *",
   ".philosophy-copy > *",
   ".step",
   ".landing-stats-grid > *",
@@ -20,9 +19,11 @@ export const LANDING_REVEAL = [
 
 // Real numbers only. The member figure is the sum of each community's
 // members, so one person in two communities counts twice: it is labelled
-// "community memberships", and it is hidden unless every community answered.
+// "community memberships". While the numbers load that figure is a skeleton;
+// if any community did not answer, or the sum is 0, it is left out. A figure
+// that is 0 is never shown, and with nothing to show the band is not drawn.
 export function LandingStats({ L, lang, slugs, programsCount, roomsCount, partners, loadStats }) {
-  const [memberships, setMemberships] = useState(null);
+  const [memberships, setMemberships] = useState(undefined); // undefined = loading
   useEffect(() => {
     let alive = true;
     Promise.all(slugs.map((s) => loadStats(s).catch(() => null))).then((rows) => {
@@ -36,19 +37,20 @@ export function LandingStats({ L, lang, slugs, programsCount, roomsCount, partne
   const locale = lang === "ar" ? "ar-EG" : "en-US";
   const items = [
     { n: slugs.length, label: L("مجتمعات", "Communities") },
-    ...(memberships > 0 ? [{ n: memberships, label: L("عضوية في المجتمعات", "Community memberships") }] : []),
+    { n: memberships, label: L("عضوية في المجتمعات", "Community memberships"), loading: memberships === undefined },
     { n: programsCount, label: L("برامج", "Programs") },
     { n: roomsCount, label: L("غرف منسقة", "Curated rooms") },
-  ];
+  ].filter((it) => it.loading || it.n > 0);
+  if (!items.length) return null;
   return (
     <section className="section landing-stats" aria-label={L("المنصة بالأرقام", "The platform in numbers")}>
       <div className="wrap">
-        <dl className="landing-stats-grid">
+        <dl className="landing-stats-grid" aria-busy={memberships === undefined}>
           {items.map((it) => (
             <div key={it.label}>
               <dt>{it.label}</dt>
               <dd>
-                <CountUp value={it.n} locale={locale} />
+                {it.loading ? <span className="landing-stat-skeleton" aria-hidden="true" /> : <CountUp value={it.n} locale={locale} />}
               </dd>
             </div>
           ))}

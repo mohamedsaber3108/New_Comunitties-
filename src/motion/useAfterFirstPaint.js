@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 
 // True from the frame after the first paint (two rAFs: the first runs
-// before that paint, the second after it).
+// before that paint, the second after it). A tab in the background never
+// runs rAF, so a timer is the fallback: the content must not stay a
+// placeholder until the user comes back.
 export function useAfterFirstPaint() {
   const [done, setDone] = useState(false);
   useEffect(() => {
@@ -9,9 +11,11 @@ export function useAfterFirstPaint() {
     const a = requestAnimationFrame(() => {
       b = requestAnimationFrame(() => setDone(true));
     });
+    const t = setTimeout(() => setDone(true), 1000);
     return () => {
       cancelAnimationFrame(a);
       cancelAnimationFrame(b);
+      clearTimeout(t);
     };
   }, []);
   return done;

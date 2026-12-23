@@ -392,7 +392,7 @@
   margin-top: 3px;
   color: var(--muted);
   font:
-    600 11px "DM Sans",
+    600 12px "DM Sans",
     sans-serif;
 }
 :lang(ar) .hero-card small {
@@ -467,10 +467,10 @@
     height: 28px;
   }
   .hero-card-name {
-    font-size: 11px;
+    font-size: 12px;
   }
   .hero-card small {
-    font-size: 9px;
+    font-size: 12px;
   }
 }
 

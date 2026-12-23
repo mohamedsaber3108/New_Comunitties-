@@ -67,7 +67,6 @@ import {
   Handshake,
   Target,
   MoveUpRight,
-  ArrowDown,
   LockKeyhole,
   ShieldCheck,
   Lightbulb,
@@ -101,7 +100,7 @@ import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, Toast
 import "./styles/fonts.css";
 // Shared kit, copied unchanged (do not edit here; re-copy from outputs/_shared/kit).
 import "./styles/motion-tokens.css";
-import { Burst, CountUp, Magnetic, Marquee, MorphIcon, useScrollReveal, useTiltGroup } from "./motion/index.js";
+import { Burst, CountUp, Magnetic, Marquee, MorphIcon, useScrollReveal, useTierAttribute, useTiltGroup } from "./motion/index.js";
 import { APP_REVEAL, APP_TILT } from "./motion/appMotion.js";
 import { ProgressRing } from "./motion/ProgressRing.jsx";
 import { useAfterFirstPaint, useRiseKey } from "./motion/useAfterFirstPaint.js";
@@ -821,6 +820,7 @@ function Home() {
     document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView();
   }, [below]);
   useLenis();
+  useTierAttribute();
   return (
     <div className="landing" ref={landingRef}>
       <HeroScene
@@ -842,11 +842,8 @@ function Home() {
           label: user ? t.dashboard : t.signup,
           icon: <ArrowUpLeft size={19} />,
         }}
-        secondary={{
-          to: "/communities",
-          label: L(HERO_COPY.explore.ar, HERO_COPY.explore.en),
-          icon: <ArrowDown size={18} />,
-        }}
+        secondary={user ? null : { to: "/login", label: L(HERO_COPY.signin.ar, HERO_COPY.signin.en) }}
+        tertiary={{ to: "/communities", label: L(HERO_COPY.explore.ar, HERO_COPY.explore.en) }}
       />
       {/* Everything below the hero renders one frame after the hero paints,
           so the first paint (and LCP) waits only for the hero. */}
@@ -867,31 +864,14 @@ function Home() {
       <Marquee
         className="ticker"
         speed="fast"
-        label="USAM pathways"
-        items={["IDEAS", "PEOPLE", "SKILLS", "OPPORTUNITY"].map((w) => (
+        label={L("المسارات", "USAM pathways")}
+        items={HERO_COPY.ticker.map((w) => (
           <>
-            {w}
+            {L(w.ar, w.en)}
             <span aria-hidden="true">✳</span>
           </>
         ))}
       />
-      <section className="section wrap" id="communities">
-        <SectionHead
-          eyebrow={L("اختر مساحتك", "FIND YOUR SPACE")}
-          title={L("طريق مختلف لكل طموح.", "A path for every ambition.")}
-          body={L(
-            "كل مجتمع له تركيزه الخاص، وكلها متصلة بهويتك المهنية داخل USAM.",
-            "Every community has its focus. All connect through your professional identity in USAM.",
-          )}
-          action={t.viewAll}
-          href="/communities"
-        />
-        <div className="persona-grid">
-          {personaData.map((item) => (
-            <PersonaCard key={item.slug} item={item} />
-          ))}
-        </div>
-      </section>
       <section className="section philosophy">
         <div className="wrap philosophy-grid">
           <div className="philosophy-copy">
@@ -985,7 +965,7 @@ function Home() {
         />
         <div className="feature-grid">
           <Link to="/feed" className="feature feature-tall">
-            <span className="feature-no">01 / COMMUNITY</span>
+            <span className="feature-no">{L(HERO_COPY.features.community.ar, HERO_COPY.features.community.en)}</span>
             <div className="feature-symbol">
               <MessageCircle size={54} strokeWidth={1} />
             </div>
@@ -1006,7 +986,7 @@ function Home() {
             </div>
           </Link>
           <Link to="/events" className="feature feature-orange">
-            <span className="feature-no">02 / GATHER</span>
+            <span className="feature-no">{L(HERO_COPY.features.gather.ar, HERO_COPY.features.gather.en)}</span>
             <CalendarDays size={38} strokeWidth={1.2} />
             <h3>{L("تقابلوا في الحقيقة.", "Meet beyond the screen.")}</h3>
             <p>
@@ -1021,7 +1001,7 @@ function Home() {
             </span>
           </Link>
           <Link to="/mentors" className="feature feature-green">
-            <span className="feature-no">03 / GROW</span>
+            <span className="feature-no">{L(HERO_COPY.features.grow.ar, HERO_COPY.features.grow.en)}</span>
             <Lightbulb size={38} strokeWidth={1.2} />
             <h3>{L("خبرة تختصر الطريق.", "Guidance that goes further.")}</h3>
             <p>

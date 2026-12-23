@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { m } from "motion/react";
-import { MotionProvider, Tilt, motionTokens, useDeviceTier, useMedia, useMotionPrefs } from "../motion/index.js";
+import { MotionProvider, Tilt, motionTokens, useMedia, useMotionPrefs, useMotionTier } from "../motion/index.js";
 import "./pathways.css";
 import { scrollToY } from "./useLenis.js";
 
@@ -55,7 +55,7 @@ export default function PathwaysScroll({ L, title, body, pathways, loadStats }) 
   const rootRef = useRef(null);
   const pinRef = useRef(null);
   const { reduced, rtl } = useMotionPrefs();
-  const tier = useDeviceTier();
+  const tier = useMotionTier();
   // The pinned grid must fit one screen: wide and tall enough (also at zoom).
   const wide = useMedia(PIN_QUERY);
   const canPin = !reduced && tier === "full" && wide;
@@ -159,6 +159,7 @@ export default function PathwaysScroll({ L, title, body, pathways, loadStats }) 
   return (
     <MotionProvider>
     <section
+      id="communities"
       ref={rootRef}
       className={`pathways${pinned ? " is-pinned" : " is-static"}`}
       data-mode={mode}
