@@ -259,7 +259,7 @@ export function registerApprovalRoutes(app, deps) {
         return await undo(), fail(res, 400, "invalid_refund_amount");
       let out;
       try {
-        out = await deps.issueRefund(attempt, amount, req);
+        out = await deps.issueRefund(attempt, amount, req, { reason: r.reason });
       } catch (e) {
         logger.error("approvals.refund_failed_after_claim", { requestId: r.id, attemptId: attempt.id, error: String(e) });
         await ApprovalRequest.update({ status: "needs_review" }, { where: { id: r.id } }).catch((e2) =>

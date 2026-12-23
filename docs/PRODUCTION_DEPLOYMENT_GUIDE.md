@@ -20,7 +20,7 @@ _Status: **written and partially rehearsed locally; never run on AWS.** Nothing 
               | RDS PostgreSQL |   | SES (email)  S3 (avatars,   |
               | 16, private    |   | backups)  CloudFront (opt.) |
               +----------------+   +-----------------------------+
- Paymob  --signed webhook-->  https://<domain>/api/v1/payments/webhook/paymob
+ Bank MPGS --notification (secret header)-->  https://<domain>/api/v1/payments/mpgs/notify
 ```
 One web process serves the API **and** the built SPA; the background worker (email outbox + scheduled jobs) runs inside it. This is deliberately a single-node design. Section 12 explains what changes beyond one node.
 
@@ -31,7 +31,7 @@ One web process serves the API **and** the built SPA; the background worker (ema
 |---|---|
 | AWS account + permissions to create EC2, RDS, S3, SES, IAM, CloudWatch, SNS, Elastic IP | everything below |
 | A domain and DNS control | HTTPS, email sender, links |
-| Paymob merchant credentials (sandbox first) | online payments |
+| Bank of Alexandria MPGS merchant details (test gateway first) | online card payments |
 | A private Git remote the server can read (deploy key) | `deploy.sh` |
 | An on-call email/Slack for the SNS alarm topic | alerting |
 
@@ -112,9 +112,9 @@ S3_BUCKET=usam-media-prod
 S3_REGION=eu-central-1
 S3_PUBLIC_BASE_URL=https://<cloudfront-domain>
 BACKUP_S3_URI=s3://usam-backups-prod/db/
-PAYMOB_ENABLED=false        # flip only after section 8 passes
+PAYMENTS_ENABLED=false      # flip only after section 8 passes; then MPGS_MERCHANT_ID, MPGS_API_PASSWORD, MPGS_GATEWAY_URL, MPGS_WEBHOOK_SECRET are required
 ```
-**The app refuses to start** (exit 1, JSON error lines) if production config is unsafe: SQLite, non-HTTPS origins, insecure cookies, rate limiting disabled, `console` email while verification is required, Paymob enabled without an HMAC secret, SES without a sender, S3 without a bucket. (This is tested.)
+**The app refuses to start** (exit 1, JSON error lines) if production config is unsafe: SQLite, non-HTTPS origins, insecure cookies, rate limiting disabled, `console` email while verification is required, payments enabled without every MPGS_* value, SES without a sender, S3 without a bucket. (This is tested.)
 
 ## 6. TLS and first deploy
 ```bash
@@ -141,25 +141,20 @@ sudo -u usam bash -c 'set -a; . /etc/usam-communities/env; set +a; \
 5. Admin -> *Plans* shows the four plans; *Background jobs* shows no `dead` rows.
 6. `journalctl -u usam-communities -n 50` shows JSON lines with `requestId`; no `level":"error"`.
 
-## 8. Paymob: dashboard setup and the sandbox walkthrough (REQUIRED before live money)
-**Dashboard (once):** create a *card* integration; note the integration id and iframe id; set
-- *Transaction processed callback* -> `https://usam.example/api/v1/payments/webhook/paymob`
-- *Transaction response (redirection) callback* -> `https://usam.example/billing?payment=return`
-- Copy the **HMAC secret**.
-
-Put the **sandbox** values in the env file, set `PAYMOB_ENABLED=true`, restart, then verify each row. Our code is tested against a *mock*; this table is how you verify it against the real service:
+## 8. Card payments (MPGS, Bank of Alexandria): setup and the test-gateway walkthrough (REQUIRED before live money)
+The full runbook is `DEPLOY.md`, section "Bank of Alexandria card payments (MPGS)". In short: put `PAYMENTS_ENABLED`, `MPGS_MERCHANT_ID`, `MPGS_API_PASSWORD`, `MPGS_GATEWAY_URL`, `MPGS_WEBHOOK_SECRET`, `MPGS_API_VERSION`, `MPGS_CURRENCY` in the env file; give the bank `https://usam.example/api/v1/payments/mpgs/notify` and the same secret (header `X-Notification-Secret`). Our code is tested against a local *mock*; this table is how you verify it against the bank's TEST gateway:
 | # | Do | Expect |
 |---|---|---|
-| 1 | Buy *Plus monthly* as a verified user | Redirected to Paymob; amount is EGP 149 |
-| 2 | Pay with a Paymob **test card** (from Paymob's docs) | Back on `/billing`; within seconds status becomes **Active**; "membership active" email |
-| 3 | Use a **declined** test card | Attempt shows *Failed*; "payment issue" email; no entitlement |
-| 4 | Re-send the success callback (Paymob dashboard "resend", or replay) | Nothing changes, no second email |
-| 5 | Send the callback with a tampered `hmac` | `400 invalid_signature`; alarm counter increments |
-| 6 | Admin -> Payments -> **Refund** (partial, then full) | Paymob shows the refund; partial keeps membership, full cancels it; refund email |
-| 7 | Disable the callback URL, pay, then Admin -> **Reconcile** | The paid attempt is recovered |
-| 8 | Look at amounts in Admin -> Payments | Match the Paymob dashboard to the piaster |
+| 1 | Buy *Plus monthly* as a verified user | Sent to the bank's page; amount is EGP 149.00 |
+| 2 | Pay with the bank's **approved** test card | Back on "Payment successful"; `/billing` shows **Active**; "membership active" email |
+| 3 | Use a **declined** test card | "Payment was not completed"; "payment issue" email; no entitlement |
+| 4 | Re-send the notification (bank portal, or replay) | Nothing changes, no second email |
+| 5 | Send the notification URL a call without the secret header | `401 invalid_signature` |
+| 6 | Admin -> Payments -> **Refund** (partial, then full; second admin approves) | The bank's portal shows two REFUND transactions; partial keeps membership, full cancels it; refund email |
+| 7 | Stop notifications, pay, wait 10+ minutes (or Admin -> **Reconcile**) | The paid attempt is recovered |
+| 8 | Look at amounts in Admin -> Payments | Match the bank's merchant portal to the piaster |
 
-If #6 or the refund callback behaves differently from the mock (the `has_parent_transaction` semantics are the least certain assumption), fix it **before** going live. Only then switch to live keys.
+If any row behaves differently from the mock (see the list of unverified assumptions in `DEPLOY.md` and the PR notes), fix it **before** going live. Only then switch to the live merchant.
 
 ## 9. Migrations, releases and rollback
 - Migrations live in `server/migrations/` and are **forward-only**; `0001` creates the schema from the models, `0002` adds performance indexes. Applied versions are recorded in `schema_migrations`.
@@ -211,7 +206,7 @@ What is in-process today and must change before adding a second instance:
 | Announce maintenance | Admin -> CMS: key `site_announcement`, published |
 | Disable a feature | Admin -> Feature flags (enforced server-side) |
 | Rotate DB password | change in RDS, edit env file, restart |
-| Rotate Paymob/other secrets | edit env file, restart; update the Paymob dashboard HMAC |
+| Rotate MPGS/other secrets | edit env file, restart; change the API password and the webhook secret in the bank's Merchant Administration to match |
 | Invalidate every session | `TRUNCATE "Sessions";` (everyone must sign in again) |
 | Suspected breach | suspend admin accounts (Admin -> Users), rotate secrets, truncate Sessions, review Audit log + Nginx logs |
 
@@ -229,17 +224,17 @@ What is in-process today and must change before adding a second instance:
 
 ## 14. Verified locally vs. not
 **Verified (real execution, Linux containers + PostgreSQL 16):** production-mode boot incl. migrations and seeding; graceful `SIGTERM` shutdown; refusal to start on unsafe config; backup -> restore with identical data; real Nginx config + app (TLS redirect, one HSTS header, body limits per route, spoofed forwarding header ignored, rate limiting, tokens absent from access log); `nginx -t`; `bash -n` on every script; all migrations on PostgreSQL.
-**Not verified (needs a real host/account):** `ec2-setup.sh`, `deploy.sh`, `rollback.sh`, `ssl-setup.sh`, the systemd units and timers, CloudWatch agent/alarms, certbot issuance and renewal, RDS/SES/S3/IAM behaviour, Paymob (sandbox or live), DNS. **Rehearse on a staging instance first.**
+**Not verified (needs a real host/account):** `ec2-setup.sh`, `deploy.sh`, `rollback.sh`, `ssl-setup.sh`, the systemd units and timers, CloudWatch agent/alarms, certbot issuance and renewal, RDS/SES/S3/IAM behaviour, the bank's MPGS gateway (test or live), DNS. **Rehearse on a staging instance first.**
 
 ## 15. Go-live checklist
 - [ ] Staging deploy rehearsed end to end, including a rollback and a restore drill
-- [ ] Section 8 Paymob sandbox walkthrough passed (all 8 rows); live keys swapped in
+- [ ] Section 8 MPGS test-gateway walkthrough passed (all 8 rows); live merchant details swapped in
 - [ ] SES out of sandbox; bounce/complaint topic subscribed; a real verification email received
 - [ ] RDS backups >= 7 days, deletion protection, TLS enforced; `DB_SSL_CA` set
 - [ ] S3 buckets private; CloudFront in front of media; IAM role least-privilege
 - [ ] Alarms created and a test alarm delivered to a human
 - [ ] External uptime monitor on `/api/v1/health`
 - [ ] First super_admin created; default seed data reviewed; unused admin accounts removed
-- [ ] Legal pages (privacy, terms, refunds, cookies) reviewed by qualified counsel; Paymob terms match the refund policy
+- [ ] Legal pages (privacy, terms, refunds, cookies) reviewed by qualified counsel; the bank's merchant terms match the refund policy
 - [ ] `MFA_ENCRYPTION_KEY` generated (`openssl rand -hex 32`, stored in the secrets manager, never changed), `REQUIRE_ADMIN_MFA=true`, every staff account enrolled, and a penetration test scheduled
 - [ ] On-call owner and incident procedure documented

@@ -64,4 +64,4 @@ This ran on 2026-12-05 14:28 UTC (evidence at the top). Keep it for undo. Sheet 
 
 Undo (back to `6739965`, from Part 3 of the sheet): stop the service, run `migrate.js down` three times (0013, 0012, 0011), check out the sha in `~/communities-rollback.txt`, `npm ci`, `npm run build:ec2`, `npm prune --omit=dev`, start the service. Expect `RESULT 200` and `6739965de54688e6138148e3dc25bee0fbdbdfca` twice. Fallback: restore `app-release.tgz` from the folder in `~/communities-backup-dir.txt`; restore `db.dump` only if data is damaged.
 
-Env var names only: `MFA_ENCRYPTION_KEY`, `REQUIRE_ADMIN_MFA`, `EVENTS_ENABLED` (keep false), `PAYMOB_ENABLED` (keep off), optional `EXPORT_MAX_ROWS`, `RATE_LIMIT_EXPORT_PER_HOUR`, `EVENT_RETENTION_DAYS`, `RATE_LIMIT_EVENTS_PER_HOUR`.
+Env var names only: `MFA_ENCRYPTION_KEY`, `REQUIRE_ADMIN_MFA`, `EVENTS_ENABLED` (keep false), `PAYMENTS_ENABLED` (keep off), optional `EXPORT_MAX_ROWS`, `RATE_LIMIT_EXPORT_PER_HOUR`, `EVENT_RETENTION_DAYS`, `RATE_LIMIT_EVENTS_PER_HOUR`.

@@ -251,9 +251,11 @@ test("outbox worker marks emails sent via the console transport", async () => {
   assert.equal(pending, 0);
 });
 
-test("payments config reports Paymob as not configured in tests", async () => {
+test("payments config reports card payments as not enabled in tests", async () => {
   const r = await req("/payments/config");
   assert.equal(r.status, 200);
+  assert.equal(r.body.provider, "mpgs");
+  assert.equal(r.body.enabled, false);
   assert.equal(r.body.configured, false);
 });
 

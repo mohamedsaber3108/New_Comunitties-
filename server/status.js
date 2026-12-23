@@ -33,16 +33,16 @@ export function lastBackup(dir = backupDir()) {
 }
 
 // Integrations: only "is it set", never the value. Where the app has its own
-// gate (config.paymob, config.email, config.worker) the same gate is used, so
+// gate (config.mpgs, config.email, config.worker) the same gate is used, so
 // this page cannot disagree with what the server does.
 const set = (v) => typeof v === "string" && v.trim() !== "";
 export function integrations(env = process.env, cfg = config) {
   return [
     { key: "email", envNames: ["EMAIL_PROVIDER", "EMAIL_FROM"], set: !!cfg.email.configured },
     {
-      key: "paymob",
-      envNames: ["PAYMOB_ENABLED", "PAYMOB_SECRET_KEY", "PAYMOB_PUBLIC_KEY", "PAYMOB_HMAC_SECRET", "PAYMOB_API_KEY", "PAYMOB_INTEGRATION_ID_CARD"],
-      set: !!(cfg.paymob.enabled && cfg.paymob.configured && cfg.paymob.hmacSecret),
+      key: "payments",
+      envNames: ["PAYMENTS_ENABLED", "MPGS_MERCHANT_ID", "MPGS_API_PASSWORD", "MPGS_GATEWAY_URL", "MPGS_WEBHOOK_SECRET", "MPGS_API_VERSION", "MPGS_CURRENCY"],
+      set: !!(cfg.mpgs.enabled && cfg.mpgs.configured),
     },
     { key: "google_sign_in", envNames: ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"], set: set(env.GOOGLE_CLIENT_ID) && set(env.GOOGLE_CLIENT_SECRET) },
     { key: "s3_storage", envNames: ["STORAGE_DRIVER", "S3_BUCKET"], set: env.STORAGE_DRIVER === "s3" && set(env.S3_BUCKET) },

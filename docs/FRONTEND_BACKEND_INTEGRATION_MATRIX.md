@@ -58,12 +58,12 @@ Symbols: ✔ done - ◐ partial (see note) - ✘ not done
 | 23 | Partnerships: request + admin pipeline | Participation, Admin -> Workflows | `/partnerships...`, `/admin/partnerships/:id` | enforced state machine; flag | ✔ | ✔ | A | ✔ | no |
 | **Money** |
 | 24 | Plans & pricing (public), dynamic **admin plan editor** | `/pricing`, Admin -> Plans | `GET /plans`, `/admin/plans...` | price only from DB; audited | ✔ | ✔ | A,B (tab) | ✔ | no |
-| 25 | Checkout -> hosted payment | `/checkout/:plan` | `POST /subscriptions`, `POST /payments/checkout/:id` | server price; `Idempotency-Key`; verified email | ✔ | ✔ | A,B (Paymob off), **M** (on) | ext | no |
-| 26 | Payment confirmation (webhook), entitlement | `/billing` polling | `POST /payments/webhook/paymob` | HMAC; amount+currency check; dedupe; no downgrade/resurrection | ✔ | ✔ | **M** | ext | no |
+| 25 | Checkout -> hosted payment | `/checkout/:plan`, `/pay/:attemptId` | `POST /subscriptions`, `POST /payments/checkout/:id` | server price; `Idempotency-Key`; verified email; Checkout.js loaded only after the session call | ✔ | ✔ | A,B (payments off), **M** (mock gateway; e2e `payments-mpgs.spec.js`) | ext | no |
+| 26 | Payment confirmation (return + notification), entitlement | `/pay/return`, `/billing` | `POST /payments/mpgs/return/:id`, `POST /payments/mpgs/notify` | server retrieves the order; amount+currency+order id check; dedupe; no downgrade/resurrection | ✔ | ✔ | **M** (mock gateway) | ext | no |
 | 27 | Billing page: status, cancel-at-term-end, history | `/billing` | `GET /billing`, `DELETE /subscriptions/current`, `GET /payments/mine` | access kept until term end | ✔ | ✔ | A,B | ✔ | no |
 | 28 | Renewal reminder, expiry, abandoned-payment cleanup, reconciliation | email + Billing | scheduled `payment_maintenance`, `POST /admin/payments/:id/reconcile` | once per term | ✔ | ✔ | A, **M** | ext | no |
 | 29 | Admin: ledger, **refund** (partial/full), reconcile | Admin -> Payments | `/admin/payments...` | audited; provider call must succeed first | ✔ | ✔ | **M** | ext | no |
-| 30 | Manual activation (offline payment, break-glass) | Admin -> Subscriptions | `PATCH /admin/subscriptions/:id/activate` | admin+ (super_admin only when Paymob is live), audited | ✔ | ✔ | A | ✔ | no |
+| 30 | Manual activation (offline payment, break-glass) | Admin -> Subscriptions | `PATCH /admin/subscriptions/:id/activate` | admin+ (super_admin only when card payments are live), audited | ✔ | ✔ | A | ✔ | no |
 | **Notifications** |
 | 31 | In-app notifications, mark one / **all** read | `/notifications` | `/notifications...` | owner only | ✔ | ✔ | A | ✔ | no |
 | 32 | Preferences: in-app, **immediate email**, **daily/weekly digest** | Participation -> Preferences | `/notification-preferences`; job `notification_digests` | digest batches; opt-in | ✔ | ✔ | A | ext (SES) | no |
@@ -76,12 +76,12 @@ Symbols: ✔ done - ◐ partial (see note) - ✘ not done
 | 38 | Contact form | `/contact` | `POST /contact` | honeypot; throttled | ✔ | ✔ | A | ✔ | no |
 | 40 | Two-factor sign-in (TOTP + recovery codes), staff enforcement | Settings -> Two-factor, login code prompt | `/auth/mfa/*`, `POST /auth/login` (`mfaCode`) | secret AES-256-GCM at rest; code replay blocked; disable/regenerate need password + code; `REQUIRE_ADMIN_MFA` gates staff routes | ✔ | ✔ | A (RFC 6238 vectors), B | needs `MFA_ENCRYPTION_KEY` | no |
 | 41 | Realtime messages, read receipts, live notifications, unread badges | `/messages`, sidebar | `GET /stream` (SSE), `/messages`, `/me/unread` | stream needs a session; payloads carry ids only; per-user connection cap | ✔ | ✔ | A, B (two browsers) | Nginx: unbuffered (verified) | no |
-| 42 | Paid event tickets + admin event list/cancel with automatic refunds | `/events/:id`, Admin -> Events | `POST /events/:id/register`, `GET/PATCH /admin/events` | server price; seat hold 30 min; ticket only after verified webhook; refund releases seat | ✔ | ✔ | A, **M**, B (Paymob-off path) | ext (Paymob) | no |
+| 42 | Paid event tickets + admin event list/cancel with automatic refunds | `/events/:id`, Admin -> Events | `POST /events/:id/register`, `GET/PATCH /admin/events` | server price; seat hold 30 min; ticket only after the server retrieved the captured order; refund releases seat | ✔ | ✔ | A, **M**, B (payments-off path) | ext (MPGS) | no |
 | 43 | Post images | Feed composer, post cards | `POST/DELETE /media/images`, `POST /posts` (`imageIds`) | max 4, own uploads only, magic-byte check, EXIF/GPS stripped, orphan cleanup | ✔ | ✔ | A, B | S3 in prod | no |
 | 44 | Google sign-in | Login / signup | `/auth/providers`, `/auth/google/start`, `/auth/google/callback` | state + PKCE + nonce; RS256 ID token verified; never bypasses MFA | ✔ | ✔ | A (**M** Google) | ext (Google client) | no |
 | 45 | Org team admins, roles, leaving, team analytics | Participation -> Organization teams | `/organizations/mine`, `/organizations/:id/team*`, `/organizations/:id/analytics` | owner-only admin grants; managers-only analytics | ✔ | ✔ | A, B | ✔ | no |
 | 46 | Account deletion with re-authentication, 30-day purge | Settings -> Data & privacy | `DELETE /users/me` | password (or recent Google sign-in) + MFA code; optional content removal | ✔ | ✔ | A, B | ✔ | no |
-| 47 | Promo codes (percent/fixed, plan/event scope, limits, dates) | Checkout, event page, Admin -> Promo codes | `/coupons/quote`, `/admin/coupons*`, `couponCode` on `/subscriptions` + event register | server-side price; row-locked limits; abandoned checkouts release uses; terms lock once used | ✔ | ✔ | A (incl. concurrency on PostgreSQL), B | 100% codes work now; partial needs Paymob | no |
+| 47 | Promo codes (percent/fixed, plan/event scope, limits, dates) | Checkout, event page, Admin -> Promo codes | `/coupons/quote`, `/admin/coupons*`, `couponCode` on `/subscriptions` + event register | server-side price; row-locked limits; abandoned checkouts release uses; terms lock once used | ✔ | ✔ | A (incl. concurrency on PostgreSQL), B | 100% codes work now; partial needs the MPGS gateway | no |
 | 48 | Platform analytics, segments, funnel, CSV | Admin -> Analytics | `GET /admin/analytics?days=7|30|90` | admin only; real counts | ✔ | ✔ | A, B | ✔ | no |
 | **Static / content** |
 | 39 | Home, explore, programs, rooms, partners catalogs, resources, FAQ, legal, 404 | public routes | (static content in `src/*.js`) | - | ✔ | ✔ | B (overflow, 404) | n/a | no |
@@ -97,7 +97,7 @@ Redirects: `/dashboard -> /home`, `/jobs -> /opportunities`
 | Endpoint | Why |
 |---|---|
 | `GET /health` | infrastructure probe |
-| `POST /payments/webhook/paymob` | called by Paymob, not browsers |
+| `POST /payments/mpgs/notify` | called by the bank's gateway, not browsers |
 | `GET /payments/config` | informational (billing uses `paymentsConfigured` from `/billing`) |
 | `GET /auth/verify-email/:token` | kept for compatibility; the UI uses `POST` so mail scanners can't burn the token |
 
@@ -118,5 +118,5 @@ Redirects: `/dashboard -> /home`, `/jobs -> /opportunities`
 ## 6. Honest summary
 - **Implemented and wired to the frontend:** every feature in section 2 (39 rows). A scan of all 154 endpoints against every API call in the frontend shows each one is either used by the UI or listed in section 4 as intentionally UI-less. (A manual button-by-button audit of the whole UI was **not** performed, and the paid-checkout and avatar bugs in section 3 of the testing report show why browser testing matters.) The localStorage "preview" build is preserved unchanged for demos and hides server-only features.
 - **Automated tests pass:** yes for all rows marked A/B on SQLite and PostgreSQL; payments are tested against a mock only (`M`).
-- **Needs external accounts before anyone can call it production verified:** Paymob (rows 25, 26, 28, 29), SES (2, 3, 32), S3 (6), plus the AWS deployment itself.
+- **Needs external accounts before anyone can call it production verified:** the bank's MPGS test merchant (rows 25, 26, 28, 29), SES (2, 3, 32), S3 (6), plus the AWS deployment itself.
 - **Production verified:** none.

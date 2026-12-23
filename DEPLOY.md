@@ -22,7 +22,7 @@ Written 2026-12-15. Nothing here has been run on the server. The owner runs it. 
 | `APP_ORIGIN=https://communities.usamif.com` in `/etc/usam-communities/env` | check it is there (the sitemap uses it) | `sudo grep ^APP_ORIGIN /etc/usam-communities/env` |
 | Secrets | no change | `MFA_ENCRYPTION_KEY`, `DATABASE_URL` stay as they are |
 | Ports, security groups, DNS, nginx | no change | do not open 8080, do not run `enable-https.sh` |
-| Payments, product analytics | stay off | `PAYMOB_ENABLED` and `EVENTS_ENABLED` not true (`EVENTS_ENABLED` is the product-analytics switch, not community events) |
+| Payments, product analytics | stay off | `PAYMENTS_ENABLED` and `EVENTS_ENABLED` not true (`EVENTS_ENABLED` is the product-analytics switch, not community events) |
 | Event reminder emails (optional) | off by default | to turn on: add `EVENT_REMINDERS_ENABLED=true` (and optionally `EVENT_REMINDER_HOURS=24`) to `/etc/usam-communities/env`, then `sudo systemctl restart usam-communities` |
 | New-member post review (optional) | off by default | to turn on: add `NEW_MEMBER_REVIEW_DAYS=7` (any number of days) to `/etc/usam-communities/env`, then `sudo systemctl restart usam-communities`. Held posts appear in Admin → Reports with a Publish button. |
 | Testimonials, partner logos (optional) | empty | fill `src/landing/socialProof.js` (format in the file) in a PR; they show after the next deploy |
@@ -77,3 +77,77 @@ No migration. The app now listens on 127.0.0.1 by default (set `HOST` to change)
 ## Note: REQUIRE_ADMIN_MFA (spec 7.16)
 
 Before release, an owner decision: keep `REQUIRE_ADMIN_MFA=true` in the live env file only after every staff account has enrolled two-factor (the new step-up actions need it); this branch does not change any live env.
+
+## Bank of Alexandria card payments (MPGS)
+
+Card payments use the bank's Mastercard Payment Gateway (MPGS), Hosted Checkout. The member types the card on the bank's page, never on ours. Paymob is removed. The code is built but **off** (`PAYMENTS_ENABLED=false`) until you finish this section. Migration `0026_mpgs_payments` (additive: one new column, one new table `PaymentRefunds`) runs with the normal deploy. Old payment rows from Paymob stay in the database and still show in billing history, receipts and the admin payments list.
+
+### What the bank gives you
+
+| Item | Goes into | Secret? |
+|---|---|---|
+| Merchant id (on the TEST gateway it is usually prefixed `TEST`) | `MPGS_MERCHANT_ID` | no |
+| API password (Merchant Administration → Integration Settings → API password) | `MPGS_API_PASSWORD` | **yes** |
+| Gateway URL, for example `https://<bank-test-host>` (https only, no path) | `MPGS_GATEWAY_URL` | no |
+| Webhook secret: you choose a long random value and type the same value in the bank's webhook settings | `MPGS_WEBHOOK_SECRET` | **yes** |
+| API version the bank supports (default `100`; 62 or higher works) | `MPGS_API_VERSION` | no |
+| Currency | `MPGS_CURRENCY` (default `EGP`) | no |
+
+### Where each value goes
+
+All six go into `/etc/usam-communities/env` on the **Hub** server (the same file as `APP_ORIGIN`). Open it on Hub with `sudo nano /etc/usam-communities/env`, add the lines below, save. Do not paste the values into chat, email or git.
+
+```
+PAYMENTS_ENABLED=true
+MPGS_MERCHANT_ID=<from the bank>
+MPGS_API_PASSWORD=<from the bank>
+MPGS_GATEWAY_URL=<from the bank>
+MPGS_WEBHOOK_SECRET=<a long random value you choose>
+MPGS_API_VERSION=100
+MPGS_CURRENCY=EGP
+```
+
+Then restart on Hub: `sudo systemctl restart usam-communities # done`. If any of the first four is missing, the service refuses to start and the log says which one (`sudo journalctl -u usam-communities -n 30 --no-pager`). With `PAYMENTS_ENABLED=false` none of the `MPGS_*` values is needed.
+
+### Test on the bank's TEST gateway first
+
+1. Use the bank's **test** merchant id, **test** gateway URL and test cards from the bank. Set `PAYMENTS_ENABLED=true` only on a test deploy (a copy of the site with its own database), never first on the live site.
+2. Give the bank this notification URL (Merchant Administration → Webhook Notifications; enable order status notifications and set the secret to the same value as `MPGS_WEBHOOK_SECRET`; the gateway sends it in the `X-Notification-Secret` header):
+   `https://communities.usamif.com/api/v1/payments/mpgs/notify`
+   (for a test deploy use that deploy's own host). If the bank only offers HMAC signing of notifications, tell us: the code does not verify HMAC today, only the shared-secret header, and the order is always re-read from the gateway before anything changes.
+3. On the test site, as a member: pick the Plus plan, accept the terms, press "Continue to payment". You land on the bank's page. Pay with a bank **approved** test card: you return to "Payment successful" and billing shows **Active**.
+4. Repeat with a bank **declined** test card: "Payment was not completed", billing stays "Payment confirmation pending". Close the bank page without paying: "Payment cancelled", with a "Complete payment" button.
+5. As an admin, refund part of that payment (Admin → Payments → Refund, a reason of at least 10 characters), approve it as a second admin, then refund the rest. The bank's merchant portal must show two REFUND transactions. A refund above what is left is refused.
+6. Check the bank's Merchant Administration shows each order id equal to our payment id (the UUID shown as "Reference" on the return page).
+7. Leave a payment unpaid for more than 10 minutes, pay it at the bank, and do not open the return page: the background job (every 15 minutes) activates it. Admin → Payments → Reconcile does the same by hand.
+8. Check the page headers once in the browser (developer tools, Network, any page): `Content-Security-Policy` names the gateway host in exactly `script-src`, `connect-src` and `frame-src`. If the browser console shows a CSP violation on the payment page, send the exact message (see the note on `form-action` below).
+
+### Check on the server after the restart
+
+```bash
+curl -s https://communities.usamif.com/api/v1/payments/config # done
+curl -s -o /dev/null -w '%{http_code}' -X POST https://communities.usamif.com/api/v1/payments/mpgs/notify # done
+```
+Expect `"enabled":true,"configured":true,"currency":"EGP"` from the first and `401` from the second (a call without the secret is refused).
+
+### Go-live checklist
+
+- [ ] The full test list above passed on the bank's TEST gateway, with the bank's own test cards.
+- [ ] The bank gave the **live** merchant id, API password and gateway URL, and confirmed the live gateway has Hosted Checkout, refunds and webhook notifications enabled for EGP.
+- [ ] The notification URL and the secret are set in the bank's **live** merchant settings, and the same secret is in `MPGS_WEBHOOK_SECRET`.
+- [ ] `APP_ORIGIN` and `FRONTEND_URL` are exactly `https://communities.usamif.com` (the bank sends members back to this address).
+- [ ] Disk snapshot of Hub taken (AWS console → EC2 → Instances → Hub → Storage → volume → Create snapshot).
+- [ ] Plan prices are final (owner decision still open: do not go live with placeholder prices).
+- [ ] One real low-value payment made and refunded in full on the live site; both show in the bank's portal and in Admin → Payments.
+- [ ] Staff know refunds need a reason and a second admin, and that a refund the bank did not answer (`provider_unknown`) is checked by a super_admin before anyone retries.
+- [ ] `PAYMENTS_ENABLED=false` is the value to go back to (next section).
+
+### Turn it off again
+
+**Run only if there is a problem.** On Hub: `sudo nano /etc/usam-communities/env`, set `PAYMENTS_ENABLED=false` (the `MPGS_*` lines may stay), save, then `sudo systemctl restart usam-communities # done`. The site then shows plans without payment buttons, new checkouts answer "payments not enabled", and the notification endpoint refuses calls. Payments already started stay pending; when you turn payments on again the background job re-reads each order from the bank and settles it (activates, fails or expires it). While payments are off, refunds of card payments cannot be sent to the bank.
+
+### Notes
+
+- Amounts are stored in whole EGP; the bank gets two decimals (`149.00`). Refunds are whole EGP too.
+- Content-Security-Policy: the gateway host is added only while `PAYMENTS_ENABLED=true` and `MPGS_GATEWAY_URL` is a valid https URL. The `form-action` directive stays `'self'`; if the bank's Checkout.js posts a form to its own host and the browser blocks it, the console says so and `form-action` needs the same host (send us the message).
+- Nothing in the code was run against the bank's real gateway. The tests use a local mock that follows the public MPGS REST documentation.

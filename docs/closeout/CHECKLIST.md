@@ -107,5 +107,5 @@ Fixes: PR 62 docs row set to ❌ with detail; PR 62 feature row note reworded; b
 - chat-3 public checks after the deploy: `/api/v1/health` gives `gitSha` `f648848cf2eb` (`startedAt` 2026-12-05T14:28:32Z); `/` and `/participation` give 200; `/api/v1/admin/status` gives 401 signed out.
 - Changes in this file: header now says live = `f648848`; the 17 rows for PRs 42 to 62 moved from Deployed ❌ to ✅; Verified live ✅ added only for the health, home page, admin status gate, migration 0011, migrations 0012 and 0013, and react-router rows; all other rows stay ❓ and are P2 owner browser checks.
 - More live facts (chat-3): the service is active. `npm ls` shows `react-router-dom@7.18.7` with `react-router@7.18.7` under it, so the security bump is live (PR 49 row now Verified live ✅). The last 10 minutes of the journal have no ERROR, only a systemd note about StartLimitIntervalSec.
-- Not changed: `EVENTS_ENABLED` stays off (owner decision). `PAYMENTS_ENABLED` and `PAYMOB_ENABLED` stay off.
+- Not changed: `EVENTS_ENABLED` stays off (owner decision). `PAYMENTS_ENABLED` stays off.
 - Not checked in this update: `/help`, `/privacy`, `/api/v1/hub-content`, `/api/v1/admin/health`, signed-in screens, migration `down` path. Not re-read in code.

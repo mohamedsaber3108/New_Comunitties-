@@ -37,7 +37,7 @@ Front-end work must not: store tokens in `localStorage`, add auth headers, chang
 ```
 default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
 font-src 'self'; img-src 'self' data: https:; connect-src 'self';
-frame-src https://accept.paymob.com; object-src 'none'; base-uri 'self';
+frame-src 'none' (the gateway host is added to script-src, connect-src and frame-src only while PAYMENTS_ENABLED=true); object-src 'none'; base-uri 'self';
 form-action 'self'; frame-ancestors 'none'
 ```
 
@@ -57,13 +57,13 @@ Consequences for front-end work:
 
 | Fact | Where |
 |---|---|
-| `PAYMOB_ENABLED` defaults to `false` | `server/config.js:102` |
+| `PAYMENTS_ENABLED` defaults to `false` | `server/config.js` (`mpgs.enabled`) |
 | Enabling it without HMAC secret, secret key or public key stops the app at start | `server/config.js:184-187` |
 | While off, a start warning says paid plans stay pending until an admin confirms payment | `server/config.js:209-210` |
-| Install script writes `PAYMOB_ENABLED=false` | `deploy/install-alongside.sh:140` |
-| E2E config forces it off | `playwright.config.js` (`PAYMOB_ENABLED: "false"`) |
+| Install script writes `PAYMENTS_ENABLED=false` | `deploy/install-alongside.sh:140` |
+| E2E config forces it off | `playwright.config.js` (`PAYMENTS_ENABLED: "false"`) |
 | Admin status page lists the env names only, never values | `server/status.js:44` |
-| CSP allows the Paymob iframe host only for the future hosted checkout | `S:227` |
+| CSP allows the gateway host (script, connect, frame) only while payments are enabled | `server/csp.js` |
 
 Do not turn payments on, add a pricing action that bypasses the server, or change checkout markup that carries `Idempotency-Key`. Enabling needs the sandbox walk-through in `docs/PRODUCTION_DEPLOYMENT_GUIDE.md` section 8 and an owner decision.
 

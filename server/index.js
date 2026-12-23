@@ -36,6 +36,7 @@ import {
   Plan,
   Subscription,
   PaymentAttempt,
+  PaymentRefund,
   Group,
   GroupMembership,
   Room,
@@ -74,7 +75,7 @@ import {
 } from "./db.js";
 import { searchTokens, MAX_QUERY_LENGTH } from "./search-text.js";
 import { searchWhere, rankRows, mergeResults, SEARCH_LIMIT, MIN_QUERY_LENGTH } from "./search.js";
-import { config, assertProductionConfig } from "./config.js";
+import { config, assertProductionConfig, mpgsConfigErrors } from "./config.js";
 import { logger } from "./logger.js";
 import { buildSha, startedAt } from "./version.js";
 import { ROLE_RANK } from "./roles.js";
@@ -111,7 +112,8 @@ import { registerApprovalRoutes } from "./approvals.js";
 import { runNotificationDigests } from "./notifications.js";
 import { runEventReminders } from "./event-reminders.js";
 import { runHousekeeping } from "./housekeeping.js";
-import paymob from "./paymob.js";
+import mpgs from "./mpgs.js";
+import { buildCsp } from "./csp.js";
 import { registerMediaRoutes, destroyAssets } from "./media.js";
 import { registerAccountRoutes } from "./account.js";
 import { registerTagRoutes } from "./tags.js";
@@ -236,23 +238,11 @@ if (config.storage.driver === "local") {
 }
 // ---- Security headers -----------------------------------------------------
 // CSP is tuned to what the app actually loads: its own bundle and its own
-// self-hosted fonts (bundled under /assets, FE-07: no Google Fonts), data:/https: images (avatars may live on S3/CDN), and the
-// Paymob hosted-checkout iframe. No inline scripts are allowed. Inline styles
-// are required by React `style=` attributes.
-const CSP = [
-  "default-src 'self'",
-  "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
-  // Fonts come only from the bundle (/assets, FE-07); none is inlined.
-  "font-src 'self'",
-  "img-src 'self' data: https:",
-  "connect-src 'self'",
-  "frame-src https://accept.paymob.com",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-].join("; ");
+// self-hosted fonts (bundled under /assets, FE-07: no Google Fonts), data:/https: images (avatars may live on S3/CDN). The card
+// gateway host (MPGS_GATEWAY_URL) is added to script-src, connect-src and
+// frame-src ONLY while PAYMENTS_ENABLED=true (see server/csp.js). No inline
+// scripts are allowed. Inline styles are required by React `style=` attributes.
+const CSP = buildCsp(config.mpgs, config.isProduction);
 app.use((req, res, next) => {
   res.set("X-Content-Type-Options", "nosniff");
   res.set("Referrer-Policy", "strict-origin-when-cross-origin");
@@ -1044,8 +1034,8 @@ app.get("/api/v1/billing", auth, async (req, res, next) => {
             plan: publicPlan(subscription.Plan),
           }
         : null,
-      paymentProvider: "paymob",
-      paymentsConfigured: paymob.isConfigured(),
+      paymentProvider: "mpgs",
+      paymentsConfigured: mpgs.isConfigured(),
     });
   } catch (e) {
     next(e);
@@ -1144,11 +1134,11 @@ app.post("/api/v1/subscriptions", auth, requireVerified, async (req, res, next) 
       if (existing.UserId !== req.user.id)
         return fail(res, 409, "idempotency_conflict");
       // Replay of the same request: return the same outcome. If the payment
-      // is still open and Paymob is live, hand back a (re)usable checkout URL
+      // is still open and card payments are live, hand back a (re)usable checkout URL
       // so a refresh/double-click lands the member in the same payment.
-      let checkout = { provider: existing.provider, configured: paymob.isConfigured() };
+      let checkout = { provider: existing.provider, configured: mpgs.isConfigured() };
       if (
-        paymob.isConfigured() &&
+        mpgs.isConfigured() &&
         ["created", "pending"].includes(existing.status)
       ) {
         try {
@@ -1158,8 +1148,8 @@ app.post("/api/v1/subscriptions", auth, requireVerified, async (req, res, next) 
           logger.error("subscriptions.checkout_init_failed", { error: String(err) });
           checkout = { ...checkout, error: "checkout_init_failed" };
         }
-      } else if (!paymob.isConfigured()) {
-        checkout.message = "payment_provider_activation_required";
+      } else if (!mpgs.isConfigured()) {
+        checkout.message = "payments_not_enabled";
       }
       return res.status(202).json({
         subscriptionId: existing.SubscriptionId,
@@ -1177,7 +1167,7 @@ app.post("/api/v1/subscriptions", auth, requireVerified, async (req, res, next) 
           billingCycle: cycle,
           status: "pending_payment",
           amountEgp: amount,
-          provider: "paymob",
+          provider: "mpgs",
         },
         { transaction: t },
       );
@@ -1196,7 +1186,7 @@ app.post("/api/v1/subscriptions", auth, requireVerified, async (req, res, next) 
           idempotencyKey,
           amountEgp: amount,
           status: "pending",
-          provider: "paymob",
+          provider: "mpgs",
         },
         { transaction: t },
       );
@@ -1212,13 +1202,13 @@ app.post("/api/v1/subscriptions", auth, requireVerified, async (req, res, next) 
       `${plan.code}:${cycle}`,
     );
     // The price comes from the Plan row above, never from the client, so the
-    // browser cannot pick its own amount. With Paymob configured we open a
+    // browser cannot pick its own amount. With payments enabled we open a
     // real hosted checkout; otherwise the response honestly says the payment
     // provider is not active (the subscription stays pending_payment and is
     // NOT activated by anything the frontend sends).
     let checkout;
-    if (paymob.isConfigured()) {
-      checkout = { provider: "paymob", configured: true };
+    if (mpgs.isConfigured()) {
+      checkout = { provider: "mpgs", configured: true };
       try {
         const attemptWithPlan = await PaymentAttempt.findByPk(result.payment.id, {
           include: [{ model: Subscription, include: [Plan] }],
@@ -1231,9 +1221,9 @@ app.post("/api/v1/subscriptions", auth, requireVerified, async (req, res, next) 
       }
     } else {
       checkout = {
-        provider: "paymob",
+        provider: "mpgs",
         configured: false,
-        message: "payment_provider_activation_required",
+        message: "payments_not_enabled",
       };
     }
     res.status(202).json({
@@ -2044,15 +2034,15 @@ app.get("/api/v1/events/:id", async (req, res, next) => {
 // Paid seats are held this long while the member is on the hosted checkout.
 const PAID_SEAT_HOLD_MS = 30 * 60_000;
 // Paid event ticket: hold a seat (pending_payment), create a PaymentAttempt
-// for the server-side price, and open the Paymob hosted checkout. The seat is
+// for the server-side price, and open the hosted checkout (MPGS). The seat is
 // confirmed (ticket code issued) ONLY by the signature-verified webhook /
 // reconciliation in payments.js. Retrying while a hold is open reuses it.
 async function registerPaid(req, res, next) {
   try {
     const couponCode = clean(req.body?.couponCode, 40);
     // A 100%-off code needs no payment provider, so check that case first.
-    if (!paymob.isConfigured() && !couponCode)
-      return fail(res, 409, "payment_provider_activation_required");
+    if (!mpgs.isConfigured() && !couponCode)
+      return fail(res, 409, "payments_not_enabled");
     const outcome = await sequelize.transaction(async (t) => {
       const e = await Event.findOne({
         where: { id: req.params.id, status: "published", priceType: "paid" },
@@ -2109,8 +2099,8 @@ async function registerPaid(req, res, next) {
       }
       // Something is still to be paid: without a live provider no seat is
       // held and nothing is recorded.
-      if (!paymob.isConfigured())
-        throw Object.assign(new Error("payment_provider_activation_required"), { status: 409 });
+      if (!mpgs.isConfigured())
+        throw Object.assign(new Error("payments_not_enabled"), { status: 409 });
       const paymentExpiresAt = new Date(Date.now() + PAID_SEAT_HOLD_MS);
       const registration = existing
         ? await existing.update(
@@ -2134,7 +2124,7 @@ async function registerPaid(req, res, next) {
           // server-side price (minus a server-validated coupon); never from the client
           amountEgp: q ? q.finalEgp : e.priceEgp,
           status: "pending",
-          provider: "paymob",
+          provider: "mpgs",
         },
         { transaction: t },
       );
@@ -4513,7 +4503,7 @@ app.patch(
     try {
       // Break-glass path. Once the real payment provider is live, only a
       // super_admin may bypass it (the action is audited either way).
-      if (paymob.isConfigured() && !hasRole(req.user, "super_admin"))
+      if (mpgs.isConfigured() && !hasRole(req.user, "super_admin"))
         return denyStaff(req, res, "super_admin_required");
       const item = await Subscription.findByPk(req.params.id, {
         include: [Plan],
@@ -4712,6 +4702,7 @@ const routeDeps = {
   Plan,
   Subscription,
   PaymentAttempt,
+  PaymentRefund,
   Notification,
   AuditLog,
   Registration,
@@ -4842,6 +4833,14 @@ async function boot() {
     portArgument >= 0 ? process.argv[portArgument + 1] : config.port,
   );
 
+  // PAYMENTS_ENABLED=true without the MPGS_* values must stop the server in
+  // every environment with a clear message, not fail at the first payment.
+  const mpgsErrors = mpgsConfigErrors(config.mpgs);
+  if (mpgsErrors.length) {
+    mpgsErrors.forEach((e) => logger.error("config.error", { e }));
+    throw new Error(`invalid_payments_config: ${mpgsErrors.join(" ")}`);
+  }
+
   if (config.isProduction) {
     // Fail fast / warn loudly on misconfiguration.
     const check = assertProductionConfig();
@@ -4940,4 +4939,6 @@ if (process.env.NODE_ENV !== "test") {
     process.exitCode = 1;
   });
 }
+// routeDeps is exported for tests that run the scheduled jobs directly.
+export { routeDeps };
 export default app;

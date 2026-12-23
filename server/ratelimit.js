@@ -147,7 +147,7 @@ export const writeLimiter = createLimiter({
   key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
 });
 
-// Payment initialization: protects Paymob quota and prevents order spam.
+// Payment initialization: protects the gateway quota and prevents order spam.
 export const paymentLimiter = createLimiter({
   name: "payment",
   windowMs: 10 * MIN,

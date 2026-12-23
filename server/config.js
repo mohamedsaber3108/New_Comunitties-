@@ -99,19 +99,25 @@ export const config = {
     },
   },
 
-  // Payments (Paymob)
-  paymob: {
-    enabled: bool(process.env.PAYMOB_ENABLED, false),
-    apiKey: str(process.env.PAYMOB_API_KEY),
-    secretKey: str(process.env.PAYMOB_SECRET_KEY),
-    publicKey: str(process.env.PAYMOB_PUBLIC_KEY),
-    integrationIdCard: str(process.env.PAYMOB_INTEGRATION_ID_CARD),
-    iframeId: str(process.env.PAYMOB_IFRAME_ID),
-    hmacSecret: str(process.env.PAYMOB_HMAC_SECRET),
-    baseUrl: str(process.env.PAYMOB_BASE_URL, "https://accept.paymob.com/api"),
-    currency: str(process.env.PAYMOB_CURRENCY, "EGP"),
+  // Card payments: Mastercard Payment Gateway Services (MPGS) of Bank of
+  // Alexandria, Hosted Checkout. Everything comes from the environment.
+  // PAYMENTS_ENABLED defaults to false; the MPGS_* values are REQUIRED only
+  // when it is true (see mpgsConfigErrors).
+  mpgs: {
+    enabled: bool(process.env.PAYMENTS_ENABLED, false),
+    merchantId: str(process.env.MPGS_MERCHANT_ID),
+    apiPassword: str(process.env.MPGS_API_PASSWORD),
+    gatewayUrl: str(process.env.MPGS_GATEWAY_URL),
+    webhookSecret: str(process.env.MPGS_WEBHOOK_SECRET),
+    apiVersion: str(process.env.MPGS_API_VERSION, "100"),
+    currency: str(process.env.MPGS_CURRENCY, "EGP").toUpperCase(),
+    // Pending attempts older than this are re-checked by the reconcile job.
+    reconcileAfterMin: Math.max(1, finite(process.env.MPGS_RECONCILE_AFTER_MIN, 10)),
     configured: !!(
-      process.env.PAYMOB_SECRET_KEY && process.env.PAYMOB_PUBLIC_KEY
+      process.env.MPGS_MERCHANT_ID &&
+      process.env.MPGS_API_PASSWORD &&
+      process.env.MPGS_GATEWAY_URL &&
+      process.env.MPGS_WEBHOOK_SECRET
     ),
   },
 
@@ -157,6 +163,42 @@ export const config = {
   sentryDsn: str(process.env.SENTRY_DSN),
 };
 
+// MPGS settings are required only when PAYMENTS_ENABLED=true. Returns a list
+// of clear startup errors (empty when payments are off or fully configured).
+// The server calls this at boot in every environment, not only production.
+export function mpgsConfigErrors(m = config.mpgs) {
+  if (!m.enabled) return [];
+  const errors = [];
+  const need = [
+    ["MPGS_MERCHANT_ID", m.merchantId],
+    ["MPGS_API_PASSWORD", m.apiPassword],
+    ["MPGS_GATEWAY_URL", m.gatewayUrl],
+    ["MPGS_WEBHOOK_SECRET", m.webhookSecret],
+  ].filter(([, v]) => !v);
+  if (need.length)
+    errors.push(`PAYMENTS_ENABLED=true requires ${need.map(([k]) => k).join(", ")}.`);
+  if (m.gatewayUrl) {
+    let ok = false;
+    try {
+      const u = new URL(m.gatewayUrl);
+      const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname);
+      // Plain http is allowed only for a loopback mock outside production.
+      ok =
+        !u.username &&
+        !u.password &&
+        (u.protocol === "https:" || (u.protocol === "http:" && loopback && process.env.NODE_ENV !== "production"));
+    } catch {
+      // not a URL: ok stays false and the error below is reported
+    }
+    if (!ok) errors.push("MPGS_GATEWAY_URL must be a valid https URL (for example https://test-gateway.example.com).");
+  }
+  if (!/^\d{2,3}$/.test(String(m.apiVersion)))
+    errors.push("MPGS_API_VERSION must be a number such as 100.");
+  if (!/^[A-Z]{3}$/.test(String(m.currency)))
+    errors.push("MPGS_CURRENCY must be a 3-letter ISO code (EGP).");
+  return errors;
+}
+
 // Validate production-critical settings. Call this at boot when
 // NODE_ENV=production so misconfiguration fails fast and loudly rather than
 // silently degrading security.
@@ -196,10 +238,7 @@ export function assertProductionConfig() {
     errors.push("EMAIL_PROVIDER=smtp requires SMTP_HOST.");
   if (config.storage.driver === "s3" && !config.storage.s3Bucket)
     errors.push("STORAGE_DRIVER=s3 requires S3_BUCKET.");
-  if (config.paymob.enabled && !config.paymob.hmacSecret)
-    errors.push("PAYMOB_ENABLED=true requires PAYMOB_HMAC_SECRET (webhook signatures could not be verified).");
-  if (config.paymob.enabled && !config.paymob.configured)
-    errors.push("PAYMOB_ENABLED=true requires PAYMOB_SECRET_KEY and PAYMOB_PUBLIC_KEY.");
+  errors.push(...mpgsConfigErrors(config.mpgs));
   if (!!config.google.clientId !== !!config.google.clientSecret)
     errors.push("Set BOTH GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET (or neither to disable Google sign-in).");
   if (config.mfa.encryptionKey && !/^[0-9a-fA-F]{64}$/.test(config.mfa.encryptionKey))
@@ -221,8 +260,8 @@ export function assertProductionConfig() {
     warnings.push("MFA_ENCRYPTION_KEY is not set; two-factor enrolment is unavailable (409 mfa_unavailable). Set it before launch.");
   if (config.storage.driver === "local")
     warnings.push("STORAGE_DRIVER is 'local'; uploads will not survive instance replacement. Use s3.");
-  if (!config.paymob.enabled)
-    warnings.push("Paymob is disabled; paid plans stay pending until an admin confirms payment manually.");
+  if (!config.mpgs.enabled)
+    warnings.push("PAYMENTS_ENABLED is false; paid plans stay pending until an admin confirms payment manually.");
   if (!config.sentryDsn)
     warnings.push("No error-tracking DSN; rely on CloudWatch log alarms (see PRODUCTION_DEPLOYMENT_GUIDE.md).");
 

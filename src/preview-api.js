@@ -227,7 +227,7 @@ export default async function previewApi(endpoint, options = {}) {
             plan: plans.find((p) => p.code === state.subscription.planCode),
           }
         : null,
-      paymentProvider: "paymob",
+      paymentProvider: "mpgs",
       paymentsConfigured: false,
     };
   }
@@ -260,9 +260,9 @@ export default async function previewApi(endpoint, options = {}) {
         ? {
             paymentStatus: "pending",
             checkout: {
-              provider: "paymob",
+              provider: "mpgs",
               configured: false,
-              message: "payment_provider_activation_required",
+              message: "payments_not_enabled",
             },
           }
         : {}),

@@ -48,6 +48,8 @@ export const ROUTE_PATHS = [
   "/organizations",
   "/participation",
   "/partners",
+  "/pay/:attemptId",
+  "/pay/return",
   "/perks",
   "/posts/:id",
   "/pricing",

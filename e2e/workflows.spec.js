@@ -204,7 +204,7 @@ test("events: admin publishes free + paid events; registration, waitlist, ticket
   await second.page.reload();
   await expect(second.page.getByText("You are registered")).toBeVisible();
 
-  // Paid event: price shown; with Paymob off nothing is charged or held.
+  // Paid event: price shown; with card payments off nothing is charged or held.
   const [{ id: paidId }] = await dbAll("SELECT id FROM Events WHERE title = ?", [paid]);
   await first.page.goto("/events");
   await expect(first.page.locator(".directory-card", { hasText: paid }).getByText(/Ticket · .*350/)).toBeVisible();

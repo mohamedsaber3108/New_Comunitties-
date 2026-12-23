@@ -12,7 +12,8 @@ async function freshConfig() {
 // Start from a known baseline regardless of what the surrounding shell/CI has
 // exported: drop every variable config.js reads, then snapshot.
 for (const k of [
-  "RATE_LIMIT_DISABLED", "PAYMOB_ENABLED", "PAYMOB_HMAC_SECRET", "PAYMOB_SECRET_KEY", "PAYMOB_PUBLIC_KEY",
+  "RATE_LIMIT_DISABLED", "PAYMENTS_ENABLED", "MPGS_MERCHANT_ID", "MPGS_API_PASSWORD", "MPGS_GATEWAY_URL",
+  "MPGS_WEBHOOK_SECRET", "MPGS_API_VERSION", "MPGS_CURRENCY",
   "EMAIL_PROVIDER", "EMAIL_FROM", "REQUIRE_EMAIL_VERIFICATION", "REGISTRATION_ENABLED", "COOKIE_SECURE",
   "STORAGE_DRIVER", "S3_BUCKET", "SMTP_HOST", "DATABASE_URL", "DB_DIALECT", "DB_HOST", "APP_ORIGIN", "FRONTEND_URL", "STAGING_INSECURE_HTTP",
   "REQUIRE_ADMIN_MFA", "MFA_ENCRYPTION_KEY", "ALLOW_STAFF_WITHOUT_MFA",
@@ -121,26 +122,71 @@ test("rejects require-email-verification with the console transport while regist
   reset();
 });
 
-test("rejects Paymob enabled without an HMAC secret (webhook forgery risk)", async () => {
+const PROD_BASE = {
+  NODE_ENV: "production",
+  DB_DIALECT: "postgres",
+  DATABASE_URL: "postgres://u:p@host/db",
+  APP_ORIGIN: "https://usam.example",
+  FRONTEND_URL: "https://usam.example",
+  COOKIE_SECURE: "true",
+  EMAIL_PROVIDER: "ses",
+  EMAIL_FROM: "USAM <no-reply@usam.example>",
+  REQUIRE_ADMIN_MFA: "true",
+  MFA_ENCRYPTION_KEY: "ab".repeat(32),
+};
+
+test("MPGS: payments are off by default and need no MPGS_* values", async () => {
   reset();
-  Object.assign(process.env, {
-    NODE_ENV: "production",
-    DB_DIALECT: "postgres",
-    DATABASE_URL: "postgres://u:p@host/db",
-    APP_ORIGIN: "https://usam.example",
-    FRONTEND_URL: "https://usam.example",
-    COOKIE_SECURE: "true",
-    EMAIL_PROVIDER: "ses",
-    EMAIL_FROM: "USAM <no-reply@usam.example>",
-    PAYMOB_ENABLED: "true",
-    PAYMOB_SECRET_KEY: "x",
-    PAYMOB_PUBLIC_KEY: "y",
-    // PAYMOB_HMAC_SECRET intentionally missing
-  });
-  const { assertProductionConfig } = await freshConfig();
-  const check = assertProductionConfig();
+  Object.assign(process.env, PROD_BASE);
+  const mod = await freshConfig();
+  assert.equal(mod.config.mpgs.enabled, false);
+  assert.equal(mod.config.mpgs.currency, "EGP");
+  assert.deepEqual(mod.mpgsConfigErrors(mod.config.mpgs), []);
+  assert.equal(mod.assertProductionConfig().ok, true);
+  reset();
+});
+
+test("MPGS: PAYMENTS_ENABLED=true names every missing MPGS_* variable (production and startup check)", async () => {
+  reset();
+  Object.assign(process.env, PROD_BASE, { PAYMENTS_ENABLED: "true", MPGS_MERCHANT_ID: "TESTUSAM" });
+  const mod = await freshConfig();
+  const check = mod.assertProductionConfig();
   assert.equal(check.ok, false);
-  assert.match(check.errors.join(" | "), /PAYMOB_HMAC_SECRET/);
+  const msg = check.errors.join(" | ");
+  for (const k of ["MPGS_API_PASSWORD", "MPGS_GATEWAY_URL", "MPGS_WEBHOOK_SECRET"]) assert.match(msg, new RegExp(k));
+  assert.doesNotMatch(msg, /MPGS_MERCHANT_ID,/);
+  // The same check runs at startup in every environment.
+  assert.match(mod.mpgsConfigErrors(mod.config.mpgs).join(" "), /MPGS_API_PASSWORD/);
+  reset();
+});
+
+test("MPGS: gateway URL must be https, version numeric, currency ISO; a full set passes", async () => {
+  reset();
+  Object.assign(process.env, PROD_BASE, {
+    PAYMENTS_ENABLED: "true",
+    MPGS_MERCHANT_ID: "TESTUSAM",
+    MPGS_API_PASSWORD: "fake-api-password",
+    MPGS_GATEWAY_URL: "http://gateway.example",
+    MPGS_WEBHOOK_SECRET: "fake-webhook-secret",
+    MPGS_API_VERSION: "latest",
+  });
+  let mod = await freshConfig();
+  let errs = mod.mpgsConfigErrors(mod.config.mpgs).join(" | ");
+  assert.match(errs, /MPGS_GATEWAY_URL must be a valid https URL/);
+  assert.match(errs, /MPGS_API_VERSION/);
+  reset();
+  Object.assign(process.env, PROD_BASE, {
+    PAYMENTS_ENABLED: "true",
+    MPGS_MERCHANT_ID: "TESTUSAM",
+    MPGS_API_PASSWORD: "fake-api-password",
+    MPGS_GATEWAY_URL: "https://gateway.example",
+    MPGS_WEBHOOK_SECRET: "fake-webhook-secret",
+  });
+  mod = await freshConfig();
+  assert.deepEqual(mod.mpgsConfigErrors(mod.config.mpgs), []);
+  assert.equal(mod.config.mpgs.apiVersion, "100");
+  assert.equal(mod.config.mpgs.configured, true);
+  assert.equal(mod.assertProductionConfig().ok, true);
   reset();
 });
 

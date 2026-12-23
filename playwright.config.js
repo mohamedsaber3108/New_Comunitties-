@@ -49,7 +49,7 @@ export default defineConfig({
       // Leave queued emails in the outbox so tests can read the real links.
       WORKER_ENABLED: "false",
       RATE_LIMIT_DISABLED: "true",
-      PAYMOB_ENABLED: "false",
+      PAYMENTS_ENABLED: "false",
       MFA_ENCRYPTION_KEY: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
       STORAGE_DRIVER: "local",
       MEDIA_ROOT: path.join(dbDir, "media"),

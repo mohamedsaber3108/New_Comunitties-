@@ -14,7 +14,7 @@ _Method: code review of every route and middleware, automated attack-style tests
 | CSRF / CORS | Origin check + SameSite=Lax + JSON-only; no CORS opened |
 | XSS | React escaping + strict CSP (no inline script); stored text returned as inert JSON |
 | Uploads | Type allow-list + magic-byte check + size cap + safe keys; no malware scanning |
-| Payments | Signed webhook, amount/currency check, idempotency, server-side price; **unverified against live Paymob** |
+| Payments | Notification secret (constant time) plus server-side order retrieval, amount/currency/order-id check, idempotency, server-side price; **unverified against the bank's live MPGS gateway** |
 | Secrets & config | Env-only; production refuses unsafe settings |
 | Rate limiting / abuse | App-level + Nginx; single-node store |
 | Logging & audit | Structured logs, request ids, DB audit trail; no secrets logged |
@@ -43,7 +43,7 @@ _Method: code review of every route and middleware, automated attack-style tests
 - Resource ownership: posts, comments, sessions, notifications, organizations/teams, room applications, billing, exports are scoped to the caller; cross-account access returns 403/404. (`security.test.js` IDOR test)
 - Moderators: reports queue and removing others' posts/comments only; every other admin route returns 403.
 - Server-side feature flags (`requireFlag`) - hiding a button is cosmetic; the API itself refuses.
-- **Admin manual subscription activation** (`PATCH /admin/subscriptions/:id/activate`) remains as an audited break-glass path for offline payments (bank transfer, support). It can grant paid access without a card payment. Every use is written to the audit log; **Once Paymob is configured (`PAYMOB_ENABLED` with keys) the route requires `super_admin`** (403 `super_admin_required` for plain admins); automated test in `payments.test.js`. With Paymob unconfigured (dev/staging) `admin` still works.
+- **Admin manual subscription activation** (`PATCH /admin/subscriptions/:id/activate`) remains as an audited break-glass path for offline payments (bank transfer, support). It can grant paid access without a card payment. Every use is written to the audit log; **Once card payments are enabled (`PAYMENTS_ENABLED=true` with the MPGS values) the route requires `super_admin`** (403 `super_admin_required` for plain admins); automated test in `payments.test.js`. With payments off (dev/staging) `admin` still works.
 
 ## 4. Input handling & injection
 - All database access uses Sequelize with bound parameters; no string-built SQL. `SQL injection strings` in login, search and path parameters are inert (tested; table survives).
@@ -55,7 +55,7 @@ _Method: code review of every route and middleware, automated attack-style tests
 - Body size: 80 KB everywhere, ~3 MB on the avatar path only; Nginx also caps at 256 KB (15 MB for avatar).
 
 ## 5. Browser-side protections
-- **CSP** (set by the app on every response): `default-src 'self'; script-src 'self'` (no `unsafe-inline`/`unsafe-eval` for scripts); `object-src 'none'`; `frame-ancestors 'none'`; `base-uri 'self'`; `form-action 'self'`; `frame-src` only `accept.paymob.com`; `style-src` allows inline styles (React `style=`) and Google Fonts. Residual: inline styles permitted.
+- **CSP** (set by the app on every response): `default-src 'self'; script-src 'self'` (no `unsafe-inline`/`unsafe-eval` for scripts); `object-src 'none'`; `frame-ancestors 'none'`; `base-uri 'self'`; `form-action 'self'`; the gateway host from `MPGS_GATEWAY_URL` is added to `script-src`, `connect-src` and `frame-src` only while `PAYMENTS_ENABLED=true` (otherwise `frame-src 'none'`); `style-src` allows inline styles (React `style=`) and Google Fonts. Residual: inline styles permitted.
 - `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera/mic/geolocation/payment off), `Cross-Origin-Opener-Policy: same-origin`, HSTS (Nginx, one header), `Cache-Control: no-store` on all API responses.
 - **XSS**: user text is stored verbatim and rendered by React (auto-escaped); the CMS announcement is rendered as text, never HTML; email templates HTML-escape every interpolated value (tested).
 - **CSRF**: state-changing requests with a foreign or `null` Origin get `403 origin_rejected`; cookies are `SameSite=Lax`; bodies must be JSON (forms cannot send it cross-site).
@@ -79,11 +79,11 @@ _Method: code review of every route and middleware, automated attack-style tests
 | Lost webhook | Reconciliation job + admin "reconcile" action query the provider by merchant order id | yes (mock) |
 | Entitlement after term end | `paidAccess` also checks `endsAt`, independent of the expiry job | yes |
 
-**Unverified**: behaviour against the real Paymob service (field names, refund/inquiry endpoints, refund-callback semantics). Do not take live payments until the sandbox walkthrough in the deployment guide passes.
+**Unverified**: behaviour against the bank's real MPGS gateway (exact field names and statuses, notification header, refund answers). Do not take live payments until the test-gateway walkthrough in `DEPLOY.md` ("Bank of Alexandria card payments (MPGS)") passes.
 
 ## 8. Infrastructure & configuration
 - Secrets only via environment (`/etc/usam-communities/env`, root:usam 640). No secret is in source or logs.
-- Production start-up **refuses** SQLite, non-HTTPS origins, insecure cookies, disabled rate limiting, `console` email with verification required, Paymob enabled without an HMAC secret, SES without a valid sender, S3 without a bucket (tested).
+- Production start-up **refuses** SQLite, non-HTTPS origins, insecure cookies, disabled rate limiting, `console` email with verification required, payments enabled without every MPGS_* value, SES without a valid sender, S3 without a bucket (tested).
 - systemd hardening: non-root user, `NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`, restricted namespaces/syscall architectures, empty capability set, memory cap, crash-loop limits.
 - Nginx: TLS 1.2/1.3, per-IP request/connection limits, per-endpoint body limits, dotfiles blocked, `X-Forwarded-For` **overwritten** (clients cannot spoof their IP - tested), single HSTS header.
 - UFW 22/80/443 only, fail2ban for SSH, unattended security upgrades, journald size cap.
@@ -107,9 +107,9 @@ Recommended: enable Dependabot/Renovate and run `npm audit --omit=dev` in CI.
 4. **CAPTCHA/proof-of-work** on signup/forgot-password: deferred, review 2027-03-01 (see "X-1 decisions").
 5. External upload scanning if media features grow beyond images.
 6. Switch CSP to include `report-to` (collect violations) and consider removing `style-src 'unsafe-inline'` by moving inline styles to classes.
-7. Restrict manual subscription activation to `super_admin` once Paymob is live.
+7. Restrict manual subscription activation to `super_admin` once card payments are live.
 8. Notify users by email on password change from a new device / account lockout (password-change email exists; lockout email does not).
-9. Document and rehearse incident response (key rotation: `PAYMOB_*`, DB password, session invalidation by truncating `Sessions`).
+9. Document and rehearse incident response (key rotation: `MPGS_API_PASSWORD`, `MPGS_WEBHOOK_SECRET`, DB password, session invalidation by truncating `Sessions`).
 10. WCAG audit with assistive technologies (not performed).
 
 ## 12. X-1 decisions (2026-11-27)

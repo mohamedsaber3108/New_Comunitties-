@@ -624,7 +624,7 @@ test("COM-ADM-01: audit log rows are insert-only in the database", async () => {
 
 test("COM-ADM-04: status view shows set-or-not for integrations, never a value, and the last backup", async () => {
   const secret = "sk_live_DO_NOT_LEAK_123";
-  process.env.PAYMOB_API_KEY = secret;
+  process.env.MPGS_API_PASSWORD = secret;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "usam-backups-"));
   fs.writeFileSync(path.join(dir, "daily-2026-11-01.dump"), "x");
   fs.writeFileSync(path.join(dir, "pre-abc-2026.dump"), "xy");
@@ -639,9 +639,9 @@ test("COM-ADM-04: status view shows set-or-not for integrations, never a value, 
     const r = await req("/admin/status", "GET", null, adminCookie);
     assert.equal(r.status, 200);
     assert.ok(!JSON.stringify(r.body).includes(secret), "no integration value in the response");
-    const paymob = r.body.integrations.find((i) => i.key === "paymob");
-    assert.equal(typeof paymob.set, "boolean");
-    assert.deepEqual(paymob.envNames.includes("PAYMOB_API_KEY"), true);
+    const payments = r.body.integrations.find((i) => i.key === "payments");
+    assert.equal(typeof payments.set, "boolean");
+    assert.deepEqual(payments.envNames.includes("MPGS_API_PASSWORD"), true);
     assert.equal(r.body.backup.found, true);
     assert.equal(r.body.backup.name, "pre-abc-2026.dump", "newest non-empty dump");
     assert.equal(r.body.backup.count, 2, "empty dumps are not counted");
@@ -650,7 +650,7 @@ test("COM-ADM-04: status view shows set-or-not for integrations, never a value, 
     // Same 12-character commit as GET /health (null with no .git).
     assert.ok(r.body.app.gitSha === null || /^[0-9a-f]{7,12}$/.test(r.body.app.gitSha), String(r.body.app.gitSha));
   } finally {
-    delete process.env.PAYMOB_API_KEY;
+    delete process.env.MPGS_API_PASSWORD;
     delete process.env.BACKUP_DIR;
     fs.rmSync(dir, { recursive: true, force: true });
   }

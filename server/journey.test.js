@@ -1,8 +1,8 @@
 // End-to-end member journey, one continuous story with email verification ON
-// and a MOCKED Paymob (see payments.test.js for the honesty note):
+// and a MOCK MPGS gateway (see payments.test.js for the honesty note):
 //   register -> verify email -> log in -> complete profile -> join community
 //   -> post/comment/react -> register for event + ticket + admin check-in
-//   -> receive notification (+email) -> subscribe -> pay (signed webhook)
+//   -> receive notification (+email) -> subscribe -> pay (gateway, server-side verified)
 //   -> entitlement unlocked -> apply for a perk -> cancel at period end
 //   -> export data -> delete account.
 import { test, before, after } from "node:test";
@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
-import crypto from "node:crypto";
+import { startMockGateway, mockGatewayEnv } from "./mpgs-mock.js";
 process.env.NODE_ENV = "test";
 process.env.DB_DIALECT = process.env.TEST_DB_DIALECT || "sqlite";
 const { prepareTestDatabase, signupLogin } = await import("./test-support.js");
@@ -18,27 +18,12 @@ const dropTestDb = await prepareTestDatabase();
 process.env.REQUIRE_EMAIL_VERIFICATION = "true";
 process.env.WORKER_ENABLED = "false";
 process.env.RATE_LIMIT_DISABLED = "true";
-process.env.PAYMOB_ENABLED = "true";
-process.env.PAYMOB_API_KEY = "k";
-process.env.PAYMOB_SECRET_KEY = "s";
-process.env.PAYMOB_PUBLIC_KEY = "p";
-process.env.PAYMOB_INTEGRATION_ID_CARD = "1";
-process.env.PAYMOB_IFRAME_ID = "2";
-process.env.PAYMOB_HMAC_SECRET = "journey-secret";
+const gw = await startMockGateway();
+Object.assign(process.env, mockGatewayEnv(gw));
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "usam-journey-"));
 process.env.SQLITE_PATH = path.join(temp, "db.sqlite");
 
 const realFetch = globalThis.fetch;
-globalThis.fetch = async (url, init) => {
-  const u = String(url);
-  if (!u.startsWith("https://accept.paymob.com")) return realFetch(url, init);
-  const body = init?.body ? JSON.parse(init.body) : {};
-  const ok = (o) => new Response(JSON.stringify(o), { status: 200, headers: { "Content-Type": "application/json" } });
-  if (u.endsWith("/auth/tokens")) return ok({ token: "t" });
-  if (u.endsWith("/ecommerce/orders")) return ok({ id: 4242 });
-  if (u.endsWith("/acceptance/payment_keys")) return ok({ token: "pk" + body.order_id });
-  return new Response("{}", { status: 404 });
-};
 
 const { initDb, sequelize, User, OutboxMessage, PaymentAttempt } = await import("./db.js");
 const { default: app } = await import("./index.js");
@@ -58,12 +43,6 @@ const mailTo = async (addr, template) =>
     .map((r) => JSON.parse(r.payload))
     .filter((p) => p.to === addr && (!template || p.template === template));
 
-const FIELDS = ["amount_cents","created_at","currency","error_occured","has_parent_transaction","id","integration_id","is_3d_secure","is_auth","is_capture","is_refunded","is_standalone_payment","is_voided","order","owner","pending","source_data_pan","source_data_sub_type","source_data_type","success"];
-function signed(txn) {
-  const pick = (f) => f === "order" ? txn.order.id : f === "source_data_pan" ? txn.source_data.pan : f === "source_data_sub_type" ? txn.source_data.sub_type : f === "source_data_type" ? txn.source_data.type : txn[f];
-  const s = FIELDS.map((f) => { const v = pick(f); return typeof v === "boolean" ? String(v) : v == null ? "" : String(v); }).join("");
-  return `/payments/webhook/paymob?hmac=${crypto.createHmac("sha512", "journey-secret").update(s).digest("hex")}`;
-}
 
 before(async () => {
   await initDb();
@@ -72,8 +51,8 @@ before(async () => {
   base = `http://127.0.0.1:${server.address().port}`;
 });
 after(async () => {
-  globalThis.fetch = realFetch;
   server.close();
+  await gw.close();
   await sequelize.close();
   await dropTestDb();
   fs.rmSync(temp, { recursive: true, force: true });
@@ -153,10 +132,13 @@ test("JOURNEY: a new member goes from sign-up to a paid, entitled, then departed
   // The browser cannot self-activate: only admin/webhook can, and a member is refused.
   assert.equal((await req(`/admin/subscriptions/${subBody.subscriptionId}/activate`, "PATCH", { confirmed: true }, jar.me)).status, 403);
 
-  // ---- 8. Provider confirms payment via signed webhook --------------
+  // ---- 8. Gateway session, payment, member returns -------------------
   const attempt = await PaymentAttempt.findByPk(subBody.paymentAttemptId);
-  const txn = { id: 777001, amount_cents: 34900, currency: "EGP", created_at: "2026-11-03T10:00:00", error_occured: false, has_parent_transaction: false, integration_id: 1, is_3d_secure: true, is_auth: false, is_capture: false, is_refunded: false, is_standalone_payment: true, is_voided: false, owner: 1, pending: false, success: true, order: { id: 4242, merchant_order_id: attempt.merchantOrderId }, source_data: { pan: "2346", sub_type: "Visa", type: "card" } };
-  assert.equal((await req(signed(txn), "POST", { type: "TRANSACTION", obj: txn })).status, 200);
+  assert.equal(subBody.checkout.checkoutUrl, `/pay/${attempt.id}`);
+  assert.equal((await req(`/payments/checkout/${attempt.id}`, "POST", {}, jar.me)).status, 200);
+  assert.equal(gw.callsTo(/^POST .*\/session$/).at(-1).body.order.amount, "349.00");
+  gw.pay(attempt.id);
+  assert.equal((await req(`/payments/mpgs/return/${attempt.id}`, "POST", {}, jar.me)).body.state, "paid");
 
   // ---- 9. Entitlement unlocked: billing, perks, email ---------------
   const billing = await req("/billing", "GET", null, jar.me);

@@ -706,10 +706,14 @@ export const PaymentAttempt = sequelize.define("PaymentAttempt", {
     ),
     defaultValue: "created",
   },
-  provider: { type: DataTypes.STRING(40), defaultValue: "paymob" },
+  // "mpgs" for new rows. Older rows keep "paymob" and still display.
+  provider: { type: DataTypes.STRING(40), defaultValue: "mpgs" },
   providerReference: { type: DataTypes.STRING(160), unique: true },
   failureCode: DataTypes.STRING(100),
-  // --- Paymob transaction linkage + refund tracking --------------------
+  // --- Gateway transaction linkage + refund tracking -------------------
+  // MPGS: providerOrderId = merchantOrderId = this row's id (the gateway
+  // order id), providerSessionId = last Hosted Checkout session id.
+  providerSessionId: { type: DataTypes.STRING(64) },
   providerOrderId: { type: DataTypes.STRING(64) },
   providerTransactionId: { type: DataTypes.STRING(64) },
   merchantOrderId: { type: DataTypes.STRING(100), unique: true },
@@ -723,6 +727,29 @@ export const PaymentAttempt = sequelize.define("PaymentAttempt", {
   // (paid event ticket). Exactly one is set.
   RegistrationId: { type: DataTypes.UUID },
 });
+// One row per refund request sent to the card gateway. transactionId is the
+// gateway transaction id we chose BEFORE calling it, so repeating a call with
+// the same id can never refund twice. amountMinor is in piasters.
+// status: pending (created, gateway not answered yet), succeeded, failed
+// (gateway refused), unknown (no clear answer; resolved by the reconcile job).
+export const PaymentRefund = sequelize.define(
+  "PaymentRefund",
+  {
+    ...common,
+    PaymentAttemptId: { type: DataTypes.UUID, allowNull: false },
+    transactionId: { type: DataTypes.STRING(40), allowNull: false, unique: true },
+    amountMinor: { type: DataTypes.INTEGER, allowNull: false },
+    currency: { type: DataTypes.STRING(3), defaultValue: "EGP" },
+    reason: { type: DataTypes.STRING(500), defaultValue: "" },
+    status: {
+      type: DataTypes.ENUM("pending", "succeeded", "failed", "unknown"),
+      defaultValue: "pending",
+    },
+    failureCode: { type: DataTypes.STRING(100) },
+    requestedById: { type: DataTypes.UUID },
+  },
+  { indexes: [{ fields: ["PaymentAttemptId", "status"] }] },
+);
 // -------------------------------------------------------------------------
 // Coupons / promo codes. The discount is always computed on the server from
 // the coupon row and the server-side price; the client only sends the code.
@@ -1113,6 +1140,8 @@ User.hasMany(PaymentAttempt);
 PaymentAttempt.belongsTo(User);
 Subscription.hasMany(PaymentAttempt);
 PaymentAttempt.belongsTo(Subscription);
+PaymentAttempt.hasMany(PaymentRefund, { foreignKey: "PaymentAttemptId", constraints: false });
+PaymentRefund.belongsTo(PaymentAttempt, { foreignKey: "PaymentAttemptId", constraints: false });
 // constraints:false keeps the column identical whether it came from the
 // baseline sync or from migration 0004 (which adds it without an FK).
 Coupon.hasMany(CouponRedemption);

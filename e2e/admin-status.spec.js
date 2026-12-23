@@ -47,9 +47,10 @@ test("system status shows integrations as set or not, with env names, never valu
   await page.getByRole("navigation", { name: "Admin sections" }).getByRole("tab", { name: "System status", exact: true }).click();
   const table = page.locator(".admin-status table");
   await expect(table).toBeVisible();
-  const paymob = table.getByRole("row", { name: /Payments \(Paymob\)/ });
-  await expect(paymob.getByRole("cell").first()).toHaveText("Not set");
-  await expect(paymob).toContainText("PAYMOB_API_KEY");
+  const payments = table.getByRole("row", { name: /Card payments \(MPGS\)/ });
+  await expect(payments.getByRole("cell").first()).toHaveText("Not set");
+  await expect(payments).toContainText("MPGS_API_PASSWORD");
+  await expect(page.locator("body")).not.toContainText(/paymob/i);
   // The e2e server sets MFA_ENCRYPTION_KEY; its value must never reach the page.
   await expect(page.locator("body")).not.toContainText("00112233445566778899aabbccddeeff");
   await expect(page.getByText(/No backup found on this server|Backup folder not found|Last backup:/)).toBeVisible();

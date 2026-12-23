@@ -188,9 +188,9 @@ for (const [m, p, src] of MODERATOR) {
 }
 
 // ---- Public money routes ----------------------------------------------------
-test("POST /payments/webhook/paymob with no signature -> 400 invalid_signature", async () => {
-  const r = await req("/payments/webhook/paymob", "POST", { obj: {} });
-  assert.equal(r.status, 400);
+test("POST /payments/mpgs/notify with no secret header -> 401 invalid_signature", async () => {
+  const r = await req("/payments/mpgs/notify", "POST", { order: { id: "x" } });
+  assert.equal(r.status, 401);
   assert.equal(r.body.error, "invalid_signature");
 });
 
@@ -221,10 +221,10 @@ test("admin cannot demote another admin (super_admin only)", async () => {
   assert.equal(unchanged.role, "admin");
 });
 
-test("manual subscription activation: with Paymob live, admin -> 403, super_admin passes the role gate", async () => {
-  const before = { configured: config.paymob.configured, enabled: config.paymob.enabled };
-  config.paymob.configured = true;
-  config.paymob.enabled = true;
+test("manual subscription activation: with card payments live, admin -> 403, super_admin passes the role gate", async () => {
+  const before = { configured: config.mpgs.configured, enabled: config.mpgs.enabled };
+  config.mpgs.configured = true;
+  config.mpgs.enabled = true;
   try {
     const a = await req("/admin/subscriptions/00000000-0000-4000-8000-000000000000/activate", "PATCH", { confirmed: true }, cookies.admin);
     assert.equal(a.status, 403);
@@ -232,8 +232,8 @@ test("manual subscription activation: with Paymob live, admin -> 403, super_admi
     const s = await req("/admin/subscriptions/00000000-0000-4000-8000-000000000000/activate", "PATCH", { confirmed: true }, cookies.super);
     assert.equal(s.status, 404); // past the role gate, subscription does not exist
   } finally {
-    config.paymob.configured = before.configured;
-    config.paymob.enabled = before.enabled;
+    config.mpgs.configured = before.configured;
+    config.mpgs.enabled = before.enabled;
   }
 });
 

@@ -11,7 +11,7 @@
 
 ## Production gate
 
-Paymob is the Egypt-oriented provider candidate. Live checkout is **BLOCKED** until merchant onboarding, sandbox reconciliation, hosted checkout, HMAC webhook verification, replay protection, refund handling, approved legal terms and tax/invoice decisions are complete. Raw card data must never enter this application.
+The card provider is the Mastercard Payment Gateway (MPGS) of Bank of Alexandria, Hosted Checkout. The integration is built (session, server-side order retrieval, notification secret, replay protection, partial/full refunds, reconcile job) but live checkout stays **OFF** (`PAYMENTS_ENABLED=false`) until the bank's test walkthrough in `DEPLOY.md` passes and approved legal terms and tax/invoice decisions are complete. Raw card data must never enter this application.
 
 ## Price hypothesis
 
