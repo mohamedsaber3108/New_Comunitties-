@@ -274,6 +274,17 @@ export function registerPaymentRoutes(app, deps) {
         return res.json({ ok: true, matched: false });
       }
 
+      // The signed callback must belong to the provider order we created for
+      // this attempt, not just carry a matching merchant order id.
+      if (
+        !attempt.providerOrderId ||
+        String(txn.order?.id ?? "") !== String(attempt.providerOrderId)
+      ) {
+        logger.error("payments.order_id_mismatch", { attemptId: attempt.id });
+        await event.update({ status: "error", error: "order_id_mismatch" });
+        return res.json({ ok: true, flagged: "order_id_mismatch" });
+      }
+
       // A refund/void callback must never be treated as a fresh successful
       // payment (that would re-activate a subscription Paymob is telling us
       // was refunded). Record it and cancel locally if not already done.
