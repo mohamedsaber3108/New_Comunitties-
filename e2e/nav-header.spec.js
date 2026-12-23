@@ -1,7 +1,7 @@
 // Header navigation (spec 2, items 1-4 and 10): guest header with a More
 // dropdown, Sign in + Join, burger below 1150px, member avatar menu with no
 // Join, and no horizontal overflow at every breakpoint.
-/* global document */ // only inside evaluate() callbacks
+/* global document, window */ // only inside evaluate() callbacks
 import { test, expect } from "@playwright/test";
 import { uniqueEmail, signUp, verifyEmail, makeAdmin } from "./helpers.js";
 
