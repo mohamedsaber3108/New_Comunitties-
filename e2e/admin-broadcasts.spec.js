@@ -48,32 +48,54 @@ test("template, segment, send in-app and see it; schedule and cancel; email says
   await page.getByLabel("Body (English)").fill("<b>no html</b>");
   await page.getByRole("button", { name: "Add", exact: true }).click();
   await expect(page.locator(".toast", { hasText: /Plain text only/ }).first()).toBeVisible();
+  // The complaint is tied to the field: marked invalid, described by the message, focused.
+  await expect(page.getByLabel("Body (English)")).toHaveAttribute("aria-invalid", "true");
+  await expect(page.getByLabel("Body (English)")).toHaveAttribute("aria-describedby", "tpl-body-err");
+  await expect(page.locator("#tpl-body-err")).toContainText("Plain text only");
+  // Empty body: told in words, before any request.
+  await page.getByLabel("Body (English)").fill("");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(page.locator("#tpl-body-err")).toContainText("Write the body");
+  await expect(page.getByLabel("Body (Arabic)")).toBeFocused();
 
   // Composer: template, segment by tag, live count, preview, email off.
   await page.goto("/admin/growth/broadcasts/new");
   await expect(page.getByRole("radio", { name: "Email" })).toBeDisabled();
-  await expect(page.locator("#bc-email-off")).toContainText("disabled");
+  // A disabled action says why, in words and through aria-describedby.
+  await expect(page.getByRole("button", { name: "Send now" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Send now" })).toHaveAttribute("aria-describedby", "bc-why");
+  await expect(page.locator("#bc-why")).toContainText("Write the message text first");
+  await expect(page.locator("#bc-email-off")).toContainText("Ask the owner to enable email sending");
+  await expect(page.locator("#bc-email-off")).not.toContainText("BROADCAST_EMAIL_ENABLED");
   await page.locator("select", { has: page.locator("option", { hasText: "No template" }) }).selectOption({ label: `Welcome ${tag}` });
   await expect(page.getByLabel("Body (English)")).toHaveValue(new RegExp(`${tag} update`));
   await page.getByRole("checkbox", { name: tagName }).check();
   await expect(page.getByTestId("bc-count")).toContainText("Matching recipients: 1");
   await page.getByRole("button", { name: "Preview 20 members" }).click();
-  const preview = page.getByTestId("bc-preview");
-  await expect(preview.locator("tbody tr")).toHaveCount(1);
-  await expect(preview).not.toContainText(member.email);
-  await expect(preview).not.toContainText("Bcast Member");
+  // One person is too few to preview: no sample at all (it could identify them).
+  const few = page.getByTestId("bc-preview-few");
+  await expect(few).toContainText("Too few to preview");
+  await expect(page.getByTestId("bc-preview")).toHaveCount(0);
+  await expect(few).not.toContainText(member.email);
 
   // Test to me, then send now with the count named.
   await page.getByRole("button", { name: "Send test to me" }).click();
   await toast(page, "Test sent");
   await page.getByRole("button", { name: "Send now" }).click();
   const dlg = page.getByRole("alertdialog");
-  await expect(dlg).toContainText("1 members");
-  await expect(dlg.getByRole("button", { name: "Send now" })).toBeDisabled();
+  await expect(dlg).toContainText("goes to 1 member by");
+  await expect(dlg).not.toContainText("1 members");
+  // Nothing typed: the button is not "busy", it answers and puts focus on the field.
+  await dlg.getByRole("button", { name: "Send now" }).click();
+  await expect(dlg.getByRole("alert")).toContainText("Type the recipient count");
+  await expect(dlg.getByLabel(/Type the recipient count/)).toBeFocused();
+  await expect(dlg.getByLabel(/Type the recipient count/)).toHaveAttribute("aria-invalid", "true");
   await dlg.getByLabel(/Type the recipient count/).fill("1");
   await dlg.getByRole("button", { name: "Send now" }).click();
   await expect(page).toHaveURL(/\/admin\/growth\/broadcasts\/[0-9a-f-]{36}$/);
   await expect(page.getByTestId("bc-progress")).toContainText("Sent: 1");
+  await expect(page.getByTestId("bc-status-line")).toContainText("Sent: 1 of 1 delivered");
+  await expect(page.locator("progress.bc-progress")).toHaveAttribute("aria-valuetext", "1 of 1 processed");
 
   // The member sees the notification, with their own name filled in.
   await member.page.goto("/notifications");
@@ -102,7 +124,8 @@ test("template, segment, send in-app and see it; schedule and cancel; email says
   await page.getByRole("alertdialog").getByRole("button", { name: "Cancel broadcast" }).click();
   await expect(page.locator(".comm-badge", { hasText: "Canceled" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Cancel broadcast" })).toHaveCount(0);
-  await expect(page.locator(".bc-trail")).toContainText("broadcast_cancel");
+  await expect(page.locator(".bc-trail")).toContainText("Canceled");
+  await expect(page.locator(".bc-trail")).not.toContainText("broadcast_cancel");
 
   // The API refuses email while the flag is off, and a member cannot reach it.
   expect((await page.request.post("/api/v1/admin/broadcasts", { data: { channel: "email", segment: {}, bodyEn: "x" } })).status()).toBe(409);
@@ -123,4 +146,42 @@ test("the composer fits a 360px phone and works right-to-left", async ({ browser
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(1);
   await ctx.close();
+});
+
+test("an Arabic admin can confirm the recipient count by typing it with Arabic-Indic digits", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const tag = rand();
+  const member = await person(browser, `Bcast Arabic ${tag}`, null);
+  const { ctx, page } = await person(browser, `Bcast Arabic Admin ${tag}`, "admin");
+  await ctx.addInitScript(() => localStorage.setItem("usam-lang", "ar"));
+  const tagName = `bca-${tag}`;
+  const made = await (await page.request.post("/api/v1/admin/tags", { data: { name: tagName } })).json();
+  const [row] = await dbAll("SELECT id FROM Users WHERE email = ?", [member.email]);
+  expect((await page.request.post(`/api/v1/admin/users/${row.id}/tags`, { data: { tagId: made.id } })).status()).toBe(201);
+
+  await page.goto("/admin/growth/broadcasts/new");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await page.getByLabel("النص (إنجليزي)").fill(`Arabic digits ${tag} {{name}}`);
+  await page.getByRole("checkbox", { name: tagName }).check();
+  // The number to type is shown in plain ASCII digits, inside a left-to-right island.
+  await expect(page.getByTestId("bc-count")).toContainText("1");
+  await page.getByRole("button", { name: "إرسال الآن" }).first().click();
+  const dlg = page.getByRole("alertdialog");
+  const shown = dlg.getByTestId("bc-count-to-type");
+  await expect(shown).toHaveText("1");
+  await expect(shown).toHaveAttribute("dir", "ltr");
+  // A wrong number is refused with words and focus on the field.
+  await dlg.getByLabel(/اكتب عدد المستلمين/).fill("٢");
+  await dlg.getByRole("button", { name: "أرسل الآن" }).click();
+  await expect(dlg.getByRole("alert")).toBeVisible();
+  await expect(dlg.getByLabel(/اكتب عدد المستلمين/)).toHaveAttribute("aria-invalid", "true");
+  // The same number typed on an Arabic keyboard works.
+  await dlg.getByLabel(/اكتب عدد المستلمين/).fill("١");
+  await dlg.getByRole("button", { name: "أرسل الآن" }).click();
+  await expect(page).toHaveURL(/\/admin\/growth\/broadcasts\/[0-9a-f-]{36}$/);
+  await expect(page.getByTestId("bc-status-line")).toContainText("اكتمل الإرسال");
+  const sent = await dbAll("SELECT sentCount FROM Broadcasts WHERE id = ?", [page.url().split("/").pop()]);
+  expect(sent[0].sentCount).toBe(1);
+  await ctx.close();
+  await member.ctx.close();
 });
