@@ -95,7 +95,8 @@ test("a super admin also sees Exports and Settings", async ({ browser }) => {
   await page.goto("/admin/settings");
   await expect(sections(page).getByRole("group", { name: "Settings" })).toBeVisible();
   await selected(page, "Site settings");
-  await expect(page.getByText("Site settings are coming soon")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Site settings" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "General", exact: true })).toBeVisible();
   await page.goto("/admin?tab=exports");
   await expect(page).toHaveURL(/\/admin\/ops\/exports$/);
   await selected(page, "Exports");

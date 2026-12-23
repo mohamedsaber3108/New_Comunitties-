@@ -58,6 +58,53 @@ export function buildSitemap(base, slugs = []) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 
+const escAttr = (s) => esc(s).replace(/"/g, "&quot;");
+// Arabic first (the page default language is Arabic), then English.
+const firstOf = (p) => p?.ar || p?.en || "";
+
+// Replaces the default title, description and site name in index.html with the
+// saved site settings. A value that is not saved leaves today's text untouched,
+// so with no settings the result is byte-for-byte the same HTML.
+export function applySeo(html, pub) {
+  if (!pub) return html;
+  const name = firstOf(pub.siteName);
+  const title = firstOf(pub.seo?.title) || name;
+  const description = firstOf(pub.seo?.description);
+  let out = html;
+  const swap = (re, make) => {
+    out = out.replace(re, (m) => make(m));
+  };
+  if (title) {
+    swap(/<title>[^<]*<\/title>/, () => `<title>${esc(title)}</title>`);
+    swap(/<meta property="og:title" content="[^"]*"\s*\/?>/, () => `<meta property="og:title" content="${escAttr(title)}"/>`);
+  }
+  if (description) {
+    swap(/<meta name="description" content="[^"]*"\s*\/?>/, () => `<meta name="description" content="${escAttr(description)}"/>`);
+    swap(/<meta property="og:description" content="[^"]*"\s*\/?>/, () => `<meta property="og:description" content="${escAttr(description)}"/>`);
+  }
+  if (name) swap(/<meta property="og:site_name" content="[^"]*"\s*\/?>/, () => `<meta property="og:site_name" content="${escAttr(name)}"/>`);
+  return out;
+}
+
+let htmlCache = { file: "", mtime: 0, html: "" };
+// Sends the app shell. When no title, description or name is saved it is the
+// file itself (as before); otherwise the same file with those tags replaced.
+export async function sendIndexHtml(res, file) {
+  try {
+    const { getPublicSettings } = await import("./site-settings.js");
+    const pub = await getPublicSettings();
+    if (firstOf(pub.siteName) || firstOf(pub.seo.title) || firstOf(pub.seo.description)) {
+      const fs = await import("node:fs/promises");
+      const stat = await fs.stat(file);
+      if (htmlCache.file !== file || htmlCache.mtime !== stat.mtimeMs) htmlCache = { file, mtime: stat.mtimeMs, html: await fs.readFile(file, "utf8") };
+      return res.type("html").send(applySeo(htmlCache.html, pub));
+    }
+  } catch {
+    // Settings unreadable or no built file: fall back to the plain file below.
+  }
+  return res.sendFile(file, { dotfiles: "allow" }); // the build folder's own path is trusted
+}
+
 export function registerSeoRoutes(app) {
   app.get("/sitemap.xml", async (req, res) => {
     const xml = buildSitemap(baseUrl(req), await loadGuideSlugs());

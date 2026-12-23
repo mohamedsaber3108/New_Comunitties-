@@ -1007,6 +1007,19 @@ export const FeatureFlag = sequelize.define("FeatureFlag", {
   key: { type: DataTypes.STRING(80), allowNull: false, unique: true },
   description: { type: DataTypes.STRING(240), defaultValue: "" },
   enabled: { type: DataTypes.BOOLEAN, defaultValue: false },
+  // Migration 0023: Arabic/English descriptions and targeting. roles is a JSON
+  // array of role names ([] = everyone); rolloutPercent is 0-100 (100 = all).
+  descriptionAr: { type: DataTypes.STRING(240), allowNull: false, defaultValue: "" },
+  descriptionEn: { type: DataTypes.STRING(240), allowNull: false, defaultValue: "" },
+  roles: { type: DataTypes.TEXT, allowNull: false, defaultValue: "[]" },
+  rolloutPercent: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 100 },
+});
+// Site settings (migration 0023): one row per setting, value is JSON text.
+export const SiteSetting = sequelize.define("SiteSetting", {
+  ...common,
+  key: { type: DataTypes.STRING(60), allowNull: false, unique: true },
+  value: { type: DataTypes.TEXT, allowNull: false },
+  updatedBy: { type: DataTypes.UUID, allowNull: true },
 });
 export const CmsEntry = sequelize.define(
   "CmsEntry",

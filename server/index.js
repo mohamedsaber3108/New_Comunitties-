@@ -128,7 +128,10 @@ import { registerHubContentRoutes } from "./hub-content.js";
 import { registerExportRoutes } from "./exports.js";
 import { registerPollRoutes, parsePoll, createPoll, pollViews } from "./polls.js";
 import { registerEventRoutes, track, unlinkUserEvents } from "./events.js";
-import { registerSeoRoutes } from "./seo.js";
+import { registerSeoRoutes, sendIndexHtml } from "./seo.js";
+import { makeIsFlagOn, evaluateFlag } from "./flags.js";
+import { registerAdminFlagRoutes } from "./routes/admin-flags.js";
+import { registerSiteSettingRoutes } from "./routes/site-settings.js";
 import { setPwaHeaders } from "./pwa.js";
 import { migrateUp } from "./migrate.js";
 import { isAppRoute } from "../src/routePaths.js";
@@ -506,10 +509,12 @@ const canModerateIn = makeCanModerateIn({ CommunityRole, hasRole });
 // the action for everyone (the UI also hides it, but hiding is only cosmetic).
 // A flag that doesn't exist yet defaults to ON so new deployments aren't
 // accidentally locked out of features before an admin has created the flag.
+// Targeting (roles, percentage rollout) is evaluated by isFlagOn (server/flags.js);
+// a flag with no targeting behaves exactly like its enabled switch.
+const isFlagOn = makeIsFlagOn(FeatureFlag);
 const requireFlag = (key) => async (req, res, next) => {
   try {
-    const flag = await FeatureFlag.findOne({ where: { key }, attributes: ["enabled"] });
-    if (flag && !flag.enabled) return fail(res, 403, "feature_disabled");
+    if (!(await isFlagOn(key, req.user))) return fail(res, 403, "feature_disabled");
     next();
   } catch (e) {
     next(e);
@@ -3849,7 +3854,7 @@ app.get("/api/v1/events/:id/ticket", auth, async (req, res, next) => {
 app.get("/api/v1/platform-config", async (req, res, next) => {
   try {
     const [flags, entries] = await Promise.all([
-      FeatureFlag.findAll({ attributes: ["key", "enabled"] }),
+      FeatureFlag.findAll({ attributes: ["key", "enabled", "roles", "rolloutPercent"] }),
       CmsEntry.findAll({
         where: {
           status: "published",
@@ -3861,7 +3866,8 @@ app.get("/api/v1/platform-config", async (req, res, next) => {
       }),
     ]);
     res.json({
-      flags: Object.fromEntries(flags.map((x) => [x.key, x.enabled])),
+      // Evaluated for the viewer (guests pass only untargeted flags).
+      flags: Object.fromEntries(flags.map((x) => [x.key, evaluateFlag(x, req.user)])),
       content: Object.fromEntries(entries.map((x) => [x.key, x.value])),
       // Public, read-only: the privacy page says whether usage logging is on.
       eventsEnabled: !!config.events.enabled,
@@ -4119,46 +4125,8 @@ app.patch(
   },
 );
 
-app.get("/api/v1/admin/feature-flags", auth, admin, async (req, res, next) => {
-  try {
-    res.json({ items: await FeatureFlag.findAll({ order: [["key", "ASC"]] }) });
-  } catch (e) {
-    next(e);
-  }
-});
-app.put(
-  "/api/v1/admin/feature-flags/:key",
-  auth,
-  admin,
-  async (req, res, next) => {
-    try {
-      if (typeof req.body.enabled !== "boolean")
-        return fail(res, 400, "invalid_flag");
-      const key = clean(req.params.key, 80);
-      const [item] = await FeatureFlag.findOrCreate({
-        where: { key },
-        defaults: {
-          description: clean(req.body.description, 240),
-          enabled: req.body.enabled,
-        },
-      });
-      await item.update({
-        enabled: req.body.enabled,
-        description: clean(req.body.description, 240) || item.description,
-      });
-      await audit(
-        req,
-        "update_feature_flag",
-        "feature_flag",
-        item.id,
-        `${key}:${item.enabled}`,
-      );
-      res.json({ key, enabled: item.enabled });
-    } catch (e) {
-      next(e);
-    }
-  },
-);
+// Feature-flag admin routes (list, create, update, delete, targeting) live in
+// server/routes/admin-flags.js.
 app.get("/api/v1/admin/cms", auth, admin, async (req, res, next) => {
   try {
     res.json({
@@ -4782,6 +4750,8 @@ registerExportRoutes(app, { ...routeDeps, superAdmin });
 registerPollRoutes(app, { ...routeDeps, Poll, PollOption, PollVote, Post, blocked, restriction, restrictedBody });
 registerEventRoutes(app, routeDeps);
 registerSeoRoutes(app, routeDeps);
+registerAdminFlagRoutes(app, routeDeps);
+registerSiteSettingRoutes(app, { ...routeDeps, superAdmin });
 
 app.use("/api", (req, res) => fail(res, 404, "not_found"));
 const dist = path.resolve(
@@ -4807,7 +4777,7 @@ app.use(
 app.get("/{*path}", (req, res) => {
   res.set("Cache-Control", "no-cache");
   if (!isAppRoute(req.path)) res.status(404);
-  res.sendFile(path.join(dist, "index.html"));
+  sendIndexHtml(res, path.join(dist, "index.html"));
 });
 app.use((err, req, res, next) => {
   // Body-parser errors carry raw parser text ("Unexpected token 'n' in JSON…")
