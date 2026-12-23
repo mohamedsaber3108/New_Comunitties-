@@ -580,6 +580,23 @@ export const ProductEvent = sequelize.define(
     ],
   },
 );
+// BackupRun: one row per "Back up now" started from the admin console (migration
+// 0025). Nightly backups made by the systemd timer have no row; the console
+// lists those from the backup folder. file is the file name only, never a path.
+export const BackupRun = sequelize.define(
+  "BackupRun",
+  {
+    ...common,
+    startedById: { type: DataTypes.UUID, allowNull: false },
+    status: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "running" },
+    file: { type: DataTypes.STRING(120) },
+    sizeBytes: { type: DataTypes.BIGINT },
+    error: { type: DataTypes.STRING(500) },
+    startedAt: { type: DataTypes.DATE, allowNull: false },
+    finishedAt: { type: DataTypes.DATE },
+  },
+  { indexes: [{ fields: ["startedAt"] }, { fields: ["status"] }] },
+);
 // Admin-only member tags (item 11). Never returned by a member-facing route.
 // nameKey is the lower-cased name and carries the case-insensitive unique index.
 export const TAG_COLORS = ["gray", "red", "orange", "yellow", "green", "teal", "blue", "purple"];
@@ -803,7 +820,7 @@ export const ApprovalRequest = sequelize.define(
   {
     ...common,
     action: {
-      type: DataTypes.ENUM("activate_subscription", "refund_payment", "comp_plan", "restore_user", "purge_user", "impersonate_staff", "bulk_users"),
+      type: DataTypes.ENUM("activate_subscription", "refund_payment", "comp_plan", "restore_user", "purge_user", "impersonate_staff", "bulk_users", "restore_backup"),
       allowNull: false,
     },
     targetType: { type: DataTypes.STRING(40), allowNull: false },

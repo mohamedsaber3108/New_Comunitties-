@@ -122,10 +122,50 @@ const scheduleTimers = [];
 export function registerScheduled(name, intervalMs, fn) {
   scheduled.push({ name, intervalMs, fn });
 }
+// Per-task status for the admin job scheduler page: last run, last result and
+// whether it is running now. A task never runs twice at once (timer or run-now).
+const taskState = new Map();
+const stateOf = (name) => {
+  if (!taskState.has(name)) taskState.set(name, { running: false, lastStartedAt: null, lastFinishedAt: null, lastStatus: null, lastError: "", lastResult: null, nextRunAt: null });
+  return taskState.get(name);
+};
+// Short, JSON-safe summary of a task result (counts only, 300 characters).
+const summarize = (r) => {
+  try {
+    const t = typeof r === "string" ? r : JSON.stringify(r ?? null);
+    return t.length > 300 ? `${t.slice(0, 297)}...` : t;
+  } catch {
+    return "";
+  }
+};
+async function runTracked(task) {
+  const st = stateOf(task.name);
+  if (st.running) throw Object.assign(new Error("job_running"), { status: 409 });
+  st.running = true;
+  st.lastStartedAt = new Date();
+  try {
+    const result = await task.fn();
+    st.lastStatus = "ok";
+    st.lastError = "";
+    st.lastResult = summarize(result);
+    return result;
+  } catch (err) {
+    st.lastStatus = "failed";
+    st.lastError = String(err && err.message ? err.message : err).slice(0, 300);
+    st.lastResult = null;
+    throw err;
+  } finally {
+    st.running = false;
+    st.lastFinishedAt = new Date();
+  }
+}
+export function listScheduled() {
+  return scheduled.map((s) => ({ name: s.name, intervalMs: s.intervalMs, ...stateOf(s.name) }));
+}
 export async function runScheduledNow(name) {
   const task = scheduled.find((s) => s.name === name);
   if (!task) throw new Error(`unknown_task:${name}`);
-  return task.fn();
+  return runTracked(task);
 }
 
 let timer = null;
@@ -134,13 +174,17 @@ export function startWorker() {
   if (timer || !config.worker.enabled) return;
   for (const task of scheduled) {
     const run = async () => {
+      stateOf(task.name).nextRunAt = new Date(Date.now() + task.intervalMs);
       try {
-        const result = await task.fn();
+        const result = await runTracked(task);
         logger.info("scheduled.ran", { task: task.name, result });
       } catch (err) {
+        // A tick that meets a manual run still in progress is skipped, not an error.
+        if (err.message === "job_running") return;
         logger.error("scheduled.failed", { task: task.name, error: String(err) });
       }
     };
+    stateOf(task.name).nextRunAt = new Date(Date.now() + task.intervalMs);
     const handle = setInterval(run, task.intervalMs);
     handle.unref?.();
     scheduleTimers.push(handle);
@@ -176,6 +220,7 @@ export default {
   processBatch,
   registerScheduled,
   runScheduledNow,
+  listScheduled,
   startWorker,
   stopWorker,
 };

@@ -15,7 +15,7 @@ const STATUSES = ["pending", "approved", "rejected", "expired", "needs_review"];
 // Grant-type actions (server/routes/admin-user-actions.js): approving only records
 // the second person's decision. The requester then repeats the call with the
 // request id and the route checks the grant. executedAt is set when granted.
-const GRANT_ACTIONS = ["restore_user", "purge_user", "impersonate_staff", "bulk_users"];
+const GRANT_ACTIONS = ["restore_user", "purge_user", "impersonate_staff", "bulk_users", "restore_backup"];
 const stale = () => Object.assign(new Error("request_stale"), { status: 409 });
 
 export function registerApprovalRoutes(app, deps) {

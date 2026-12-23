@@ -31,6 +31,11 @@ const PAGE = {
   subscriptions: lazy(() => import("./billing/SubscriptionsPage.jsx")),
   payments: lazy(() => import("./billing/PaymentsPage.jsx")),
   revenue: lazy(() => import("./billing/RevenuePage.jsx")),
+  jobs: lazy(() => import("./ops/JobsPage.jsx")),
+  audit: lazy(() => import("./ops/AuditPage.jsx")),
+  backups: lazy(() => import("./ops/BackupsPage.jsx")),
+  logs: lazy(() => import("./ops/LogsPage.jsx")),
+  eventsummary: lazy(() => import("./ops/EventsSummaryPage.jsx")),
 };
 
 function Fallback() {
