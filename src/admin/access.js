@@ -38,6 +38,7 @@ export const ADMIN_SECTIONS = [
   { key: "perks", path: "/admin/growth/perks", group: "growth", min: "admin" },
   { key: "cms", path: "/admin/growth/cms", group: "growth", min: "admin" },
   { key: "flags", path: "/admin/growth/flags", group: "growth", min: "admin" },
+  { key: "broadcasts", path: "/admin/growth/broadcasts", group: "growth", min: "admin" },
   { key: "jobs", path: "/admin/ops/jobs", group: "security", min: "admin" },
   { key: "status", path: "/admin/ops/status", group: "security", min: "admin" },
   { key: "roles", path: "/admin/ops/roles", group: "security", min: "admin" },
@@ -47,7 +48,7 @@ export const ADMIN_SECTIONS = [
 ];
 
 // Page routes that are not tabs (the user detail page).
-export const ADMIN_EXTRA_PATHS = ["/admin/users/:id", "/admin/communities/new", "/admin/communities/:id"];
+export const ADMIN_EXTRA_PATHS = ["/admin/users/:id", "/admin/communities/new", "/admin/communities/:id", "/admin/growth/broadcasts/new", "/admin/growth/broadcasts/templates", "/admin/growth/broadcasts/:id"];
 
 // Every admin URL pattern (src/routePaths.js reads this for the server).
 export const ADMIN_PATHS = [...ADMIN_SECTIONS.map((s) => s.path), ...ADMIN_EXTRA_PATHS];

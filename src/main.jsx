@@ -9626,7 +9626,7 @@ function adminNavGroups(L, t) {
     ],
     [
       L("النمو والمحتوى", "Growth & CMS"),
-      [["offers", t.offers], ["perks", L("مزايا الأعضاء", "Member perks")], ["cms", L("المحتوى", "CMS")], ["flags", L("الميزات", "Feature flags")]],
+      [["offers", t.offers], ["perks", L("مزايا الأعضاء", "Member perks")], ["cms", L("المحتوى", "CMS")], ["flags", L("الميزات", "Feature flags")], ["broadcasts", L("الرسائل الجماعية", "Broadcasts")]],
     ],
     [
       L("الأمان والتشغيل", "Security & ops"),
