@@ -116,6 +116,7 @@ import { registerMediaRoutes, destroyAssets } from "./media.js";
 import { registerAccountRoutes } from "./account.js";
 import { registerTagRoutes } from "./tags.js";
 import { registerAdminUserRoutes } from "./routes/admin-users.js";
+import { registerAdminUserActionRoutes, impersonationGuard } from "./routes/admin-user-actions.js";
 import { registerAdminBillingRoutes, LIST_KEYS as BILLING_LIST_KEYS } from "./routes/admin-billing.js";
 import { registerStatusRoutes } from "./status.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
@@ -377,6 +378,7 @@ const withUser = async (req, res, next) => {
   }
 };
 app.use("/api", withUser);
+app.use("/api", impersonationGuard({ AuditLog, User })); // read-only guard for impersonated sessions
 // Keyset paging for long admin queues (T-21), newest first and stable when
 // rows share a timestamp: the cursor is "<createdAt ISO>|<id>" of the last row
 // shown. ?limit=1..100 (default 50). Returns { items, hasMore, nextCursor },
@@ -4765,6 +4767,7 @@ registerPaymentRoutes(app, routeDeps);
 registerApprovalRoutes(app, routeDeps);
 registerMediaRoutes(app, routeDeps);
 registerAdminUserRoutes(app, routeDeps); // before account.js: PATCH with no action field is handled here
+registerAdminUserActionRoutes(app, routeDeps);
 registerAccountRoutes(app, routeDeps);
 registerTagRoutes(app, routeDeps);
 registerAdminBillingRoutes(app, routeDeps);

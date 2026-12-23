@@ -12,6 +12,10 @@ import { logger } from "./logger.js";
 
 const TTL_MS = 24 * 60 * 60 * 1000;
 const STATUSES = ["pending", "approved", "rejected", "expired", "needs_review"];
+// Grant-type actions (server/routes/admin-user-actions.js): approving only records
+// the second person's decision. The requester then repeats the call with the
+// request id and the route checks the grant. executedAt is set when granted.
+const GRANT_ACTIONS = ["restore_user", "purge_user", "impersonate_staff", "bulk_users"];
 const stale = () => Object.assign(new Error("request_stale"), { status: 409 });
 
 export function registerApprovalRoutes(app, deps) {
@@ -117,7 +121,7 @@ export function registerApprovalRoutes(app, deps) {
   async function loadForDecision(req, res) {
     const r = await ApprovalRequest.findByPk(req.params.id);
     if (!r) return fail(res, 404, "not_found"), null;
-    if (["activate_subscription", "comp_plan"].includes(r.action) && !hasRole(req.user, "super_admin"))
+    if (["activate_subscription", "comp_plan", ...GRANT_ACTIONS].includes(r.action) && !hasRole(req.user, "super_admin"))
       return denyStaff(req, res, "super_admin_required"), null;
     if (r.requestedById === req.user.id) return denyStaff(req, res, "self_approval_forbidden", "another_admin"), null;
     if (r.status !== "pending") return fail(res, 409, "request_not_pending"), null;
@@ -157,6 +161,20 @@ export function registerApprovalRoutes(app, deps) {
       const r = await loadForDecision(req, res);
       if (!r) return;
       const note = text(req.body?.note).slice(0, 500);
+      if (GRANT_ACTIONS.includes(r.action)) {
+        try {
+          await sequelize.transaction(async (t) => {
+            const [n] = await claim(r, "approved", req, note, t);
+            if (!n) throw Object.assign(new Error("request_not_pending"), { status: 409 });
+            await audit(req, "approve_request", r.targetType, r.targetId, details(r, req), t);
+            await ApprovalRequest.update({ executedAt: new Date() }, { where: { id: r.id }, transaction: t });
+          });
+        } catch (e) {
+          if (e.status) return fail(res, e.status, e.message);
+          throw e;
+        }
+        return res.json({ id: r.id, status: "approved", grant: true });
+      }
       if (r.action === "comp_plan") {
         // Grant a paid plan free of charge (server/routes/admin-billing.js).
         let out;

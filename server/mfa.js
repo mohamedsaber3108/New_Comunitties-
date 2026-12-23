@@ -248,6 +248,8 @@ export function registerMfaRoutes(app, deps) {
     if (!r.ok) return fail(res, 401, "invalid_mfa_code"), false;
     return true;
   }
+  // Exposed so admin routes can require the same step-up (server/routes/admin-user-actions.js).
+  deps.stepUp = stepUp;
 
   app.post("/api/v1/auth/mfa/disable", auth, async (req, res, next) => {
     try {
