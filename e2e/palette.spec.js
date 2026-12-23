@@ -37,7 +37,7 @@ test("Ctrl+K opens, typing audit then Enter opens the audit tab; Esc returns foc
     await expect(dialog.getByRole("option")).toHaveCount(1);
     await expect(box).toHaveAttribute("aria-activedescendant", "admin-palette-opt-active");
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/tab=audit/);
+    await expect(page).toHaveURL(/\/admin\/ops\/audit$/);
     await expect(dialog).toHaveCount(0);
 
     // Esc closes and focus goes back to where it was (the header button).
@@ -74,10 +74,10 @@ test("IME: Enter that confirms a composition does not open a section", async ({ 
       el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, keyCode: 229 }));
     });
     await expect(dialog).toBeVisible();
-    await expect(page).not.toHaveURL(/tab=audit/);
+    await expect(page).not.toHaveURL(/\/admin\/ops\/audit$/);
     // A real Enter still opens it.
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(/tab=audit/);
+    await expect(page).toHaveURL(/\/admin\/ops\/audit$/);
   } finally {
     await ctx.close();
   }
@@ -149,7 +149,7 @@ test("Arabic name matches while the page is English, and the Arabic page lists A
     await dialog.getByRole("combobox").fill("audit");
     await expect(dialog.getByRole("option")).toContainText("سجل التدقيق");
     await ar.page.keyboard.press("Enter");
-    await expect(ar.page).toHaveURL(/tab=audit/);
+    await expect(ar.page).toHaveURL(/\/admin\/ops\/audit$/);
   } finally {
     await ar.ctx.close();
   }
@@ -170,7 +170,7 @@ test("the header button opens it at 320 px without sideways scroll", async ({ br
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     await dialog.getByRole("option", { name: /Users/ }).click();
-    await expect(page).toHaveURL(/tab=users/);
+    await expect(page).toHaveURL(/\/admin\/users$/);
   } finally {
     await ctx.close();
   }

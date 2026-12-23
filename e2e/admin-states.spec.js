@@ -46,10 +46,10 @@ test("admin tabs are grouped and keep their names", async ({ browser }) => {
   const { ctx, page } = await admin(browser);
   await page.goto("/admin");
   const nav = page.getByRole("navigation", { name: "Admin sections" });
-  for (const group of ["Community", "Events and offers", "Money", "Platform"]) {
+  for (const group of ["Overview", "People", "Communities", "Content & moderation", "Billing", "Growth & CMS", "Security & ops"]) {
     await expect(nav.getByRole("group", { name: group })).toBeVisible();
   }
-  await expect(nav.getByRole("group", { name: "Money" }).getByRole("tab", { name: "Payments", exact: true })).toBeVisible();
+  await expect(nav.getByRole("group", { name: "Billing" }).getByRole("tab", { name: "Payments", exact: true })).toBeVisible();
   await nav.getByRole("tab", { name: "Users", exact: true }).click();
   await expect(nav.getByRole("tab", { name: "Users", exact: true })).toHaveAttribute("aria-selected", "true");
   // Charts have the same numbers as a table.

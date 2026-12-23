@@ -1,0 +1,78 @@
+/* eslint-disable react/prop-types */
+// /admin/* routes. The ROUTE GUARD lives here: a person who is not staff gets
+// "no access" before any section loads, and each section checks its own
+// minimum role (access.js) so a moderator who types an admin URL, or an admin
+// who types a super-admin URL, is sent to their default page. The server
+// enforces the same rules on every API call. Old /admin?tab=x links redirect.
+// eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
+import React, { Suspense, lazy } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { Shield } from "lucide-react";
+import { setAdminDeps, adminDeps } from "./bridge.js";
+import { AdminShell } from "./AdminShell.jsx";
+import { ADMIN_SECTIONS, canAccess, defaultKey, isStaffRole, legacyTabPath, pathFor } from "./access.js";
+
+export const configureAdmin = setAdminDeps;
+
+// Lazy chunks (React.lazy). Every existing tab screen goes through ONE lazy
+// component on purpose: they share a single mounted body, so what a tab loaded
+// or typed survives moving to another tab, as it did on the one-page console.
+// Pages new to the shell (settings, user detail) get their own chunks.
+const TabSection = lazy(() => import("./sections/TabBody.jsx"));
+const PAGE = {
+  settings: lazy(() => import("./sections/SettingsSection.jsx")),
+  userDetail: lazy(() => import("./sections/UserDetailSection.jsx")),
+};
+
+function Fallback() {
+  const { useText } = adminDeps();
+  const [, L] = useText();
+  return (
+    <div className="auth-loading" role="status">
+      {L("جارٍ التحميل…", "Loading…")}
+    </div>
+  );
+}
+
+// Section guard: below the minimum role, go to the role's default section.
+function Page({ tabKey, detail }) {
+  const { useApp } = adminDeps();
+  const { user } = useApp();
+  const navigate = useNavigate();
+  if (!canAccess(user.role, tabKey)) return <Navigate to={pathFor(defaultKey(user.role))} replace />;
+  const Body = detail ? PAGE.userDetail : tabKey === "settings" ? PAGE.settings : TabSection;
+  return (
+    <AdminShell user={user} tabKey={tabKey}>
+      <Suspense fallback={<Fallback />}>
+        <Body tab={tabKey} setTab={(k) => canAccess(user.role, k) && navigate(pathFor(k))} />
+      </Suspense>
+    </AdminShell>
+  );
+}
+
+const rel = (path) => path.replace(/^\/admin\/?/, "");
+
+export function AdminRoutes() {
+  const { useApp, useText, Empty } = adminDeps();
+  const { user } = useApp();
+  const [, L] = useText();
+  const location = useLocation();
+  if (!isStaffRole(user.role))
+    return <Empty icon={Shield} title={L("ليس لديك صلاحية الدخول", "You do not have access")} />;
+  // Old deep links: /admin?tab=audit -> /admin/ops/audit.
+  const tab = new URLSearchParams(location.search).get("tab");
+  if (tab !== null && location.pathname.replace(/\/+$/, "") === "/admin") return <Navigate to={legacyTabPath(user.role, tab)} replace />;
+  return (
+    <Routes>
+      {ADMIN_SECTIONS.map((s) =>
+        s.path === "/admin" ? (
+          <Route key={s.key} index element={<Page tabKey={s.key} />} />
+        ) : (
+          <Route key={s.key} path={rel(s.path)} element={<Page tabKey={s.key} />} />
+        ),
+      )}
+      <Route path="users/:id" element={<Page tabKey="users" detail />} />
+      <Route path="*" element={<Navigate to={pathFor(defaultKey(user.role))} replace />} />
+    </Routes>
+  );
+}

@@ -1,3 +1,4 @@
+import { ADMIN_PATHS } from "./admin/access.js";
 // Every client route in src/main.jsx (<Route path=...>), as plain data. The
 // server answers these with HTTP 200 and any other page URL with 404 (it
 // still sends the app, which shows the "page not found" screen), so search
@@ -9,7 +10,7 @@ export const ROUTE_PATHS = [
   "/about",
   "/accessibility",
   "/activity",
-  "/admin",
+  ...ADMIN_PATHS,
   "/admin/content-preview/:type",
   "/billing",
   "/challenges",
