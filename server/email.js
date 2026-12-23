@@ -139,6 +139,20 @@ export const templates = {
       text: `Reset your password: ${link} (expires in 1 hour).`,
     };
   },
+  adminInvite({ name, link }) {
+    const html = layout(
+      `<p>Hi ${esc(name)},</p>
+       <p>An administrator created a ${brand} account for you. Choose your password to activate it.</p>
+       <p style="margin:24px 0">${button(link, "Set password")}</p>
+       <p style="color:#8a8f98;font-size:13px">If the button does not work, open this link:<br>${esc(link)}</p>
+       <p style="color:#8a8f98;font-size:13px">This link expires in 24 hours and can be used once.</p>`,
+    );
+    return {
+      subject: `Set your ${brand} password`,
+      html,
+      text: `An administrator created a ${brand} account for you. Set your password: ${link} (expires in 24 hours, single use).`,
+    };
+  },
   signupAttemptExisting({ name, loginLink, resetLink }) {
     const html = layout(
       `<p>Hi ${esc(name)},</p>

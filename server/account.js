@@ -137,7 +137,8 @@ export function registerAccountRoutes(app, deps) {
       if (data.nameAr.length < 2 || data.nameEn.length < 2)
         return fail(res, 400, "invalid_plan");
       const plan = await Plan.create({ code, ...data });
-      await audit(req, "create_plan", "plan", plan.id, code);
+      if (deps.auditDiff) await deps.auditDiff(req, "create_plan", "plan", plan.id, null, plan.toJSON(), { code });
+      else await audit(req, "create_plan", "plan", plan.id, code);
       res.status(201).json({ id: plan.id, code });
     } catch (e) {
       next(e);
@@ -152,8 +153,11 @@ export function registerAccountRoutes(app, deps) {
       // Preserve existing features if not supplied.
       if (!Array.isArray(req.body.featuresAr)) data.featuresAr = plan.featuresAr;
       if (!Array.isArray(req.body.featuresEn)) data.featuresEn = plan.featuresEn;
+      const before = plan.toJSON();
       await plan.update(data);
-      await audit(req, "update_plan", "plan", plan.id, plan.code);
+      // auditDiff comes from server/routes/admin-billing.js (before/after, ip, request id).
+      if (deps.auditDiff) await deps.auditDiff(req, "update_plan", "plan", plan.id, before, plan.toJSON(), { code: plan.code });
+      else await audit(req, "update_plan", "plan", plan.id, plan.code);
       res.json({ ok: true });
     } catch (e) {
       next(e);
@@ -175,6 +179,10 @@ export function registerAccountRoutes(app, deps) {
             ],
           }
         : {};
+      // Optional exact filters (allow-listed): role, status, emailVerified.
+      if (["member", "moderator", "admin", "super_admin"].includes(req.query.role)) where.role = req.query.role;
+      if (["active", "suspended", "deleted"].includes(req.query.status)) where.status = req.query.status;
+      if (["true", "false"].includes(req.query.emailVerified)) where.emailVerified = req.query.emailVerified === "true";
       // Admin-only tag filter (item 11): tag=<tag id>.
       if (req.query.tag !== undefined && req.query.tag !== "") {
         const tagId = String(req.query.tag);

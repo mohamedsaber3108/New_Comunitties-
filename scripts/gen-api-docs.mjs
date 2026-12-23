@@ -20,6 +20,10 @@ const files = [
     .readdirSync("server")
     .filter((f) => f.endsWith(".js") && !f.endsWith(".test.js") && !knownFiles.includes(f))
     .sort(),
+  // Route modules in server/routes/.
+  ...(fs.existsSync(path.join("server", "routes"))
+    ? fs.readdirSync(path.join("server", "routes")).filter((f) => f.endsWith(".js") && !f.endsWith(".test.js")).sort().map((f) => path.join("routes", f))
+    : []),
 ];
 // The chunk after the path ends at the handler: an inline `async (` / `(req`,
 // or - for routes registered with a named handler - the closing `);`.
