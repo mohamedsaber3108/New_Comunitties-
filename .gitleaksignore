@@ -21,3 +21,7 @@ f7bc609f065d6b9d9420ae9323a2f711da02bdd7:server/robustness.test.js:generic-api-k
 f7bc609f065d6b9d9420ae9323a2f711da02bdd7:server/robustness.test.js:generic-api-key:118
 # test fixture: MFA key set inside admin-user-actions.test.js (fixed test value, not a secret)
 ebedac04593f75bc1302db81fce3f0f3031eafb6:server/admin-user-actions.test.js:generic-api-key:18
+# test fixture: fake JWT string used to test the log redaction in admin-ops.test.js (not a credential)
+dea5218a4e6ab739c74b98eeaaacbde6a5d477fd:server/admin-ops.test.js:jwt:257
+# test fixture: fake token=... string used to test the log redaction in admin-ops.test.js (not a credential)
+dea5218a4e6ab739c74b98eeaaacbde6a5d477fd:server/admin-ops.test.js:generic-api-key:261
