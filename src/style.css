@@ -2246,6 +2246,21 @@ strong {
 .admin-main {
   min-inline-size: 0;
 }
+/* The shell gives sections a narrower column than the old full-width page.
+   Long unbroken text (routes, ids, codes) must wrap inside it instead of
+   pushing the card past the edge, where the page clip hides the controls. */
+.admin-main > .tab-panel,
+.admin-main .settings-form {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.admin-main .audit-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+}
+.admin-main .audit-row > * {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
 .admin-breadcrumb ol {
   display: flex;
   flex-wrap: wrap;
