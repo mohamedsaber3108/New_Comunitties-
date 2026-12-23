@@ -6,6 +6,7 @@ import { test, expect } from "@playwright/test";
 import { uniqueEmail, signUp, verifyEmail, makeAdmin } from "./helpers.js";
 
 const STAMP = Date.now().toString(36);
+const PASSWORD = "abcdef1234"; // the default of signUp() in helpers.js
 
 async function person(browser, { role, lang = "en", viewport, label }) {
   const ctx = await browser.newContext(viewport ? { viewport } : {});
@@ -44,8 +45,12 @@ test.describe.serial("admin ops", () => {
     await expect(row).toBeVisible();
     await expect(table.getByRole("row", { name: /Payment maintenance/ })).toBeVisible();
     await expect(table.getByTestId("run-now-payment_maintenance")).toHaveCount(0);
+    // Table semantics and a button name that says which job it runs.
+    await expect(sa.page.getByRole("table", { name: "Scheduled jobs" })).toBeVisible();
+    await expect(table.getByRole("columnheader", { name: "Last run" })).toHaveAttribute("scope", "col");
+    await expect(sa.page.getByRole("button", { name: "Run now: Data housekeeping" })).toBeVisible();
     await sa.page.getByTestId("run-now-housekeeping").click();
-    await expect(sa.page.getByText("The job finished.")).toBeVisible();
+    await expect(sa.page.getByRole("status").filter({ hasText: "The job finished." })).toBeVisible();
     await expect(row.getByText("Succeeded")).toBeVisible();
 
     await ad.page.goto("/admin/ops/jobs");
@@ -59,12 +64,23 @@ test.describe.serial("admin ops", () => {
   });
 
   test("log viewer is super admin only and its entries carry no email address", async () => {
+    // Seed a warning first so the e-mail check below is not vacuous: a real "Back up now"
+    // runs deploy/backup-db.sh, which fails on this test server (no database tools), and the
+    // server logs a "backup.failed" warning.
+    const started = await sa.page.request.post("/api/v1/admin/ops/backups/run", { data: {} });
+    expect(started.status()).toBe(202);
+    await expect
+      .poll(async () => (await (await sa.page.request.get("/api/v1/admin/ops/logs?level=warn")).json()).items.some((e) => e.msg === "backup.failed"), { timeout: 20_000 })
+      .toBe(true);
     await sa.page.goto("/admin/ops/logs");
     await expect(sa.page.getByRole("button", { name: "Refresh" })).toBeVisible();
     await expect(sa.page.getByText(/last 500 warnings and errors/)).toBeVisible();
+    await expect(sa.page.getByTestId("log-list").getByText("backup.failed")).toBeVisible();
     const res = await sa.page.request.get("/api/v1/admin/ops/logs");
     expect(res.status()).toBe(200);
-    const text = JSON.stringify(await res.json());
+    const body = await res.json();
+    expect(body.items.length).toBeGreaterThan(0);
+    const text = JSON.stringify(body);
     expect(text).not.toMatch(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/);
     await sa.page.getByLabel("Level").selectOption("error");
     await sa.page.getByRole("button", { name: "Filter" }).click();
@@ -84,22 +100,35 @@ test.describe.serial("admin ops", () => {
     ad.page.on("request", (r) => r.url().endsWith("/api/v1/admin/audit/export") && posted++);
     await card.getByRole("button", { name: "Export CSV" }).click();
     await expect(card.getByRole("alert")).toContainText("Write a reason");
+    // The message is linked to the field and the field has focus.
+    const reasonBox = card.getByLabel(/Reason/);
+    await expect(reasonBox).toBeFocused();
+    await expect(reasonBox).toHaveAttribute("aria-invalid", "true");
+    expect(await reasonBox.getAttribute("aria-describedby")).toBe(await card.getByRole("alert").getAttribute("id"));
     expect(posted).toBe(0);
     // The server says the same when the page is bypassed.
     const noReason = await ad.page.request.post("/api/v1/admin/audit/export", { data: { from: "2026-01-01", to: "2026-01-10" } });
     expect(noReason.status()).toBe(400);
-    const tooLong = await ad.page.request.post("/api/v1/admin/audit/export", { data: { reason: "quarterly access review", from: "2026-01-01", to: "2026-04-01" } });
+    const tooLong = await ad.page.request.post("/api/v1/admin/audit/export", { data: { reason: "quarterly access review", from: "2026-01-01", to: "2026-04-01", password: PASSWORD } });
     expect(tooLong.status()).toBe(400);
     expect((await tooLong.json()).error).toBe("range_too_long_90");
 
     await card.getByLabel(/Reason/).fill("quarterly access review");
+    // The identity check: no password, no export (the server answers 401, the page does not even send the request).
+    const noPw = await ad.page.request.post("/api/v1/admin/audit/export", { data: { reason: "quarterly access review", from: "2026-01-01", to: "2026-01-31" } });
+    expect(noPw.status()).toBe(401);
+    await card.getByRole("button", { name: "Export CSV" }).click();
+    await expect(card.getByRole("alert")).toContainText("password is not correct");
+    await expect(card.getByLabel("Password")).toBeFocused();
+    expect(posted).toBe(0);
+    await card.getByLabel("Password").fill(PASSWORD);
     const reply = ad.page.waitForResponse((r) => r.url().endsWith("/api/v1/admin/audit/export"));
     await card.getByRole("button", { name: "Export CSV" }).click();
     const r = await reply;
     expect(r.status()).toBe(200);
     expect(r.headers()["content-type"]).toContain("text/csv");
     // The browser turns the reply into a download, so read the file through the API.
-    const file = await ad.page.request.post("/api/v1/admin/audit/export", { data: { reason: "quarterly access review", from: "2026-01-01", to: "2026-01-31" } });
+    const file = await ad.page.request.post("/api/v1/admin/audit/export", { data: { reason: "quarterly access review", from: "2026-01-01", to: "2026-01-31", password: PASSWORD } });
     expect(file.status()).toBe(200);
     expect((await file.text()).startsWith("createdAt,id,action")).toBe(true);
   });

@@ -5,7 +5,7 @@
 .ops-card h2, .ops-card h3 { margin: 0; }
 .ops-form { display: grid; gap: 12px; }
 .ops-form label { display: grid; gap: 4px; font-size: 14px; }
-.ops-form input, .ops-form textarea, .ops-form select { min-height: 40px; max-width: 100%; }
+.ops-form input, .ops-form textarea, .ops-form select { min-height: 44px; max-width: 100%; }
 .ops-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
 .ops-row > label { flex: 1 1 150px; }
 .ops-ltr { direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; }

@@ -2,10 +2,10 @@
 // backup (step-up) and asks for a restore. The app NEVER restores: a restore
 // request is a two-person approval, and the owner runs the command on the server.
 // eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { BillingPage, Loadable, Notice, useLang, useLoad } from "../billing/shared.jsx";
 import StepUpDialog from "./StepUpDialog.jsx";
-import { downloadPost, fmtDateTime, fmtSize, opsError, post } from "./ops.js";
+import { downloadPost, fmtDateTime, fmtSize, opsError, post, ARIA } from "./ops.js";
 import "./ops.css";
 
 const RUN_LABEL = { running: ["قيد التنفيذ", "Running"], ok: ["نجحت", "Succeeded"], failed: ["فشلت", "Failed"], timeout: ["انتهت المهلة", "Timed out"] };
@@ -21,6 +21,7 @@ export default function BackupsPage() {
   const data = state.data;
   const running = !!data?.running;
   const reload = state.reload;
+  const wasRunning = useRef(false);
 
   // While a backup runs, check again every 4 seconds.
   useEffect(() => {
@@ -29,12 +30,36 @@ export default function BackupsPage() {
     return () => clearInterval(t);
   }, [running, reload]);
 
+  // When a running backup ends, say how it ended (screen readers hear the status line).
+  const latest = data?.runs?.[0];
+  const loading = state.loading;
+  const text = useRef(L);
+  useEffect(() => {
+    text.current = L;
+  });
+  useEffect(() => {
+    if (loading) return;
+    if (running) {
+      wasRunning.current = true;
+      return;
+    }
+    if (!wasRunning.current || !data) return;
+    wasRunning.current = false;
+    const t = text.current;
+    setNotice(
+      latest?.status === "ok"
+        ? t("انتهت النسخة الاحتياطية بنجاح.", "The backup finished successfully.")
+        : t("انتهت النسخة الاحتياطية دون نجاح. راجع الحالة في الجدول وسجل الأخطاء.", "The backup ended without success. See the status in the table and the error log."),
+    );
+  }, [loading, running, data, latest]);
+
   async function backUpNow() {
     setBusy(true);
     setError("");
     setNotice("");
     try {
       await post("/ops/backups/run", {});
+      wasRunning.current = true; // the next reload may already show a finished run
       setNotice(L("بدأت النسخة الاحتياطية. قد تستغرق بضع دقائق.", "The backup started. It can take a few minutes."));
       reload();
     } catch (e) {
@@ -75,31 +100,32 @@ export default function BackupsPage() {
           <h2>{L("الملفات", "Files")}</h2>
           <p className="ops-meta ops-ltr">{data?.dir}</p>
           {data?.items?.length ? (
-            <table className="bill-table">
-              <thead>
-                <tr>
-                  <th>{L("الملف", "File")}</th>
-                  <th>{L("التاريخ", "Date")}</th>
-                  <th className="bill-num">{L("الحجم", "Size")}</th>
-                  <th>{L("إجراءات", "Actions")}</th>
+            <table className="bill-table" {...ARIA.table}>
+              <caption className="sr-only">{L("ملفات النسخ الاحتياطي", "Backup files")}</caption>
+              <thead {...ARIA.rowgroup}>
+                <tr {...ARIA.row}>
+                  <th scope="col" {...ARIA.head}>{L("الملف", "File")}</th>
+                  <th scope="col" {...ARIA.head}>{L("التاريخ", "Date")}</th>
+                  <th scope="col" {...ARIA.head} className="bill-num">{L("الحجم", "Size")}</th>
+                  <th scope="col" {...ARIA.head}>{L("إجراءات", "Actions")}</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody {...ARIA.rowgroup}>
                 {data.items.map((b) => (
-                  <tr key={b.id} data-testid="backup-row">
-                    <td data-label={L("الملف", "File")} className="ops-ltr">
+                  <tr key={b.id} {...ARIA.row} data-testid="backup-row">
+                    <td {...ARIA.cell} data-label={L("الملف", "File")} className="ops-ltr">
                       {b.file}
                     </td>
-                    <td data-label={L("التاريخ", "Date")}>{fmtDateTime(b.createdAt, lang)}</td>
-                    <td data-label={L("الحجم", "Size")} className="bill-num">
+                    <td {...ARIA.cell} data-label={L("التاريخ", "Date")}>{fmtDateTime(b.createdAt, lang)}</td>
+                    <td {...ARIA.cell} data-label={L("الحجم", "Size")} className="bill-num">
                       {fmtSize(b.sizeBytes, lang)}
                     </td>
-                    <td data-label={L("إجراءات", "Actions")}>
+                    <td {...ARIA.cell} data-label={L("إجراءات", "Actions")}>
                       <div className="bill-cell-actions">
-                        <button type="button" className="button button-outline" onClick={() => setDialog({ kind: "download", item: b })}>
+                        <button type="button" className="button button-outline" aria-label={`${L("تنزيل", "Download")} ${b.file}`} onClick={() => setDialog({ kind: "download", item: b })}>
                           {L("تنزيل", "Download")}
                         </button>
-                        <button type="button" className="button button-outline" onClick={() => setDialog({ kind: "restore", item: b })}>
+                        <button type="button" className="button button-outline" aria-label={`${L("طلب استعادة", "Request restore")} ${b.file}`} onClick={() => setDialog({ kind: "restore", item: b })}>
                           {L("طلب استعادة", "Request restore")}
                         </button>
                       </div>
@@ -135,31 +161,32 @@ export default function BackupsPage() {
         <div className="ops-card">
           <h2>{L("آخر عمليات النسخ من هنا", "Recent runs from this page")}</h2>
           {data?.runs?.length ? (
-            <table className="bill-table">
-              <thead>
-                <tr>
-                  <th>{L("البدء", "Started")}</th>
-                  <th>{L("بواسطة", "By")}</th>
-                  <th>{L("الحالة", "Status")}</th>
-                  <th>{L("الملف", "File")}</th>
-                  <th className="bill-num">{L("الحجم", "Size")}</th>
+            <table className="bill-table" {...ARIA.table}>
+              <caption className="sr-only">{L("آخر عمليات النسخ الاحتياطي من هذه الصفحة", "Recent backup runs from this page")}</caption>
+              <thead {...ARIA.rowgroup}>
+                <tr {...ARIA.row}>
+                  <th scope="col" {...ARIA.head}>{L("البدء", "Started")}</th>
+                  <th scope="col" {...ARIA.head}>{L("بواسطة", "By")}</th>
+                  <th scope="col" {...ARIA.head}>{L("الحالة", "Status")}</th>
+                  <th scope="col" {...ARIA.head}>{L("الملف", "File")}</th>
+                  <th scope="col" {...ARIA.head} className="bill-num">{L("الحجم", "Size")}</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody {...ARIA.rowgroup}>
                 {data.runs.map((r) => (
-                  <tr key={r.id}>
-                    <td data-label={L("البدء", "Started")}>{fmtDateTime(r.startedAt, lang)}</td>
-                    <td data-label={L("بواسطة", "By")}>
+                  <tr key={r.id} {...ARIA.row}>
+                    <td {...ARIA.cell} data-label={L("البدء", "Started")}>{fmtDateTime(r.startedAt, lang)}</td>
+                    <td {...ARIA.cell} data-label={L("بواسطة", "By")}>
                       <bdi>{r.startedBy?.name || "—"}</bdi>
                     </td>
-                    <td data-label={L("الحالة", "Status")}>
+                    <td {...ARIA.cell} data-label={L("الحالة", "Status")}>
                       <span className={`bill-chip ops-chip-${r.status}`}>{RUN_LABEL[r.status] ? L(...RUN_LABEL[r.status]) : r.status}</span>
                       {r.error && <div className="ops-meta ops-ltr">{r.error}</div>}
                     </td>
-                    <td data-label={L("الملف", "File")} className="ops-ltr">
+                    <td {...ARIA.cell} data-label={L("الملف", "File")} className="ops-ltr">
                       {r.file || "—"}
                     </td>
-                    <td data-label={L("الحجم", "Size")} className="bill-num">
+                    <td {...ARIA.cell} data-label={L("الحجم", "Size")} className="bill-num">
                       {r.sizeBytes ? fmtSize(r.sizeBytes, lang) : "—"}
                     </td>
                   </tr>
@@ -174,12 +201,13 @@ export default function BackupsPage() {
 
       {dialog?.kind === "download" && (
         <StepUpDialog
+          askReason
           title={L("تنزيل نسخة احتياطية", "Download a backup")}
           intro={<span className="ops-ltr">{dialog.item.file}</span>}
           submitLabel={L("تنزيل", "Download")}
           onClose={() => setDialog(null)}
-          onSubmit={async ({ password, code }) => {
-            await downloadPost(`/ops/backups/${dialog.item.id}/download`, { password, code }, dialog.item.file);
+          onSubmit={async ({ password, code, reason }) => {
+            await downloadPost(`/ops/backups/${dialog.item.id}/download`, { password, code, reason }, dialog.item.file);
             setDialog(null);
             setNotice(L("بدأ التنزيل. النسخة تحتوي بيانات شخصية: احفظها في مكان آمن.", "The download started. The file holds personal data: keep it somewhere safe."));
           }}
