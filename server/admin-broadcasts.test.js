@@ -16,6 +16,7 @@ process.env.REQUIRE_EMAIL_VERIFICATION = "false";
 process.env.WORKER_ENABLED = "false";
 process.env.RATE_LIMIT_DISABLED = "true";
 process.env.BROADCAST_BATCH_DELAY_MS = "0";
+process.env.RATE_LIMIT_ADMIN_BROADCAST_READ_PER_MIN = "4";
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "usam-bcast-"));
 process.env.SQLITE_PATH = path.join(temp, "db.sqlite");
 
@@ -24,7 +25,8 @@ const {
   Broadcast, BroadcastRecipient, BroadcastTemplate, AuditLog, OutboxMessage, ApprovalRequest,
 } = await import("./db.js");
 const { config } = await import("./config.js");
-const { cleanText, renderText, normalizeSegment, processBroadcasts, countSegment } = await import("./broadcasts.js");
+const { cleanText, renderText, normalizeSegment, processBroadcasts, countSegment, runBatch } = await import("./broadcasts.js");
+const { resetLimiters } = await import("./ratelimit.js");
 const { templates } = await import("./email.js");
 const { default: app } = await import("./index.js");
 
@@ -134,6 +136,17 @@ test("preview shows at most 20 members and no personal data", async () => {
   const text = JSON.stringify(r.body);
   assert.ok(!text.includes("example.test") && !text.includes("Member ") && !text.includes(g.users[0].id));
   assert.deepEqual(Object.keys(r.body.items[0]).sort(), ["joinedMonth", "language", "persona", "ref", "role"]);
+  assert.equal(r.body.tooFew, false);
+});
+
+test("preview of fewer than 5 members shows no sample (a small group could be identified)", async () => {
+  const g4 = await group(4);
+  const small = await A("/admin/broadcasts/segment/preview", "POST", { segment: { community: g4.slug } });
+  assert.deepEqual(small.body, { count: 4, items: [], tooFew: true });
+  const g5 = await group(5);
+  const ok = await A("/admin/broadcasts/segment/preview", "POST", { segment: { community: g5.slug } });
+  assert.equal(ok.body.items.length, 5);
+  assert.equal(ok.body.tooFew, false);
 });
 
 test("placeholder rules and escaping", async () => {
@@ -230,6 +243,14 @@ test("idempotent per member and resumable after a restart", async () => {
   await Notification.create({ UserId: g.users[0].id, kind: "broadcast", text: "done already", href });
   await BroadcastRecipient.update({ status: "sending" }, { where: { BroadcastId: d.id, UserId: g.users[0].id } });
   await BroadcastRecipient.update({ status: "sending" }, { where: { BroadcastId: d.id, UserId: g.users[1].id } });
+  // Rows that a live runner could still own are left alone: only rows that have
+  // sat in "sending" for a few minutes are recovered.
+  await processBroadcasts();
+  assert.equal((await Broadcast.findByPk(d.id)).status, "sending", "waits for the rows another runner may own");
+  assert.equal(await BroadcastRecipient.count({ where: { BroadcastId: d.id, status: "sending" } }), 2);
+  await sequelize.query('UPDATE "BroadcastRecipients" SET "updatedAt" = :old WHERE "BroadcastId" = :id AND "status" = \'sending\'', {
+    replacements: { old: sequelize.getDialect() === "sqlite" ? new Date(Date.now() - 10 * 60_000).toISOString().replace("T", " ").replace("Z", " +00:00") : new Date(Date.now() - 10 * 60_000), id: d.id },
+  });
   await processBroadcasts();
   await processBroadcasts(); // a second run is harmless
   assert.equal((await Broadcast.findByPk(d.id)).status, "sent");
@@ -253,6 +274,8 @@ test("batches of 200 and a canceled broadcast stops", async () => {
   assert.equal(r.body.sentCount, 450);
   const batches = await AuditLog.findAll({ where: { action: "broadcast_batch", subjectId: d.id } });
   assert.deepEqual(batches.map((b) => JSON.parse(b.details).batch).sort((x, y) => y - x), [200, 200, 50]);
+  // Free the day's allowance for the tests below.
+  await Broadcast.update({ scheduledAt: new Date(Date.now() - 5 * 86400_000) }, { where: { id: d.id } });
 });
 
 test("cancel: a scheduled broadcast never sends, a sending one stops", async () => {
@@ -490,4 +513,419 @@ test("validation: bad ids, empty audience, edits only on drafts", async () => {
   assert.equal((await A(`/admin/broadcasts/${d.id}`)).status, 404);
   const list = await A("/admin/broadcasts?status=sent");
   assert.ok(list.body.items.every((x) => x.status === "sent"));
+});
+
+// ===========================================================================
+// Hardening round: claims, start-time re-checks, creator check, cap atomicity,
+// approval edge cases, text rules, rate limits.
+// ===========================================================================
+const past = () => new Date(Date.now() - 5 * 86400_000);
+const clearDay = () => Broadcast.update({ scheduledAt: past() }, { where: { status: { [Op.in]: ["scheduled", "sending", "sent", "canceled"] } } });
+const inTwoHours = () => new Date(Date.now() + 7200_000).toISOString();
+const schedule = (id, count, extra = {}, call = A) => call(`/admin/broadcasts/${id}/schedule`, "POST", { confirmCount: count, scheduledAt: inTwoHours(), ...extra });
+const dueNow = (id) => Broadcast.update({ scheduledAt: new Date(Date.now() - 1000) }, { where: { id } });
+let extra = 0;
+async function addMembers(g, n) {
+  for (let i = 0; i < n; i++) {
+    const u = await User.create({ name: `Late ${seq} ${i}`, username: `late${seq}x${++extra}`, email: `late${seq}x${extra}@example.test`, passwordHash: "x", emailVerified: true, language: "en" });
+    await Membership.create({ UserId: u.id, CommunityId: g.community.id });
+  }
+}
+// A request for a second admin's approval, approved by admin2. Returns the grant id.
+async function grantFor(d, count) {
+  const asked = await sendNow(d.id, count, { reason: "approval for a test run of this broadcast" });
+  assert.equal(asked.status, 201, JSON.stringify(asked.body));
+  assert.equal((await B(`/admin/approvals/${asked.body.id}/approve`, "POST", { note: "ok" })).status, 200);
+  return asked.body.id;
+}
+const refusal = async (id) => JSON.parse((await AuditLog.findOne({ where: { action: "broadcast_refused", subjectId: id } }))?.details || "{}");
+
+test("a batch only delivers the rows it claimed (two runners, one winner)", async () => {
+  const g = await group(6);
+  const d = await draft({ community: g.slug });
+  await Broadcast.update({ status: "sending", scheduledAt: new Date(), startedAt: new Date(), recipientCount: 6, materializedAt: new Date() }, { where: { id: d.id } });
+  await BroadcastRecipient.bulkCreate(g.users.map((u) => ({ BroadcastId: d.id, UserId: u.id })));
+  const b = await Broadcast.findByPk(d.id);
+  const href = `/notifications#broadcast-${d.id}`;
+  // Another runner claims all six rows between this runner's read and its claim.
+  const orig = BroadcastRecipient.findAll;
+  let once = true;
+  BroadcastRecipient.findAll = async function (o) {
+    const r = await orig.call(this, o);
+    if (once && o?.where?.status === "pending") {
+      once = false;
+      await BroadcastRecipient.update({ status: "sending" }, { where: { id: { [Op.in]: r.map((x) => x.id) } } });
+    }
+    return r;
+  };
+  try {
+    assert.ok((await runBatch(b)) > 0);
+  } finally {
+    BroadcastRecipient.findAll = orig;
+  }
+  assert.equal(await Notification.count({ where: { href } }), 0, "the losing runner delivers nothing");
+  assert.equal(await BroadcastRecipient.count({ where: { BroadcastId: d.id, status: "sending" } }), 6, "and does not touch the winner's rows");
+  // Two runners at the same moment: every member still gets exactly one.
+  await BroadcastRecipient.update({ status: "pending" }, { where: { BroadcastId: d.id } });
+  await Promise.all([runBatch(b), runBatch(b)]);
+  for (const u of g.users) assert.equal(await Notification.count({ where: { UserId: u.id, href } }), 1);
+  assert.equal(await BroadcastRecipient.count({ where: { BroadcastId: d.id, status: "sent" } }), 6);
+});
+
+test("start time re-check: an audience that grew past the approval threshold is refused", async () => {
+  await clearDay();
+  config.broadcast.approvalThreshold = 5;
+  try {
+    const g = await group(3);
+    const d = await draft({ community: g.slug });
+    assert.equal((await schedule(d.id, 3)).status, 200); // 3 is under the threshold: no approval needed
+    await addMembers(g, 4); // 7 now
+    await dueNow(d.id);
+    await processBroadcasts();
+    assert.equal((await Broadcast.findByPk(d.id)).status, "canceled");
+    assert.equal(await BroadcastRecipient.count({ where: { BroadcastId: d.id } }), 0, "no rows were written");
+    assert.equal(await Notification.count({ where: { href: `/notifications#broadcast-${d.id}` } }), 0);
+    const why = await refusal(d.id);
+    assert.equal(why.reason, "approval_required");
+    assert.equal(why.total, 7);
+  } finally {
+    resetCfg();
+  }
+});
+
+test("start time re-check: an audience that grew past the daily cap is refused", async () => {
+  await clearDay();
+  config.broadcast.maxPerDay = 5;
+  try {
+    const g = await group(3);
+    const d = await draft({ community: g.slug });
+    assert.equal((await schedule(d.id, 3)).status, 200);
+    await addMembers(g, 4);
+    await dueNow(d.id);
+    await processBroadcasts();
+    assert.equal((await Broadcast.findByPk(d.id)).status, "canceled");
+    assert.equal((await refusal(d.id)).reason, "daily_cap_exceeded");
+    assert.equal(await Notification.count({ where: { href: `/notifications#broadcast-${d.id}` } }), 0);
+  } finally {
+    resetCfg();
+  }
+});
+
+test("start time re-check: an approved broadcast may not outgrow the approved count", async () => {
+  await clearDay();
+  config.broadcast.approvalThreshold = 2;
+  try {
+    // 3 approved, 1 more joins: over the 10% allowance, refused.
+    const g = await group(3);
+    const d = await draft({ community: g.slug });
+    const grant = await grantFor(d, 3);
+    assert.equal((await schedule(d.id, 3, { approvalId: grant })).status, 200);
+    await addMembers(g, 1);
+    await dueNow(d.id);
+    await processBroadcasts();
+    assert.equal((await Broadcast.findByPk(d.id)).status, "canceled");
+    const why = await refusal(d.id);
+    assert.equal(why.reason, "audience_grew_past_approval");
+    assert.equal(why.approved, 3);
+    // 10 approved, 1 more joins: within the allowance, goes out.
+    const g2 = await group(10);
+    const d2 = await draft({ community: g2.slug });
+    const grant2 = await grantFor(d2, 10);
+    assert.equal((await schedule(d2.id, 10, { approvalId: grant2 })).status, 200);
+    await addMembers(g2, 1);
+    await dueNow(d2.id);
+    await processBroadcasts();
+    const sent = await Broadcast.findByPk(d2.id);
+    assert.equal(sent.status, "sent");
+    assert.equal(sent.sentCount, 11);
+  } finally {
+    resetCfg();
+  }
+});
+
+test("the approval is bound to the approved recipient count", async () => {
+  await clearDay();
+  config.broadcast.approvalThreshold = 2;
+  try {
+    const g = await group(3);
+    const d = await draft({ community: g.slug });
+    const grant = await grantFor(d, 3);
+    await addMembers(g, 1); // now 4: the same text and segment, a different audience
+    const r = await sendNow(d.id, 4, { approvalId: grant });
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error, "approval_mismatch");
+    assert.equal((await Broadcast.findByPk(d.id)).status, "draft");
+    assert.equal(JSON.parse((await ApprovalRequest.findByPk(grant)).payload).usedAt, undefined, "the grant was not spent");
+  } finally {
+    resetCfg();
+  }
+});
+
+test("a scheduled broadcast does not start when its creator lost access", async () => {
+  await clearDay();
+  const cases = [
+    ["demoted", { role: "member" }],
+    ["banned", { bannedAt: new Date(), status: "suspended" }],
+    ["suspended", { status: "suspended" }],
+    ["deleted", { isDeleted: true, status: "deleted" }],
+  ];
+  for (const [name, patch] of cases) {
+    const email = `bc-creator-${name}@example.test`;
+    const cookie = await signup(email, "admin");
+    const g = await group(2);
+    const made = await req("/admin/broadcasts", "POST", { segment: { community: g.slug }, bodyEn: "Hi {{name}}" }, cookie);
+    assert.equal(made.status, 201);
+    assert.equal((await schedule(made.body.id, 2, {}, (r, m, b) => req(r, m, b, cookie))).status, 200);
+    await User.update(patch, { where: { email } });
+    await dueNow(made.body.id);
+    await processBroadcasts();
+    assert.equal((await Broadcast.findByPk(made.body.id)).status, "canceled", name);
+    assert.equal(await Notification.count({ where: { href: `/notifications#broadcast-${made.body.id}` } }), 0, name);
+    assert.equal((await refusal(made.body.id)).reason, "creator_not_allowed", name);
+  }
+});
+
+test("daily cap: two launches at the same moment cannot both fit", async () => {
+  await clearDay();
+  config.broadcast.maxPerDay = 5;
+  try {
+    const g = await group(4);
+    const d1 = await draft({ community: g.slug });
+    const d2 = await draft({ community: g.slug });
+    const [r1, r2] = await Promise.all([sendNow(d1.id, 4), sendNow(d2.id, 4)]);
+    assert.deepEqual([r1.status, r2.status].sort(), [200, 409]);
+    assert.equal([r1, r2].find((r) => r.status === 409).body.error, "daily_cap_exceeded");
+    assert.equal(await Broadcast.count({ where: { id: { [Op.in]: [d1.id, d2.id] }, status: "sent" } }), 1);
+  } finally {
+    resetCfg();
+  }
+});
+
+test("approval is needed when the day's total passes the threshold, not only one broadcast", async () => {
+  await clearDay();
+  config.broadcast.approvalThreshold = 5;
+  try {
+    const g = await group(4);
+    const d1 = await draft({ community: g.slug });
+    const d2 = await draft({ community: g.slug });
+    assert.equal((await sendNow(d1.id, 4)).status, 200); // 4 of 5
+    const second = await sendNow(d2.id, 4, { reason: "a second send to the same members today" }); // 8 of 5
+    assert.equal(second.status, 201);
+    assert.equal((await Broadcast.findByPk(d2.id)).status, "draft");
+    assert.equal(await Notification.count({ where: { href: `/notifications#broadcast-${d2.id}` } }), 0);
+  } finally {
+    resetCfg();
+  }
+});
+
+test("the grant is consumed and the broadcast claimed in one transaction", async () => {
+  await clearDay();
+  config.broadcast.approvalThreshold = 2;
+  try {
+    const g = await group(3);
+    const d = await draft({ community: g.slug });
+    const grant = await grantFor(d, 3);
+    // The claim fails (0 rows) after the grant was written: the grant must not stay spent.
+    const orig = Broadcast.update;
+    Broadcast.update = async function (values, opts) {
+      if (values?.status === "sending") return [0];
+      return orig.call(this, values, opts);
+    };
+    try {
+      const r = await sendNow(d.id, 3, { approvalId: grant });
+      assert.equal(r.status, 409);
+      assert.equal(r.body.error, "invalid_state");
+    } finally {
+      Broadcast.update = orig;
+    }
+    assert.equal(JSON.parse((await ApprovalRequest.findByPk(grant)).payload).usedAt, undefined);
+    const ok = await sendNow(d.id, 3, { approvalId: grant });
+    assert.equal(ok.status, 200);
+    assert.ok(JSON.parse((await ApprovalRequest.findByPk(grant)).payload).usedAt);
+  } finally {
+    resetCfg();
+  }
+});
+
+test("approval edge cases: expired, rejected, replayed, used twice at once", async () => {
+  await clearDay();
+  config.broadcast.approvalThreshold = 2;
+  try {
+    const g = await group(3);
+    const d = await draft({ community: g.slug });
+    // Expired: decided more than an hour ago.
+    const old = await grantFor(d, 3);
+    await ApprovalRequest.update({ decidedAt: new Date(Date.now() - 2 * 3600_000) }, { where: { id: old } });
+    assert.equal((await sendNow(d.id, 3, { approvalId: old })).body.error, "approval_expired");
+    // Rejected by the second admin.
+    const asked = await sendNow(d.id, 3, { reason: "asking again after the first one expired" });
+    assert.equal(asked.status, 201);
+    assert.equal((await B(`/admin/approvals/${asked.body.id}/reject`, "POST", { note: "not now" })).status, 200);
+    const rej = await sendNow(d.id, 3, { approvalId: asked.body.id });
+    assert.equal(rej.status, 409);
+    assert.equal(rej.body.error, "approval_not_approved");
+    // Someone else's or a made-up grant.
+    assert.equal((await sendNow(d.id, 3, { approvalId: "00000000-0000-4000-8000-000000000000" })).body.error, "approval_not_found");
+    // Replay of a grant that is already marked used.
+    const used = await grantFor(d, 3);
+    const row = await ApprovalRequest.findByPk(used);
+    await row.update({ payload: JSON.stringify({ ...JSON.parse(row.payload), usedAt: new Date().toISOString() }) });
+    assert.equal((await sendNow(d.id, 3, { approvalId: used })).body.error, "approval_used");
+    // The same fresh grant sent twice at the same moment works exactly once.
+    const fresh = await grantFor(d, 3);
+    const [r1, r2] = await Promise.all([sendNow(d.id, 3, { approvalId: fresh }), sendNow(d.id, 3, { approvalId: fresh })]);
+    assert.deepEqual([r1.status, r2.status].sort(), [200, 409]);
+    assert.equal(await Notification.count({ where: { href: `/notifications#broadcast-${d.id}` } }), 3);
+  } finally {
+    resetCfg();
+  }
+});
+
+test("boundary: exactly 500 recipients need no approval, 501 do", async () => {
+  await clearDay();
+  const g = await group(0);
+  const rows = [];
+  for (let i = 0; i < 500; i++) rows.push({ name: `Edge ${i}`, username: `edge${seq}x${i}`, email: `edge${seq}x${i}@example.test`, passwordHash: "x", emailVerified: true });
+  const made = await User.bulkCreate(rows);
+  await Membership.bulkCreate(made.map((u) => ({ UserId: u.id, CommunityId: g.community.id })));
+  config.broadcast.maxPerDay = 100000;
+  try {
+    const d = await draft({ community: g.slug });
+    assert.equal(await countSegment({ community: g.slug }), 500);
+    const r = await sendNow(d.id, 500);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.equal(r.body.sentCount, 500);
+    assert.equal(await ApprovalRequest.count({ where: { targetId: d.id } }), 0);
+    await clearDay();
+    await addMembers(g, 1);
+    const d2 = await draft({ community: g.slug });
+    assert.equal((await sendNow(d2.id, 501, { reason: "one more than the limit of five hundred" })).status, 201);
+  } finally {
+    resetCfg();
+  }
+});
+
+test("a canceled broadcast that already delivered still counts against the day", async () => {
+  await clearDay();
+  config.broadcast.maxPerDay = 5;
+  try {
+    const g = await group(5);
+    const d = await draft({ community: g.slug });
+    // Cancel while sending: 3 of 5 were delivered.
+    await Broadcast.update({ status: "sending", scheduledAt: new Date(), startedAt: new Date(), recipientCount: 5, sentCount: 3 }, { where: { id: d.id } });
+    assert.equal((await A("/admin/broadcasts/config")).body.usedToday, 5);
+    const c = await A(`/admin/broadcasts/${d.id}/cancel`, "POST");
+    assert.equal(c.body.status, "canceled");
+    assert.equal((await A("/admin/broadcasts/config")).body.usedToday, 3, "what was sent still counts");
+    const g2 = await group(3);
+    const d2 = await draft({ community: g2.slug });
+    const r = await sendNow(d2.id, 3);
+    assert.equal(r.status, 409);
+    assert.equal(r.body.error, "daily_cap_exceeded");
+    assert.equal(r.body.used, 3);
+    // One canceled before anything was sent frees its whole share.
+    const d3 = await draft({ community: g2.slug });
+    await Broadcast.update({ status: "canceled", scheduledAt: new Date(), recipientCount: 4, sentCount: 0 }, { where: { id: d3.id } });
+    assert.equal((await A("/admin/broadcasts/config")).body.usedToday, 3);
+  } finally {
+    resetCfg();
+  }
+});
+
+test("a plain admin cannot decide the super_admin-only grants; any admin can decide send_broadcast", async () => {
+  // restore_backup is not part of this branch (it comes with the ops pages), so it is not listed.
+  const superCookie = await signup("bc-super@example.test", "super_admin");
+  for (const action of ["restore_user", "purge_user", "impersonate_staff", "bulk_users"]) {
+    const row = await ApprovalRequest.create({
+      action, targetType: "user", targetId: `grant-${action}`, payload: "{}", reason: "a reason that is long enough", requestedById: ids.admin, expiresAt: new Date(Date.now() + 3600_000),
+    });
+    const r = await B(`/admin/approvals/${row.id}/approve`, "POST", { note: "ok" });
+    assert.equal(r.status, 403, action);
+    assert.equal(r.body.error, "super_admin_required", action);
+    assert.equal((await B(`/admin/approvals/${row.id}/reject`, "POST", { note: "no" })).status, 403, action);
+    assert.equal((await ApprovalRequest.findByPk(row.id)).status, "pending", action);
+    const ok = await req(`/admin/approvals/${row.id}/approve`, "POST", { note: "ok" }, superCookie);
+    assert.equal(ok.status, 200, action);
+    assert.equal(ok.body.grant, true);
+  }
+  const bc = await ApprovalRequest.create({
+    action: "send_broadcast", targetType: "broadcast", targetId: "grant-send", payload: "{}", reason: "a reason that is long enough", requestedById: ids.admin, expiresAt: new Date(Date.now() + 3600_000),
+  });
+  assert.equal((await B(`/admin/approvals/${bc.id}/approve`, "POST", { note: "ok" })).status, 200);
+});
+
+test("scheduled email waits while the email flag is off, then goes out when it is on", async () => {
+  await clearDay();
+  const g = await group(2);
+  for (const u of g.users) await NotificationPreference.create({ UserId: u.id, email: true });
+  const mails = () => OutboxMessage.count({ where: { kind: "email", payload: { [Op.like]: "%\"broadcast\"%" } } });
+  config.broadcast.emailEnabled = true;
+  try {
+    const d = await draft({ community: g.slug }, { channel: "email" });
+    assert.equal((await schedule(d.id, 2)).status, 200);
+    // A second one already in "sending", not yet materialized.
+    const d2 = await draft({ community: g.slug }, { channel: "email" });
+    await Broadcast.update({ status: "sending", scheduledAt: new Date(), startedAt: new Date(), recipientCount: 2 }, { where: { id: d2.id } });
+    await dueNow(d.id);
+    const before = await mails();
+    config.broadcast.emailEnabled = false;
+    await processBroadcasts();
+    assert.equal((await Broadcast.findByPk(d.id)).status, "scheduled", "stays scheduled");
+    assert.equal((await Broadcast.findByPk(d2.id)).status, "sending");
+    assert.equal(await BroadcastRecipient.count({ where: { BroadcastId: { [Op.in]: [d.id, d2.id] } } }), 0);
+    assert.equal(await mails(), before, "no mail while the flag is off");
+    config.broadcast.emailEnabled = true;
+    await processBroadcasts();
+    assert.equal((await Broadcast.findByPk(d.id)).status, "sent");
+    assert.equal((await Broadcast.findByPk(d2.id)).status, "sent");
+    assert.equal(await mails(), before + 4);
+  } finally {
+    resetCfg();
+  }
+});
+
+test("in-app sends enqueue no per-notification email", async () => {
+  await clearDay();
+  const g = await group(3);
+  for (const u of g.users) await NotificationPreference.create({ UserId: u.id, email: true });
+  const before = await OutboxMessage.count();
+  const d = await draft({ community: g.slug });
+  const r = await sendNow(d.id, 3);
+  assert.equal(r.body.sentCount, 3);
+  assert.equal(await OutboxMessage.count(), before);
+});
+
+test("subjects are one line and an unclosed tag is refused", async () => {
+  assert.equal(cleanText("a\n b\t\tc", 50, { oneLine: true }), "a b c");
+  assert.equal(cleanText("a\nb", 50), "a\nb", "bodies keep their line breaks");
+  assert.equal(cleanText("<img src=x onerror=alert(1)", 100), null);
+  assert.equal(cleanText("hello <b", 100), null);
+  assert.equal(cleanText("</", 100), "</");
+  assert.equal(cleanText("5 < 6 and 7 > 3", 100), "5 < 6 and 7 > 3");
+  const d = await draft({}, { subjectEn: "Line one\r\nBcc: x@y.z\nLine three" });
+  assert.equal(d.subjectEn, "Line one Bcc: x@y.z Line three");
+  assert.equal((await A("/admin/broadcasts", "POST", { segment: {}, bodyEn: "x", subjectEn: "<img src=x onerror=1" })).body.error, "invalid_subject");
+  assert.equal((await A("/admin/broadcasts", "POST", { segment: {}, bodyEn: "x\ny" })).body.bodyEn, "x\ny");
+});
+
+test("broadcast reads, segment count and preview are rate limited", async () => {
+  process.env.RATE_LIMIT_DISABLED = "false";
+  resetLimiters();
+  try {
+    const g = await group(1);
+    const seg = { segment: { community: g.slug } };
+    assert.equal((await A("/admin/broadcasts/config")).status, 200);
+    assert.equal((await A("/admin/broadcasts/segment/count", "POST", seg)).status, 200);
+    assert.equal((await A("/admin/broadcasts/segment/preview", "POST", seg)).status, 200);
+    assert.equal((await A("/admin/broadcasts")).status, 200);
+    for (const call of [() => A("/admin/broadcasts"), () => A("/admin/broadcasts/segment/count", "POST", seg), () => A("/admin/broadcasts/segment/preview", "POST", seg), () => A("/admin/broadcast-templates")]) {
+      const r = await call();
+      assert.equal(r.status, 429);
+    }
+    // Another staff member has a bucket of their own.
+    assert.equal((await B("/admin/broadcasts/config")).status, 200);
+  } finally {
+    process.env.RATE_LIMIT_DISABLED = "true";
+    resetLimiters();
+  }
 });

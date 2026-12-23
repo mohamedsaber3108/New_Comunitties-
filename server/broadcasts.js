@@ -16,10 +16,10 @@
 // in server/index.js, but never sends the per-notification email. Email goes only
 // through the outbox (server/jobs.js) and only while BROADCAST_EMAIL_ENABLED=true.
 import crypto from "node:crypto";
-import { Op } from "sequelize";
+import { Op, QueryTypes } from "sequelize";
 import {
   sequelize, User, Plan, Subscription, UserTag, Membership, Community, Block, Notification, NotificationPreference,
-  Broadcast, BroadcastRecipient, AuditLog,
+  Broadcast, BroadcastRecipient, AuditLog, ApprovalRequest,
 } from "./db.js";
 import { config } from "./config.js";
 import { logger } from "./logger.js";
@@ -31,17 +31,23 @@ export const PERSONAS = ["launchpad", "freelancespace", "hrconnect", "studentzon
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SEGMENT_KEYS = ["role", "plan", "persona", "tags", "community", "verified", "joinFrom", "joinTo"];
 export const PREVIEW_SIZE = 20;
+export const PREVIEW_MIN = 5;
 const TIME_BUDGET_MS = 45_000;
 
 // ---- Text rules -----------------------------------------------------------
 // Plain text only. The one placeholder is {{name}}. Any other {{...}} or any
 // HTML tag is refused. Returns the cleaned text, or null when it is not valid.
-export function cleanText(v, max) {
+// { oneLine: true } (subjects, names) collapses every run of whitespace, new
+// lines included, into one space. A tag that is never closed ("<img src=x onerror=")
+// is refused as well.
+export function cleanText(v, max, { oneLine = false } = {}) {
   if (typeof v !== "string") return null;
   // eslint-disable-next-line no-control-regex
-  const t = v.replace(/\r\n?/g, "\n").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").trim();
+  let t = v.replace(/\r\n?/g, "\n").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
+  if (oneLine) t = t.replace(/\s+/g, " ");
+  t = t.trim();
   if (t.length > max) return null;
-  if (/<\/?[a-z!][^>]*>/i.test(t) || t.includes("<!--")) return null;
+  if (/<\/?[a-z!][^>]*(?:>|$)/i.test(t) || t.includes("<!--")) return null;
   for (const m of t.matchAll(/\{\{([^{}]*)\}\}/g)) if (m[1].trim() !== "name") return null;
   return t;
 }
@@ -132,8 +138,12 @@ export async function previewSegment(segment) {
     User.count({ where }),
     User.findAll({ where, order: [["createdAt", "DESC"], ["id", "ASC"]], limit: PREVIEW_SIZE, attributes: ["id", "role", "persona", "language", "createdAt"] }),
   ]);
+  // Under 5 members a role, persona, language and join month could point at one
+  // person, so no sample is shown (same rule as the events summary).
+  if (count < PREVIEW_MIN) return { count, items: [], tooFew: true };
   return {
     count,
+    tooFew: false,
     items: rows.map((u) => ({
       ref: crypto.createHash("sha256").update(u.id).digest("hex").slice(0, 6).toUpperCase(),
       role: u.role,
@@ -152,16 +162,41 @@ export const dayRange = (d) => {
   const start = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
   return [start, new Date(start.getTime() + 86400000)];
 };
-export async function usedOnDay(date, excludeId) {
+// A canceled broadcast that had already delivered keeps counting what it sent.
+export async function usedOnDay(date, excludeId, transaction) {
   const [from, to] = dayRange(date);
-  const where = { status: { [Op.in]: ["scheduled", "sending", "sent"] }, scheduledAt: { [Op.gte]: from, [Op.lt]: to } };
-  if (excludeId) where.id = { [Op.ne]: excludeId };
-  const sum = await Broadcast.sum("recipientCount", { where });
-  return Number(sum) || 0;
+  const range = { scheduledAt: { [Op.gte]: from, [Op.lt]: to } };
+  const skip = excludeId ? { id: { [Op.ne]: excludeId } } : {};
+  const [live, canceled] = await Promise.all([
+    Broadcast.sum("recipientCount", { where: { ...range, ...skip, status: { [Op.in]: ["scheduled", "sending", "sent"] } }, transaction }),
+    Broadcast.sum("sentCount", { where: { ...range, ...skip, status: "canceled" }, transaction }),
+  ]);
+  return (Number(live) || 0) + (Number(canceled) || 0);
 }
 
 export const dailyCap = () => config.broadcast.maxPerDay;
-export const needsApproval = (count) => count > config.broadcast.approvalThreshold;
+// The threshold applies to the day's total, not to one broadcast: `used` is what
+// is already counted for the same UTC day.
+export const needsApproval = (count, used = 0) => count + used > config.broadcast.approvalThreshold;
+
+// Check-and-claim for the daily cap must not interleave. Within one process a
+// queue serialises it; on PostgreSQL a transaction-level advisory lock keyed by
+// the UTC day does the same across processes. `work(t)` runs inside the
+// transaction: everything it writes commits or rolls back together.
+const CAP_LOCK_NS = 5501201;
+let capQueue = Promise.resolve();
+export function withCapLock(date, work) {
+  const [from] = dayRange(date);
+  const day = Math.floor(from.getTime() / 86400000);
+  const run = () =>
+    sequelize.transaction(async (t) => {
+      if (sequelize.getDialect() === "postgres") await sequelize.query("SELECT pg_advisory_xact_lock(:ns, :day)", { replacements: { ns: CAP_LOCK_NS, day }, transaction: t });
+      return work(t);
+    });
+  const next = capQueue.then(run, run);
+  capQueue = next.catch(() => {});
+  return next;
+}
 export const emailAllowed = () => !!config.broadcast.emailEnabled;
 export const hashOf = (b) =>
   crypto
@@ -192,8 +227,37 @@ async function auditSystem(b, action, details) {
   }
 }
 
+// Stops a broadcast that must not go out (status canceled) and says why in the audit.
+async function refuse(b, reason, details = {}) {
+  const [n] = await Broadcast.update({ status: "canceled", canceledAt: new Date() }, { where: { id: b.id, status: { [Op.in]: ["scheduled", "sending"] } } });
+  if (n) await auditSystem(b, "broadcast_refused", { reason, ...details });
+  return false;
+}
+
+// At start time the audience may be bigger than what was confirmed (and
+// approved) when the broadcast was scheduled. The cap, the approval rule and the
+// approved count are checked again against the live audience, before any row is
+// written. Returns true when it may go on.
+async function recheck(b, segment) {
+  const total = await countSegment(segment);
+  if (total < 1) return refuse(b, "no_recipients");
+  const used = await usedOnDay(b.scheduledAt || new Date(), b.id);
+  if (used + total > dailyCap()) return refuse(b, "daily_cap_exceeded", { total, used, cap: dailyCap() });
+  if (needsApproval(total, used)) {
+    let approved = 0;
+    if (b.approvalId) {
+      const g = await ApprovalRequest.findByPk(b.approvalId);
+      approved = Number(JSON.parse(g?.payload || "{}").count) || 0;
+    }
+    if (!b.approvalId || total > Math.floor(approved * config.broadcast.growthTolerance))
+      return refuse(b, b.approvalId ? "audience_grew_past_approval" : "approval_required", { total, used, approved, confirmed: b.recipientCount });
+  }
+  return true;
+}
+
 async function materialize(b) {
   const segment = JSON.parse(b.segment || "{}");
+  if (!(await recheck(b, segment))) return false;
   const where = await segmentWhere(segment);
   let last = null;
   for (;;) {
@@ -211,10 +275,14 @@ async function materialize(b) {
   const total = await BroadcastRecipient.count({ where: { BroadcastId: b.id } });
   await Broadcast.update({ materializedAt: new Date(), recipientCount: total }, { where: { id: b.id } });
   await auditSystem(b, "broadcast_recipients_materialized", { recipients: total });
+  return true;
 }
 
+// Only rows that have sat in "sending" for a few minutes are recovered: a newer
+// one may belong to a runner that is still working on it.
 async function recoverInterrupted(b) {
-  const stuck = await BroadcastRecipient.findAll({ where: { BroadcastId: b.id, status: "sending" }, limit: 5000 });
+  const cutoff = new Date(Date.now() - config.broadcast.recoverAfterMs);
+  const stuck = await BroadcastRecipient.findAll({ where: { BroadcastId: b.id, status: "sending", updatedAt: { [Op.lt]: cutoff } }, limit: 5000 });
   for (const r of stuck) {
     let sent = false;
     if (b.channel === "in_app") sent = !!(await Notification.findOne({ where: { UserId: r.UserId, kind: "broadcast", href: hrefFor(b) }, attributes: ["id"] }));
@@ -229,13 +297,24 @@ async function recoverInterrupted(b) {
 }
 
 // One batch: returns the number of rows handled (0 = nothing pending).
-async function runBatch(b) {
-  const rows = await BroadcastRecipient.findAll({
+export async function runBatch(b) {
+  const candidates = await BroadcastRecipient.findAll({
     where: { BroadcastId: b.id, status: "pending" },
     order: [["id", "ASC"]],
     limit: config.broadcast.batchSize,
   });
-  if (!rows.length) return 0;
+  if (!candidates.length) return 0;
+  // Claim with one conditional UPDATE ... RETURNING (pending -> sending) and
+  // deliver only the rows this call really won. A second runner that picked the
+  // same candidates gets back fewer rows (or none) and sends nothing twice.
+  const won = await sequelize.query(
+    `UPDATE ${qt(BroadcastRecipient)} SET ${qc("status")} = 'sending', ${qc("updatedAt")} = ${esc(new Date())} ` +
+      `WHERE ${qc("status")} = 'pending' AND ${qc("id")} IN (${candidates.map((r) => esc(r.id)).join(",")}) RETURNING ${qc("id")}`,
+    { type: QueryTypes.SELECT },
+  );
+  const wonIds = new Set(won.map((r) => r.id));
+  const rows = candidates.filter((r) => wonIds.has(r.id));
+  if (!rows.length) return candidates.length; // another runner has them; look again next round
   const ids = rows.map((r) => r.UserId);
   const [users, prefs, blocks] = await Promise.all([
     User.findAll({ where: { id: { [Op.in]: ids } }, attributes: ["id", "name", "email", "language", "status", "isDeleted", "bannedAt", "emailVerified"] }),
@@ -248,8 +327,6 @@ async function runBatch(b) {
   const userBy = new Map(users.map((u) => [u.id, u]));
   const prefBy = new Map(prefs.map((p) => [p.UserId, p]));
   const blocked = new Set(blocks.flatMap((x) => [x.UserId, x.BlockedUserId]));
-  // Claim the whole batch with one conditional UPDATE (pending -> sending).
-  await BroadcastRecipient.update({ status: "sending" }, { where: { id: { [Op.in]: rows.map((r) => r.id) }, status: "pending" } });
   const outcome = new Map(); // row id -> { status, reason }
   const inApp = []; // { row, data }
   for (const r of rows) {
@@ -312,7 +389,7 @@ async function runBatch(b) {
 async function processOne(b0, deadline) {
   let b = b0;
   if (b.channel === "email" && !emailAllowed()) return; // paused until the flag is on
-  if (!b.materializedAt) await materialize(b);
+  if (!b.materializedAt && !(await materialize(b))) return; // refused: canceled and audited
   b = await Broadcast.findByPk(b.id);
   await recoverInterrupted(b);
   while (Date.now() < deadline) {
@@ -320,6 +397,8 @@ async function processOne(b0, deadline) {
     if (!fresh || fresh.status !== "sending") return; // canceled meanwhile
     const n = await runBatch(fresh);
     if (!n) {
+      // Rows another runner is still working on: finish on a later round.
+      if (await BroadcastRecipient.count({ where: { BroadcastId: b.id, status: "sending" } })) return;
       const [done] = await Broadcast.update({ status: "sent", completedAt: new Date() }, { where: { id: b.id, status: "sending" } });
       if (done) {
         const f = await Broadcast.findByPk(b.id);
@@ -331,17 +410,47 @@ async function processOne(b0, deadline) {
   }
 }
 
+// A scheduled broadcast only starts while its creator is still an active,
+// unbanned admin or super_admin. Otherwise it is canceled and audited.
+async function creatorMayStart(b) {
+  const u = await User.findByPk(b.createdBy, { attributes: ["id", "role", "status", "isDeleted", "bannedAt"] });
+  if (u && u.status === "active" && !u.isDeleted && !u.bannedAt && ["admin", "super_admin"].includes(u.role)) return true;
+  await refuse(b, "creator_not_allowed", { creatorStatus: u ? u.status : "missing", creatorRole: u ? u.role : null });
+  return false;
+}
+
+// One delivery run at a time across processes. PostgreSQL: a transaction-level
+// try-lock (held for the run; a second process skips). SQLite: one process only.
+const RUN_LOCK = 5501202;
+async function withRunLock(fn) {
+  if (sequelize.getDialect() !== "postgres") return fn();
+  return sequelize.transaction(async (t) => {
+    const [row] = await sequelize.query("SELECT pg_try_advisory_xact_lock(:k) AS ok", { replacements: { k: RUN_LOCK }, type: QueryTypes.SELECT, transaction: t });
+    if (!row?.ok) return { skipped: true };
+    return fn();
+  });
+}
+
 let running = false;
 // The job: start due scheduled broadcasts, then work every "sending" one.
 // Safe to call at any time and from several places; one run at a time.
-export async function processBroadcasts({ now = new Date(), budgetMs = TIME_BUDGET_MS } = {}) {
+export async function processBroadcasts(opts = {}) {
   if (running) return { skipped: true };
   running = true;
   try {
+    return await withRunLock(() => processLocked(opts));
+  } finally {
+    running = false;
+  }
+}
+
+async function processLocked({ now = new Date(), budgetMs = TIME_BUDGET_MS } = {}) {
+  {
     const due = await Broadcast.findAll({ where: { status: "scheduled", scheduledAt: { [Op.lte]: now } }, order: [["scheduledAt", "ASC"]], limit: 20 });
     let started = 0;
     for (const b of due) {
       if (b.channel === "email" && !emailAllowed()) continue;
+      if (!(await creatorMayStart(b))) continue;
       const [n] = await Broadcast.update({ status: "sending", startedAt: new Date() }, { where: { id: b.id, status: "scheduled" } });
       if (n) {
         started++;
@@ -352,8 +461,6 @@ export async function processBroadcasts({ now = new Date(), budgetMs = TIME_BUDG
     const deadline = Date.now() + budgetMs;
     for (const b of active) await processOne(b, deadline);
     return { started, worked: active.length };
-  } finally {
-    running = false;
   }
 }
 

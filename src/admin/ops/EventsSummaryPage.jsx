@@ -4,7 +4,7 @@
 // eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
 import React, { useState } from "react";
 import { BillingPage, Loadable, useLang, useLoad } from "../billing/shared.jsx";
-import { fmtNum } from "./ops.js";
+import { fmtNum, ARIA } from "./ops.js";
 import "./ops.css";
 
 export default function EventsSummaryPage() {
@@ -39,24 +39,25 @@ export default function EventsSummaryPage() {
           data && (
             <div className="ops-card">
               <p className="ops-meta">{L("أرقام مجمّعة فقط. أي رقم أقل من 5 يظهر «أقل من 5».", "Aggregate numbers only. Any count under 5 is shown as “<5”.")}</p>
-              <table className="bill-table" data-testid="events-table">
-                <thead>
-                  <tr>
-                    <th>{L("الحدث", "Event")}</th>
-                    <th className="bill-num">{L("الإجمالي", "Total")}</th>
-                    <th>{L("حسب اليوم", "By day")}</th>
+              <table className="bill-table" {...ARIA.table} data-testid="events-table">
+                <caption className="sr-only">{L("أعداد أحداث المنتج المجمّعة", "Aggregate product event counts")}</caption>
+                <thead {...ARIA.rowgroup}>
+                  <tr {...ARIA.row}>
+                    <th scope="col" {...ARIA.head}>{L("الحدث", "Event")}</th>
+                    <th scope="col" {...ARIA.head} className="bill-num">{L("الإجمالي", "Total")}</th>
+                    <th scope="col" {...ARIA.head}>{L("حسب اليوم", "By day")}</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody {...ARIA.rowgroup}>
                   {data.items.map((it) => (
-                    <tr key={it.name}>
-                      <td data-label={L("الحدث", "Event")} className="ops-ltr">
+                    <tr key={it.name} {...ARIA.row}>
+                      <td {...ARIA.cell} data-label={L("الحدث", "Event")} className="ops-ltr">
                         {it.name}
                       </td>
-                      <td data-label={L("الإجمالي", "Total")} className="bill-num">
+                      <td {...ARIA.cell} data-label={L("الإجمالي", "Total")} className="bill-num">
                         {it.total === "5+" ? L("5 أو أكثر", "5+") : show(it.total)}
                       </td>
-                      <td data-label={L("حسب اليوم", "By day")}>
+                      <td {...ARIA.cell} data-label={L("حسب اليوم", "By day")}>
                         <details>
                           <summary>{L("عرض الأيام", "Show days")}</summary>
                           <ul className="ops-days">

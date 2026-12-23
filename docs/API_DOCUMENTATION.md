@@ -391,22 +391,22 @@ Legend - **Access**: minimum role · **Verified**: needs a verified email · **F
 | POST | `/admin/approvals/:id/reject` | admin+ |  |  |  |
 | GET | `/admin/audit` | admin+ |  |  |  |
 | POST | `/admin/audit/export` | admin+ |  |  | exportLimit |
-| GET | `/admin/broadcast-templates` | admin+ |  |  |  |
+| GET | `/admin/broadcast-templates` | admin+ |  |  | readLimit |
 | POST | `/admin/broadcast-templates` | admin+ |  |  |  |
 | DELETE | `/admin/broadcast-templates/:id` | admin+ |  |  |  |
 | PATCH | `/admin/broadcast-templates/:id` | admin+ |  |  |  |
-| GET | `/admin/broadcasts` | admin+ |  |  |  |
+| GET | `/admin/broadcasts` | admin+ |  |  | readLimit |
 | POST | `/admin/broadcasts` | admin+ |  |  |  |
 | DELETE | `/admin/broadcasts/:id` | admin+ |  |  |  |
-| GET | `/admin/broadcasts/:id` | admin+ |  |  |  |
+| GET | `/admin/broadcasts/:id` | admin+ |  |  | readLimit |
 | PATCH | `/admin/broadcasts/:id` | admin+ |  |  |  |
 | POST | `/admin/broadcasts/:id/cancel` | admin+ |  |  |  |
 | POST | `/admin/broadcasts/:id/schedule` | admin+ |  |  |  |
 | POST | `/admin/broadcasts/:id/send` | admin+ |  |  |  |
 | POST | `/admin/broadcasts/:id/test` | admin+ |  |  |  |
-| GET | `/admin/broadcasts/config` | admin+ |  |  |  |
-| POST | `/admin/broadcasts/segment/count` | admin+ |  |  |  |
-| POST | `/admin/broadcasts/segment/preview` | admin+ |  |  |  |
+| GET | `/admin/broadcasts/config` | admin+ |  |  | readLimit |
+| POST | `/admin/broadcasts/segment/count` | admin+ |  |  | readLimit |
+| POST | `/admin/broadcasts/segment/preview` | admin+ |  |  | readLimit |
 | POST | `/admin/challenges` | admin+ |  |  |  |
 | GET | `/admin/challenges/:id/submissions` | admin+ |  |  |  |
 | GET | `/admin/cms` | admin+ |  |  |  |

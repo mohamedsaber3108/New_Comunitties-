@@ -6,7 +6,15 @@
 // eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
 import React, { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { useBc, errorText, BackLink, ConfirmDialog, StatusChip, channelName, fmtWhen, fmtNum, BASE } from "./kit.jsx";
+import { useBc, errorText, BackLink, ConfirmDialog, StatusChip, channelName, fmtWhen, fmtNum, normDigits, actionName, BASE } from "./kit.jsx";
+import { roleLabel, personaLabel } from "../users/text.js";
+
+// "1 member", "2 members" and the Arabic plural forms.
+function members(L, n, fmt) {
+  const c = Number(n) || 0;
+  const ar = c === 1 ? "عضو واحد" : c === 2 ? "عضوين" : c >= 3 && c <= 10 ? `${fmt(c)} أعضاء` : `${fmt(c)} عضوًا`;
+  return L(ar, c === 1 ? "1 member" : `${fmt(c)} members`);
+}
 
 const BLANK = {
   channel: "in_app", templateId: "", subjectAr: "", subjectEn: "", bodyAr: "", bodyEn: "",
@@ -49,7 +57,7 @@ export default function BroadcastPage() {
 }
 
 function Composer({ existing, onDone }) {
-  const { L, lang, api, useData, setToast, celebrate, fail } = useBc();
+  const { L, api, useData, setToast, celebrate, fail } = useBc();
   const navigate = useNavigate();
   const [form, setForm] = useState(existing ? fromRow(existing) : BLANK);
   const [savedId, setSavedId] = useState(existing?.id || null);
@@ -62,7 +70,10 @@ function Composer({ existing, onDone }) {
   const [reason, setReason] = useState("");
   const [when, setWhen] = useState("");
   const [dlgErr, setDlgErr] = useState("");
+  const [dlgField, setDlgField] = useState(null); // "typed" | "when" | "reason": the input the dialog error is about
+  const [fieldErr, setFieldErr] = useState(null); // { fields: [form keys], text } from the server
   const [tick, setTick] = useState(0);
+  const focusLater = (id) => setTimeout(() => document.getElementById(id)?.focus(), 0);
 
   const cfg = useData("/admin/broadcasts/config", tick).data;
   const templates = useData("/admin/broadcast-templates").data?.items || [];
@@ -75,7 +86,12 @@ function Composer({ existing, onDone }) {
   const grant = mine(approved).find((a) => !a.payload?.usedAt);
   const waiting = mine(pending)[0];
 
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k) => (e) => {
+    setFieldErr(null);
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+  };
+  // Props that tie a text field to the server's complaint about it.
+  const fieldProps = (k) => (fieldErr?.fields.includes(k) ? { "aria-invalid": true, "aria-describedby": "bc-field-err" } : {});
   const setSeg = (k) => (e) => setForm((f) => ({ ...f, segment: { ...f.segment, [k]: e.target.value } }));
   const seg = useMemo(() => JSON.stringify(cleanSegment(form.segment)), [form.segment]);
 
@@ -95,7 +111,8 @@ function Composer({ existing, onDone }) {
 
   const emailOff = cfg && !cfg.emailEnabled;
   const threshold = cfg?.approvalThreshold || 500;
-  const needsApproval = count !== null && count > threshold;
+  // The threshold applies to the day's total (what is already counted today plus this one).
+  const needsApproval = count !== null && count + (cfg?.usedToday || 0) > threshold;
 
   function applyTemplate(tid) {
     const t = templates.find((x) => x.id === tid);
@@ -126,6 +143,11 @@ function Composer({ existing, onDone }) {
     try {
       await fn();
     } catch (e) {
+      const fields = e?.message === "invalid_body" ? ["bodyAr", "bodyEn"] : e?.message === "invalid_subject" ? ["subjectAr", "subjectEn"] : null;
+      if (fields) {
+        setFieldErr({ fields, text: errorText(L, e.message) });
+        focusLater(fields[0] === "bodyAr" ? "bc-body-ar" : "bc-subject-ar");
+      }
       fail(e);
     } finally {
       setBusy(false);
@@ -147,12 +169,23 @@ function Composer({ existing, onDone }) {
     setDlgErr("");
     setWhen("");
   }
+  const FIELD_FOR = { confirm_count_mismatch: "typed", invalid_schedule: "when", reason_required: "reason" };
+  function dlgFail(field, code, text) {
+    setDlgField(field);
+    setDlgErr(text || errorText(L, code));
+    if (field) focusLater(`bc-${field}`);
+  }
   async function confirm() {
     setDlgErr("");
+    setDlgField(null);
+    // Invalid input is not "busy": say what is missing and move focus to it.
+    if (!typedOk) return dlgFail("typed", "typed_count_required");
+    if (dialog === "schedule" && !when) return dlgFail("when", "schedule_time_required");
+    if (!reasonOk) return dlgFail("reason", "reason_required");
     setBusy(true);
     try {
       const bid = await save({ quiet: true });
-      const body = { confirmCount: Number(typed) };
+      const body = { confirmCount: Number(normDigits(typed)) };
       if (dialog === "schedule") body.scheduledAt = new Date(when).toISOString();
       if (grant) body.approvalId = grant.id;
       else if (needsApproval) body.reason = reason;
@@ -169,17 +202,20 @@ function Composer({ existing, onDone }) {
       }
     } catch (e) {
       if (e.message === "confirm_count_mismatch" && e.body?.count !== undefined) setCount(e.body.count);
-      setDlgErr(e.message === "daily_cap_exceeded" && e.body ? L(`تجاوز الحد اليومي (${e.body.cap}، المستخدم ${e.body.used}).`, `This goes over the daily limit (${e.body.cap}; ${e.body.used} used).`) : errorText(L, e?.message));
+      dlgFail(FIELD_FOR[e?.message] || null, e?.message, e.message === "daily_cap_exceeded" && e.body ? L(`تجاوز الحد اليومي (${n(e.body.cap)}، المستخدم ${n(e.body.used)}).`, `This goes over the daily limit (${n(e.body.cap)}; ${n(e.body.used)} used).`) : undefined);
     } finally {
       setBusy(false);
     }
   }
 
-  const canSend = !!count && (form.bodyAr.trim() || form.bodyEn.trim());
-  const typedOk = count !== null && typed.trim() === String(count);
+  const hasBody = !!(form.bodyAr.trim() || form.bodyEn.trim());
+  const emailBlocked = form.channel === "email" && emailOff;
+  // Why the actions are off, in words (also read out through aria-describedby).
+  const testWhy = !hasBody ? L("اكتب نص الرسالة أولًا.", "Write the message text first.") : emailBlocked ? L("إرسال البريد متوقف. اطلب من المالك تفعيل إرسال البريد.", "Email sending is off. Ask the owner to enable email sending.") : "";
+  const sendWhy = testWhy || (count === null && !countErr ? L("جارٍ حساب المستلمين…", "Counting recipients…") : count === 0 ? L("لا يوجد أعضاء في هذه الشريحة.", "No members match this segment.") : countErr ? L("تعذر حساب المستلمين.", "Recipients could not be counted.") : "");
+  const typedOk = count !== null && normDigits(typed) === String(count);
   const reasonOk = !needsApproval || grant || reason.trim().length >= 10;
-  const whenOk = dialog !== "schedule" || !!when; // the server checks the time is in the future
-  const n = (v) => fmtNum(v, lang);
+  const n = (v) => fmtNum(v);
 
   return (
     <div className="bc-page comm-admin">
@@ -197,7 +233,7 @@ function Composer({ existing, onDone }) {
         </fieldset>
         {emailOff && (
           <p className="bc-note bc-warn" id="bc-email-off">
-            {L("قناة البريد معطلة: لم يُختر مزود البريد بعد (BROADCAST_EMAIL_ENABLED).", "Email is disabled: the email provider has not been chosen yet (BROADCAST_EMAIL_ENABLED).")}
+            {L("قناة البريد معطلة. اطلب من المالك تفعيل إرسال البريد.", "Email is disabled. Ask the owner to enable email sending.")}
           </p>
         )}
         <label>
@@ -215,21 +251,26 @@ function Composer({ existing, onDone }) {
         <div className="bc-grid">
           <label>
             {L("العنوان (عربي)", "Subject (Arabic)")}
-            <input value={form.subjectAr} onChange={set("subjectAr")} maxLength={200} dir="rtl" />
+            <input id="bc-subject-ar" value={form.subjectAr} onChange={set("subjectAr")} maxLength={200} dir="rtl" {...fieldProps("subjectAr")} />
           </label>
           <label>
             {L("العنوان (إنجليزي)", "Subject (English)")}
-            <input value={form.subjectEn} onChange={set("subjectEn")} maxLength={200} dir="ltr" />
+            <input id="bc-subject-en" value={form.subjectEn} onChange={set("subjectEn")} maxLength={200} dir="ltr" {...fieldProps("subjectEn")} />
           </label>
           <label>
             {L("النص (عربي)", "Body (Arabic)")}
-            <textarea rows={5} value={form.bodyAr} onChange={set("bodyAr")} maxLength={2000} dir="rtl" />
+            <textarea id="bc-body-ar" rows={5} value={form.bodyAr} onChange={set("bodyAr")} maxLength={2000} dir="rtl" {...fieldProps("bodyAr")} />
           </label>
           <label>
             {L("النص (إنجليزي)", "Body (English)")}
-            <textarea rows={5} value={form.bodyEn} onChange={set("bodyEn")} maxLength={2000} dir="ltr" />
+            <textarea id="bc-body-en" rows={5} value={form.bodyEn} onChange={set("bodyEn")} maxLength={2000} dir="ltr" {...fieldProps("bodyEn")} />
           </label>
         </div>
+        {fieldErr && (
+          <p role="alert" id="bc-field-err" className="bc-error">
+            {fieldErr.text}
+          </p>
+        )}
       </form>
 
       <form className="settings-form comm-form bc-card" onSubmit={(e) => e.preventDefault()} aria-label={L("الشريحة", "Segment")}>
@@ -242,7 +283,7 @@ function Composer({ existing, onDone }) {
               <option value="">{L("الكل", "Any")}</option>
               {ROLES.map((r) => (
                 <option key={r} value={r}>
-                  {r}
+                  {roleLabel(r, L)}
                 </option>
               ))}
             </select>
@@ -264,7 +305,7 @@ function Composer({ existing, onDone }) {
               <option value="">{L("الكل", "Any")}</option>
               {PERSONAS.map((p) => (
                 <option key={p} value={p}>
-                  {p}
+                  {personaLabel(p, L)}
                 </option>
               ))}
             </select>
@@ -319,7 +360,10 @@ function Composer({ existing, onDone }) {
         </p>
         {needsApproval && (
           <p className="bc-note bc-warn">
-            {L(`أكثر من ${n(threshold)} مستلم: يحتاج موافقة مدير آخر قبل الإرسال.`, `More than ${n(threshold)} recipients: a second admin must approve before sending.`)}
+            {L(
+              `مع ما سبق احتسابه اليوم يتجاوز هذا ${n(threshold)} مستلم: يحتاج موافقة مدير آخر قبل الإرسال.`,
+              `Together with what is already counted today this goes over ${n(threshold)} recipients: a second admin must approve before sending.`,
+            )}
           </p>
         )}
         {cfg && (
@@ -332,7 +376,12 @@ function Composer({ existing, onDone }) {
             {L("معاينة 20 عضوًا", "Preview 20 members")}
           </button>
         </div>
-        {preview && (
+        {preview?.tooFew && (
+          <p className="bc-note" role="status" data-testid="bc-preview-few">
+            {L(`عدد قليل جدًا للمعاينة (${n(preview.count)}، أقل من 5): العيّنة قد تكشف هوية عضو بعينه.`, `Too few to preview (${n(preview.count)}, under 5): a sample could point to one person.`)}
+          </p>
+        )}
+        {preview && !preview.tooFew && (
           <div className="comm-table-wrap">
             <table className="comm-table" data-testid="bc-preview">
               <caption>{L(`عيّنة مجهولة الهوية (${n(preview.items.length)} من ${n(preview.count)})`, `Anonymised sample (${n(preview.items.length)} of ${n(preview.count)})`)}</caption>
@@ -349,8 +398,8 @@ function Composer({ existing, onDone }) {
                 {preview.items.map((p) => (
                   <tr key={p.ref}>
                     <th scope="row">{p.ref}</th>
-                    <td>{p.role}</td>
-                    <td>{p.persona}</td>
+                    <td>{roleLabel(p.role, L)}</td>
+                    <td>{personaLabel(p.persona, L)}</td>
                     <td>{p.language}</td>
                     <td>{p.joinedMonth}</td>
                   </tr>
@@ -364,17 +413,22 @@ function Composer({ existing, onDone }) {
       {waiting && <p className="bc-note bc-warn">{L("طلب الموافقة بانتظار مدير آخر.", "The approval request is waiting for a second admin.")}</p>}
       {grant && <p className="bc-note">{L("الموافقة جاهزة. اضغط إرسال الآن أو جدولة لاستخدامها.", "Approval granted. Press Send now or Schedule to use it.")}</p>}
 
-      <div className="bc-actions">
+      {sendWhy && (
+        <p className="bc-note" id="bc-why" data-testid="bc-why">
+          {sendWhy}
+        </p>
+      )}
+      <div className="bc-actions" aria-busy={busy}>
         <button type="button" className="button button-outline" onClick={onSave} disabled={busy}>
           {L("حفظ كمسودة", "Save draft")}
         </button>
-        <button type="button" className="button button-outline" onClick={onTest} disabled={busy || !(form.bodyAr.trim() || form.bodyEn.trim()) || (form.channel === "email" && emailOff)}>
+        <button type="button" className="button button-outline" onClick={onTest} disabled={busy || !!testWhy} aria-describedby={testWhy ? "bc-why" : undefined}>
           {L("أرسل اختبارًا لي", "Send test to me")}
         </button>
-        <button type="button" className="button" onClick={() => open("send")} disabled={busy || !canSend || (form.channel === "email" && emailOff)}>
+        <button type="button" className="button" onClick={() => open("send")} disabled={busy || !!sendWhy} aria-describedby={sendWhy ? "bc-why" : undefined}>
           {L("إرسال الآن", "Send now")}
         </button>
-        <button type="button" className="button button-outline" onClick={() => open("schedule")} disabled={busy || !canSend || (form.channel === "email" && emailOff)}>
+        <button type="button" className="button button-outline" onClick={() => open("schedule")} disabled={busy || !!sendWhy} aria-describedby={sendWhy ? "bc-why" : undefined}>
           {L("جدولة", "Schedule")}
         </button>
       </div>
@@ -383,33 +437,45 @@ function Composer({ existing, onDone }) {
         <ConfirmDialog
           title={dialog === "send" ? L("تأكيد الإرسال", "Confirm sending") : L("تأكيد الجدولة", "Confirm scheduling")}
           lines={[
-            L(`ستصل هذه الرسالة إلى ${n(count)} عضوًا عبر ${channelName(L, form.channel)}.`, `This broadcast goes to ${n(count)} members by ${channelName(L, form.channel)}.`),
+            L(`ستصل هذه الرسالة إلى ${members(L, count, n)} عبر ${channelName(L, form.channel)}.`, `This broadcast goes to ${members(L, count, n)} by ${channelName(L, form.channel)}.`),
             L("لا يمكن سحب الرسائل بعد وصولها.", "Delivered messages cannot be taken back."),
           ]}
           confirmLabel={dialog === "send" ? (needsApproval && !grant ? L("اطلب الموافقة", "Request approval") : L("أرسل الآن", "Send now")) : needsApproval && !grant ? L("اطلب الموافقة", "Request approval") : L("جدولة", "Schedule")}
           cancelLabel={L("إلغاء", "Cancel")}
-          busy={busy || !typedOk || !reasonOk || !whenOk}
+          busy={busy}
           onCancel={() => setDialog(null)}
           onConfirm={confirm}
         >
           <label>
-            {L(`اكتب عدد المستلمين (${n(count)}) للتأكيد`, `Type the recipient count (${n(count)}) to confirm`)}
-            <input inputMode="numeric" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+            {L("اكتب عدد المستلمين (", "Type the recipient count (")}
+            <bdi dir="ltr" data-testid="bc-count-to-type">
+              {count}
+            </bdi>
+            {L(") للتأكيد", ") to confirm")}
+            <input
+              id="bc-typed"
+              inputMode="numeric"
+              value={typed}
+              onChange={(e) => setTyped(e.target.value)}
+              autoComplete="off"
+              dir="ltr"
+              {...(dlgField === "typed" ? { "aria-invalid": true, "aria-describedby": "bc-dlg-err" } : {})}
+            />
           </label>
           {dialog === "schedule" && (
             <label>
               {L("وقت الإرسال · بتوقيتك المحلي", "Send at · your local time")}
-              <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
+              <input id="bc-when" type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} {...(dlgField === "when" ? { "aria-invalid": true, "aria-describedby": "bc-dlg-err" } : {})} />
             </label>
           )}
           {needsApproval && !grant && (
             <label>
               {L("سبب الإرسال (10 أحرف على الأقل)", "Reason (at least 10 characters)")}
-              <textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} dir="auto" />
+              <textarea id="bc-reason" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} dir="auto" {...(dlgField === "reason" ? { "aria-invalid": true, "aria-describedby": "bc-dlg-err" } : {})} />
             </label>
           )}
           {dlgErr && (
-            <p role="alert" className="bc-error">
+            <p role="alert" id="bc-dlg-err" className="bc-error">
               {dlgErr}
             </p>
           )}
@@ -432,7 +498,7 @@ function Detail({ data, reload }) {
   }, [data.status, reload]);
   const p = data.progress;
   const done = p.sent + p.skipped + p.failed;
-  const n = (v) => fmtNum(v, lang);
+  const n = (v) => fmtNum(v);
   const title = L(data.subjectAr || data.subjectEn, data.subjectEn || data.subjectAr) || L("بدون عنوان", "No subject");
 
   async function cancel() {
@@ -468,7 +534,22 @@ function Detail({ data, reload }) {
       </section>
       <section className="bc-card" aria-label={L("التقدم", "Progress")}>
         <h2>{L("التقدم", "Progress")}</h2>
-        <progress className="bc-progress" max={Math.max(1, p.total)} value={done} aria-label={L("نسبة المعالجة", "Share processed")} />
+        <progress
+          className="bc-progress"
+          max={Math.max(1, p.total)}
+          value={done}
+          aria-label={L("نسبة المعالجة", "Share processed")}
+          aria-valuetext={L(`تمت معالجة ${n(done)} من ${n(p.total)}`, `${n(done)} of ${n(p.total)} processed`)}
+        />
+        <p role="status" data-testid="bc-status-line">
+          {data.status === "sending"
+            ? L(`جارٍ الإرسال: ${n(done)} من ${n(p.total)}`, `Sending: ${n(done)} of ${n(p.total)} processed`)
+            : data.status === "sent"
+              ? L(`اكتمل الإرسال: ${n(p.sent)} من ${n(p.total)} وصلت`, `Sent: ${n(p.sent)} of ${n(p.total)} delivered`)
+              : data.status === "canceled"
+                ? L("أُلغيت الرسالة.", "This broadcast was canceled.")
+                : L("بانتظار الموعد.", "Waiting for its time.")}
+        </p>
         <ul className="bc-stats" data-testid="bc-progress">
           <li>{L(`المستلمون: ${n(p.total)}`, `Recipients: ${n(p.total)}`)}</li>
           <li>{L(`أُرسلت: ${n(p.sent)}`, `Sent: ${n(p.sent)}`)}</li>
@@ -496,7 +577,7 @@ function Detail({ data, reload }) {
         <ul className="bc-trail">
           {data.trail.map((a) => (
             <li key={a.id}>
-              <strong>{a.action}</strong> · {a.actorName || "—"} · {fmtWhen(a.createdAt, lang)}
+              <strong>{actionName(L, a.action)}</strong> · {a.actorName || "—"} · {fmtWhen(a.createdAt, lang)}
             </li>
           ))}
         </ul>

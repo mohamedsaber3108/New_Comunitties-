@@ -19,22 +19,27 @@
 // Rules, all enforced here on the server:
 //   - admin or super_admin only; every write is audited with IP and request id.
 //   - Sending needs { confirmCount } equal to the live recipient count.
-//   - More than 500 recipients needs a second admin (server/approvals.js action
+//   - More than 500 recipients in the UTC day's total (this broadcast plus what is
+//     already counted) needs a second admin (server/approvals.js action
 //     send_broadcast): the first call with a reason creates the request, the
 //     requester repeats the call with approvalId once it is approved. The grant is
-//     bound to the exact content, segment and channel and is single use.
-//   - At most BROADCAST_MAX_PER_DAY (default 2000) recipients per UTC day.
+//     bound to the exact content, segment, channel and recipient count, is single
+//     use, and is consumed in the same transaction that claims the broadcast.
+//   - At most BROADCAST_MAX_PER_DAY (default 2000) recipients per UTC day. The
+//     check and the claim run under one lock (advisory lock on PostgreSQL).
+//   - When the job starts a scheduled broadcast it checks again: creator still an
+//     active admin, cap, the 500 rule and the approved count (server/broadcasts.js).
 //   - The email channel is refused unless BROADCAST_EMAIL_ENABLED=true.
 //   - Text is plain: no HTML, only the {{name}} placeholder.
 import { Op } from "sequelize";
 import { Broadcast, BroadcastTemplate, BroadcastRecipient, AuditLog, ApprovalRequest, User, Notification, BROADCAST_STATUSES } from "../db.js";
 import { config } from "../config.js";
-import { adminUsersLimiter } from "../ratelimit.js";
+import { adminUsersLimiter, adminBroadcastReadLimiter } from "../ratelimit.js";
 import { enqueueEmail, registerScheduled } from "../jobs.js";
 import { publish } from "../realtime.js";
 import {
   cleanText, renderText, normalizeSegment, countSegment, previewSegment, usedOnDay, dailyCap, needsApproval, emailAllowed, hashOf,
-  contentFor, processBroadcasts,
+  contentFor, processBroadcasts, withCapLock,
 } from "../broadcasts.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -47,6 +52,7 @@ const PAGE_SIZE = 25;
 export function registerAdminBroadcastRoutes(app, deps) {
   const { auth, admin, fail, audit } = deps;
   const limit = adminUsersLimiter;
+  const readLimit = adminBroadcastReadLimiter;
   // The delivery job: picks due scheduled broadcasts and continues "sending"
   // ones after a restart. Runs once a minute when the worker is enabled.
   registerScheduled("broadcasts", 60_000, () => processBroadcasts());
@@ -69,7 +75,7 @@ export function registerAdminBroadcastRoutes(app, deps) {
     const out = {};
     for (const [k, max] of [["subjectAr", SUBJECT_MAX], ["subjectEn", SUBJECT_MAX], ["bodyAr", BODY_MAX], ["bodyEn", BODY_MAX]]) {
       if (b[k] === undefined) continue;
-      const v = cleanText(b[k], max);
+      const v = cleanText(b[k], max, { oneLine: /^subject/.test(k) });
       if (v === null) return { error: /^body/.test(k) ? "invalid_body" : "invalid_subject" };
       out[k] = v;
     }
@@ -109,7 +115,7 @@ export function registerAdminBroadcastRoutes(app, deps) {
   };
 
   // ---- Config ---------------------------------------------------------------
-  app.get("/api/v1/admin/broadcasts/config", auth, admin, run(async (req, res) => {
+  app.get("/api/v1/admin/broadcasts/config", auth, admin, readLimit, run(async (req, res) => {
     const used = await usedOnDay(new Date());
     res.json({
       emailEnabled: emailAllowed(),
@@ -122,19 +128,19 @@ export function registerAdminBroadcastRoutes(app, deps) {
   }));
 
   // ---- Segment count and preview -------------------------------------------
-  app.post("/api/v1/admin/broadcasts/segment/count", auth, admin, run(async (req, res) => {
+  app.post("/api/v1/admin/broadcasts/segment/count", auth, admin, readLimit, run(async (req, res) => {
     const s = normalizeSegment(body(req).segment ?? {});
     if (s.error) return fail(res, 400, s.error);
     res.json({ count: await countSegment(s.segment) });
   }));
-  app.post("/api/v1/admin/broadcasts/segment/preview", auth, admin, run(async (req, res) => {
+  app.post("/api/v1/admin/broadcasts/segment/preview", auth, admin, readLimit, run(async (req, res) => {
     const s = normalizeSegment(body(req).segment ?? {});
     if (s.error) return fail(res, 400, s.error);
     res.json(await previewSegment(s.segment));
   }));
 
   // ---- Templates ------------------------------------------------------------
-  app.get("/api/v1/admin/broadcast-templates", auth, admin, run(async (req, res) => {
+  app.get("/api/v1/admin/broadcast-templates", auth, admin, readLimit, run(async (req, res) => {
     const rows = await BroadcastTemplate.findAll({ order: [["name", "ASC"]], limit: 200 });
     res.json({ items: rows.map(tplView) });
   }));
@@ -189,7 +195,7 @@ export function registerAdminBroadcastRoutes(app, deps) {
     return new Map(rows.map((u) => [u.id, u.name]));
   }
 
-  app.get("/api/v1/admin/broadcasts", auth, admin, run(async (req, res) => {
+  app.get("/api/v1/admin/broadcasts", auth, admin, readLimit, run(async (req, res) => {
     const where = BROADCAST_STATUSES.includes(req.query.status) ? { status: req.query.status } : {};
     const page = Math.max(1, Math.min(1000, Number(req.query.page) || 1));
     const { rows, count } = await Broadcast.findAndCountAll({ where, order: [["createdAt", "DESC"]], limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE });
@@ -229,7 +235,7 @@ export function registerAdminBroadcastRoutes(app, deps) {
     res.status(201).json(view(row));
   }));
 
-  app.get("/api/v1/admin/broadcasts/:id", auth, admin, run(async (req, res) => {
+  app.get("/api/v1/admin/broadcasts/:id", auth, admin, readLimit, run(async (req, res) => {
     if (!guardId(req, res)) return;
     const row = await Broadcast.findByPk(req.params.id);
     if (!row) return fail(res, 404, "not_found");
@@ -317,31 +323,29 @@ export function registerAdminBroadcastRoutes(app, deps) {
   // ---- Send now / schedule --------------------------------------------------
   // Grant check for the two-person rule. Same shape as the other grant actions
   // (server/routes/admin-user-actions.js): approved by someone else, used once.
-  async function approvalGate(req, res, row, count) {
+  // The grant is read and consumed inside the launch transaction (see launch),
+  // so a failed claim rolls the consumption back. The grant binds the content,
+  // the segment, the channel and the approved recipient count.
+  const bindOf = (row) => hashOf({ ...row.toJSON(), segment: row.segment });
+  async function readGrant(req, row, count, t) {
     const approvalId = body(req).approvalId;
-    const bind = hashOf({ ...row.toJSON(), segment: row.segment });
-    if (approvalId === undefined || approvalId === null || approvalId === "") {
-      await deps.requestApproval(req, res, {
-        action: "send_broadcast",
-        targetType: "broadcast",
-        targetId: row.id,
-        payload: { bind, count, channel: row.channel, subject: row.subjectEn || row.subjectAr },
-      });
-      return false;
-    }
     const g = UUID_RE.test(String(approvalId))
-      ? await ApprovalRequest.findOne({ where: { id: approvalId, action: "send_broadcast", targetId: row.id, requestedById: req.user.id } })
+      ? await ApprovalRequest.findOne({ where: { id: approvalId, action: "send_broadcast", targetId: row.id, requestedById: req.user.id }, transaction: t })
       : null;
-    if (!g) return fail(res, 404, "approval_not_found"), false;
-    if (g.status === "pending") return fail(res, 409, "approval_pending"), false;
-    if (g.status !== "approved") return fail(res, 409, "approval_not_approved"), false;
-    if (!g.decidedAt || Date.now() - new Date(g.decidedAt).getTime() > GRANT_TTL_MS) return fail(res, 409, "approval_expired"), false;
+    if (!g) return { status: 404, error: "approval_not_found" };
+    if (g.status === "pending") return { status: 409, error: "approval_pending" };
+    if (g.status !== "approved") return { status: 409, error: "approval_not_approved" };
+    if (!g.decidedAt || Date.now() - new Date(g.decidedAt).getTime() > GRANT_TTL_MS) return { status: 409, error: "approval_expired" };
     const p = JSON.parse(g.payload || "{}");
-    if (p.bind !== bind) return fail(res, 409, "approval_mismatch"), false;
-    if (p.usedAt) return fail(res, 409, "approval_used"), false;
-    const [n] = await ApprovalRequest.update({ payload: JSON.stringify({ ...p, usedAt: new Date().toISOString() }) }, { where: { id: g.id, payload: g.payload } });
-    if (!n) return fail(res, 409, "approval_used"), false;
-    return g.id;
+    if (p.bind !== bindOf(row) || Number(p.count) !== count) return { status: 409, error: "approval_mismatch" };
+    if (p.usedAt) return { status: 409, error: "approval_used" };
+    return { g, p };
+  }
+  class Rollback extends Error {
+    constructor(code) {
+      super(code);
+      this.code = code;
+    }
   }
 
   async function launch(req, res, mode) {
@@ -361,21 +365,50 @@ export function registerAdminBroadcastRoutes(app, deps) {
     if (count < 1) return fail(res, 400, "no_recipients");
     // The admin must have seen the number they are about to send to.
     if (Number(body(req).confirmCount) !== count) return res.status(409).json({ error: "confirm_count_mismatch", count });
-    const used = await usedOnDay(when, row.id);
-    if (used + count > dailyCap()) return res.status(409).json({ error: "daily_cap_exceeded", cap: dailyCap(), used, count });
-    let approvalId = null;
-    if (needsApproval(count)) {
-      approvalId = await approvalGate(req, res, row, count);
-      if (!approvalId) return; // the gate already answered
-    }
     const before = view(row);
-    const [claimed] = await Broadcast.update(
-      mode === "schedule"
-        ? { status: "scheduled", scheduledAt: when, recipientCount: count, approvalId }
-        : { status: "sending", scheduledAt: when, startedAt: when, recipientCount: count, approvalId },
-      { where: { id: row.id, status: "draft" } },
-    );
-    if (!claimed) return fail(res, 409, "invalid_state");
+    const given = body(req).approvalId;
+    const hasGrant = !(given === undefined || given === null || given === "");
+    // One lock per UTC day: the day's total, the approval rule, the grant and the
+    // claim all happen inside one transaction, so two launches cannot both fit.
+    let out;
+    try {
+      out = await withCapLock(when, async (t) => {
+        const used = await usedOnDay(when, row.id, t);
+        if (used + count > dailyCap()) return { status: 409, json: { error: "daily_cap_exceeded", cap: dailyCap(), used, count } };
+        let approvalId = null;
+        if (needsApproval(count, used)) {
+          if (!hasGrant) return { request: true };
+          const r = await readGrant(req, row, count, t);
+          if (r.error) return { status: r.status, json: { error: r.error } };
+          const [n] = await ApprovalRequest.update(
+            { payload: JSON.stringify({ ...r.p, usedAt: new Date().toISOString() }) },
+            { where: { id: r.g.id, payload: r.g.payload }, transaction: t },
+          );
+          if (!n) return { status: 409, json: { error: "approval_used" } };
+          approvalId = r.g.id;
+        }
+        const [claimed] = await Broadcast.update(
+          mode === "schedule"
+            ? { status: "scheduled", scheduledAt: when, recipientCount: count, approvalId }
+            : { status: "sending", scheduledAt: when, startedAt: when, recipientCount: count, approvalId },
+          { where: { id: row.id, status: "draft" }, transaction: t },
+        );
+        if (!claimed) throw new Rollback("invalid_state"); // also undoes the grant
+        return { ok: true, approvalId };
+      });
+    } catch (e) {
+      if (e instanceof Rollback) return fail(res, 409, e.code);
+      throw e;
+    }
+    if (out.request)
+      return deps.requestApproval(req, res, {
+        action: "send_broadcast",
+        targetType: "broadcast",
+        targetId: row.id,
+        payload: { bind: bindOf(row), count, channel: row.channel, subject: row.subjectEn || row.subjectAr },
+      });
+    if (!out.ok) return res.status(out.status).json(out.json);
+    const approvalId = out.approvalId;
     const after = await Broadcast.findByPk(row.id);
     await audit(req, mode === "schedule" ? "broadcast_schedule" : "broadcast_send", "broadcast", row.id, {
       diff: diff(before, view(after)), confirmCount: count, approvalId, channel: row.channel,

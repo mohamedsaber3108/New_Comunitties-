@@ -3,7 +3,7 @@
 // eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
 import React, { useState } from "react";
 import { BillingPage, Loadable, useLang, useLoad } from "../billing/shared.jsx";
-import { fmtDateTime, query } from "./ops.js";
+import { fmtDateTime, fmtNum, query } from "./ops.js";
 import "./ops.css";
 
 export default function LogsPage() {
@@ -48,7 +48,7 @@ export default function LogsPage() {
         </button>
       </form>
       <p className="sr-only" role="status" aria-live="polite">
-        {state.data ? L(`${items.length} إدخال`, `${items.length} entries`) : ""}
+        {state.data ? L(`${fmtNum(items.length, lang)} إدخال`, `${fmtNum(items.length, lang)} entries`) : ""}
       </p>
       <Loadable state={state} isEmpty={!items.length} empty={{ title: L("لا توجد إدخالات", "No entries"), body: L("لا تحذيرات أو أخطاء مطابقة.", "No matching warnings or errors.") }}>
         <ul className="ops-log" data-testid="log-list">
