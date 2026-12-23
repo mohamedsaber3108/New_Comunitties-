@@ -86,12 +86,15 @@ function signedWebhook(txn, secret = process.env.PAYMOB_HMAC_SECRET) {
   const hmac = crypto.createHmac("sha512", secret).update(concat).digest("hex");
   return { path: `/payments/webhook/paymob?hmac=${hmac}`, body: { type: "TRANSACTION", obj: txn } };
 }
+// Provider order id per attempt (filled as attempts are saved), so signed
+// callbacks carry the order id Paymob would send for that attempt.
+const orderIds = new Map();
 function txnFor(attemptId, amountEgp, overrides = {}) {
   return {
     id: ++nextTxnId, amount_cents: amountEgp * 100, currency: "EGP", created_at: "2026-11-03T10:00:00.000000",
     error_occured: false, has_parent_transaction: false, integration_id: 12345, is_3d_secure: true, is_auth: false,
     is_capture: false, is_refunded: false, is_standalone_payment: true, is_voided: false, owner: 1, pending: false,
-    success: true, order: { id: 777, merchant_order_id: `usam-${attemptId}` },
+    success: true, order: { id: orderIds.get(attemptId) ?? 777, merchant_order_id: `usam-${attemptId}` },
     source_data: { pan: "2346", sub_type: "MasterCard", type: "card" }, ...overrides,
   };
 }
@@ -105,6 +108,7 @@ async function startPaidSubscription(cookie, key, planCode = "plus", billingCycl
 
 before(async () => {
   await initDb();
+  PaymentAttempt.addHook("afterSave", (a) => { if (a.providerOrderId) orderIds.set(a.id, a.providerOrderId); });
   server = app.listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
   base = `http://127.0.0.1:${server.address().port}`;
@@ -577,4 +581,25 @@ test("cancelling a paid event refunds every ticket through the provider and noti
   assert.equal(page.body.item.status, "cancelled");
   assert.equal((await req(`/events/${ev.body.id}/register`, "POST", undefined, holder)).status, 404, "no new registrations");
   assert.equal((await req(`/admin/events/${ev.body.id}`, "PATCH", { status: "published" }, adminCookie)).status, 409, "a cancelled event stays cancelled");
+});
+test("S4: a signed success whose order.id is not this attempt's provider order is refused", async () => {
+  const r0 = await startPaidSubscription(await signup("s4payer@example.test"), "pay-key-s4-0000001");
+  assert.equal(r0.status, 202);
+  const attempt = await PaymentAttempt.findOne({ order: [["createdAt", "DESC"]] });
+  assert.ok(attempt.providerOrderId);
+  const wrong = signedWebhook(txnFor(attempt.id, 149, { order: { id: 424242, merchant_order_id: `usam-${attempt.id}` } }));
+  const r = await req(wrong.path, "POST", wrong.body);
+  assert.equal(r.status, 200);
+  assert.equal(r.body.flagged, "order_id_mismatch");
+  assert.equal((await Subscription.findByPk(attempt.SubscriptionId)).status, "pending_payment");
+  // A missing order id is refused too.
+  const none = signedWebhook(txnFor(attempt.id, 149, { order: { id: "", merchant_order_id: `usam-${attempt.id}` } }));
+  assert.equal((await req(none.path, "POST", none.body)).body.flagged, "order_id_mismatch");
+  assert.equal((await Subscription.findByPk(attempt.SubscriptionId)).status, "pending_payment");
+  // The matching order id (as a number or string) is accepted.
+  const ok = signedWebhook(txnFor(attempt.id, 149));
+  const good = await req(ok.path, "POST", ok.body);
+  assert.equal(good.status, 200);
+  assert.equal(good.body.flagged, undefined);
+  assert.equal((await Subscription.findByPk(attempt.SubscriptionId)).status, "active");
 });

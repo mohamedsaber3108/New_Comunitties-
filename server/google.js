@@ -12,7 +12,7 @@
 //   - The ID token's RS256 signature is verified against Google's published
 //     keys (JWKS), plus iss / aud / exp / nonce / email_verified.
 //   - Linking to an existing account by email only when Google says the
-//     email is verified. Accounts with two-factor on must sign in with
+//     email is verified AND the local account's email is verified too. Accounts with two-factor on must sign in with
 //     password + code (Google sign-in is refused for them, never bypasses MFA).
 //   - Suspended / deleted accounts are refused; new accounts obey
 //     REGISTRATION_ENABLED.
@@ -178,6 +178,10 @@ export function registerGoogleRoutes(app, deps) {
         if (byEmail) {
           if (byEmail.isDeleted) return loginError(res, "account_deleted");
           if (byEmail.mfaEnabledAt) return loginError(res, "mfa_password_login_required");
+          // An unverified local account may belong to someone who does not
+          // control the mailbox (pre-registered by an attacker with a known
+          // password). Never link it: refuse with a clear code.
+          if (!byEmail.emailVerified) return loginError(res, "google_link_unverified_account");
           await byEmail.update({
             googleId: String(claims.sub),
             emailVerified: true,

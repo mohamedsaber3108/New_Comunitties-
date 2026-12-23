@@ -64,12 +64,13 @@ const subscribe = (cookie, body) =>
 const createCoupon = (body) => req("/admin/coupons", "POST", body, adminCookie);
 
 const HMAC_FIELDS = ["amount_cents","created_at","currency","error_occured","has_parent_transaction","id","integration_id","is_3d_secure","is_auth","is_capture","is_refunded","is_standalone_payment","is_voided","order","owner","pending","source_data_pan","source_data_sub_type","source_data_type","success"];
-function signedWebhook(attemptId, amountEgp) {
+async function signedWebhook(attemptId, amountEgp) {
+  const providerOrderId = (await sequelize.models.PaymentAttempt.findByPk(attemptId)).providerOrderId;
   const txn = {
     id: ++nextTxnId, amount_cents: amountEgp * 100, currency: "EGP", created_at: "2026-11-18T10:00:00",
     error_occured: false, has_parent_transaction: false, integration_id: 12345, is_3d_secure: true, is_auth: false,
     is_capture: false, is_refunded: false, is_standalone_payment: true, is_voided: false, owner: 1, pending: false,
-    success: true, order: { id: 1, merchant_order_id: `usam-${attemptId}` }, source_data: { pan: "1111", sub_type: "Visa", type: "card" },
+    success: true, order: { id: providerOrderId, merchant_order_id: `usam-${attemptId}` }, source_data: { pan: "1111", sub_type: "Visa", type: "card" },
   };
   const pick = (f) => f === "order" ? txn.order.id : f.startsWith("source_data_") ? txn.source_data[f.slice(12)] : txn[f];
   const concat = HMAC_FIELDS.map((f) => { const v = pick(f); return typeof v === "boolean" ? String(v) : v == null ? "" : String(v); }).join("");

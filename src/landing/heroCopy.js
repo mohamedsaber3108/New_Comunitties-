@@ -28,16 +28,4 @@ export const HERO_COPY = {
     { slug: "hrconnect", name: "HR Connect", color: "violet", tagline: { ar: "اكتشف المواهب", en: "Find talent" } },
     { slug: "studentzone", name: "StudentZone", color: "green", tagline: { ar: "ابدأ رحلتك", en: "Start your path" } },
   ],
-  // The public header links, for the shell header (same order as Header).
-  nav: [
-    ["/communities", { ar: "المجتمعات", en: "Communities" }],
-    ["/feed", { ar: "المنشورات", en: "Feed" }],
-    ["/events", { ar: "الفعاليات", en: "Events" }],
-    ["/programs", { ar: "البرامج", en: "Programs" }],
-    ["/rooms", { ar: "الغرف", en: "Rooms" }],
-    ["/pricing", { ar: "الاشتراكات", en: "Pricing" }],
-    ["/perks", { ar: "المزايا", en: "Perks" }],
-    ["/resources", { ar: "الموارد", en: "Resources" }],
-    ["/help", { ar: "المساعدة", en: "Help" }],
-  ],
 };

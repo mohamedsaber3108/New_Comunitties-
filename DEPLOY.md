@@ -28,6 +28,12 @@ Written 2026-12-15. Nothing here has been run on the server. The owner runs it. 
 | Testimonials, partner logos (optional) | empty | fill `src/landing/socialProof.js` (format in the file) in a PR; they show after the next deploy |
 | Hero text (optional) | current text stays | edit `src/landing/heroCopy.js` in a PR |
 
+## Check: sign-in origin settings
+
+Both `APP_ORIGIN` and `FRONTEND_URL` in `/etc/usam-communities/env` must equal exactly `https://communities.usamif.com` (no trailing slash, no `www`, no `http`). A wrong value makes sign-in fail with `origin_rejected` or sends Google sign-in back to the wrong address. Run on the Hub server:
+
+`sudo grep -E '^(APP_ORIGIN|FRONTEND_URL)=' /etc/usam-communities/env`
+
 ## Commands, in order
 
 The install script `deploy/install-alongside.sh` does pull → install (`npm ci`) → build (`npm run build:ec2`) → database backup → migrations (`node server/migrate.js up`) → systemd restart of `usam-communities` → health check, in one run.
@@ -63,3 +69,7 @@ No migration runs in this release, so undo needs no database step.
 ## Later release: polls in posts
 
 Needs migration `0016_polls` (new tables Polls, PollOptions, PollVotes; additive). No env switch and no new package. Optional: `RATE_LIMIT_POLL_VOTE_PER_10MIN` (default 30). Details: `docs/POLLS.md`.
+
+## Later release: security fixes S1-S6
+
+No migration. The app now listens on 127.0.0.1 by default (set `HOST` to change); checked: nginx upstreams, health checks and `install-alongside.sh` all use 127.0.0.1 (live port 3101), so the live deploy is unaffected. New optional `RATE_LIMIT_SIGNUP_PER_IP_HOUR` (default 10). Google sign-in no longer links an unverified local account; a locked account now answers like a wrong password (`invalid_credentials`).
