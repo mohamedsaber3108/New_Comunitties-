@@ -6291,7 +6291,8 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
   font-weight: 700;
 }
 .comm-badge.is-off {
-  color: var(--muted);
+  /* Not --muted: muted text on the soft background misses the 4.5:1 contrast. */
+  border-style: dashed;
 }
 .comm-badge.is-warn {
   border-color: currentColor;

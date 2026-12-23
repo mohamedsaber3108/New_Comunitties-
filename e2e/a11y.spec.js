@@ -24,7 +24,22 @@ const GROUPS = {
     pages: ["/home", "/feed", "/events", "/checkout/plus?cycle=monthly", "/settings", "/messages", "/search", "/members?q=a&community=launchpad&sort=name", "/participation"],
   },
   // ?tab=audit: the shared Tabs with a tab other than the first open (COM-SHC-02).
-  admin: { role: "admin", signedIn: true, pages: ["/admin", "/admin?tab=hubcontent", "/admin?tab=audit"] },
+  admin: {
+    role: "admin",
+    signedIn: true,
+    pages: [
+      "/admin",
+      "/admin?tab=hubcontent",
+      "/admin?tab=audit",
+      "/admin/users",
+      "/admin/users/new",
+      "/admin/communities",
+      "/admin/content",
+      "/admin/content/rules",
+      "/admin/billing/plans",
+      "/admin/billing/revenue",
+    ],
+  },
 };
 // Rules that must pass on every scanned page (issue #16, FE-03), besides any critical issue.
 const MUST_PASS = ["color-contrast", "label-content-name-mismatch", "landmark-one-main", "region", "heading-order", "landmark-unique"];
@@ -51,6 +66,13 @@ async function scan(page, url, lang, width) {
         .map((a) => a.finished.catch(() => {})),
     ),
   );
+  // Rows below the fold fade in only when scrolled to (data-reveal). Show them
+  // all and let the short fade end, or axe measures contrast mid-fade.
+  // Rows are tagged a moment after they render, so reveal in two passes.
+  for (const wait of [350, 600]) {
+    await page.waitForTimeout(wait);
+    await page.evaluate(() => document.querySelectorAll("[data-reveal]:not([data-revealed])").forEach((el) => el.setAttribute("data-revealed", "")));
+  }
   const [docLang, dir] = await page.evaluate(() => [document.documentElement.lang, document.documentElement.dir]);
   // evaluate() runs through the browser protocol, so the app CSP (script-src
   // self) stays on and is not weakened for the test.
