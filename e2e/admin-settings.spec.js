@@ -176,3 +176,26 @@ test("feature flags: create with roles and a percentage, edit, protect built-ins
   await expect(page.locator("tr", { hasText: key })).toHaveCount(0);
   await ctx.close();
 });
+
+test("settings: hints are linked to inputs, edits survive a tab switch and show as unsaved", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { ctx, page } = await person(browser, "Settings A11y", "super_admin");
+  try {
+    await page.goto("/admin/settings");
+    await openTab(page, "SEO");
+    const title = page.getByLabel("Title (English)");
+    await expect(title).toHaveAttribute("aria-describedby", "f-seoTitleEn-hint");
+    await title.fill("Unsaved title");
+    await expect(page.getByRole("status").filter({ hasText: "Unsaved changes in: SEO" })).toBeVisible();
+    await openTab(page, "Social");
+    await openTab(page, "SEO (unsaved)");
+    await expect(page.getByLabel("Title (English)")).toHaveValue("Unsaved title");
+    // A server error is linked to its field.
+    await page.getByLabel("Title (English)").fill("<b>x</b>");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByLabel("Title (English)")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByLabel("Title (English)")).toHaveAttribute("aria-describedby", "f-seoTitleEn-hint f-seoTitleEn-error");
+  } finally {
+    await ctx.close();
+  }
+});

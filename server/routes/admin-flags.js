@@ -56,11 +56,13 @@ export function registerAdminFlagRoutes(app, { FeatureFlag, auth, admin, fail, c
       const body = req.body || {};
       if (typeof body.enabled !== "boolean") return fail(res, 400, "invalid_flag");
       const key = clean(req.params.key, 80);
-      if (!FLAG_KEY_RE.test(key)) return fail(res, 400, "invalid_key");
       const checked = checkFlagBody(body);
       if (!checked.ok) return fail(res, 400, checked.error);
       const legacy = clean(body.description, 240);
       let item = await FeatureFlag.findOne({ where: { key } });
+      // An existing flag can always be toggled, even when its key predates the key pattern.
+      // Only creating a new flag needs a valid key.
+      if (!item && !FLAG_KEY_RE.test(key)) return fail(res, 400, "invalid_key");
       const created = !item;
       if (!item) item = await FeatureFlag.create({ key, enabled: body.enabled, description: legacy });
       const before = created ? null : snapshot(item);
