@@ -158,7 +158,7 @@ test("detail: edit profile, notes, unlock, force logout ends the member's sessio
   // The other tabs open with an empty state, not an error.
   for (const t of ["Sessions", "Payments & plans", "Reports & moderation", "Tags"]) {
     await page.getByRole("tab", { name: t }).click();
-    await expect(page.getByRole("tabpanel")).toBeVisible();
+    await expect(page.getByRole("tabpanel").last()).toBeVisible();
   }
 
   // Unlock appears only for a locked account.
