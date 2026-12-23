@@ -55,6 +55,8 @@ test("an admin sees the groups, not the super-admin sections; deep links and bre
   }
   await expect(nav.getByRole("group", { name: "Settings" })).toHaveCount(0);
   await expect(nav.getByRole("tab", { name: "Exports", exact: true })).toHaveCount(0);
+  // Broadcasts sits in Growth & CMS and opens its own page.
+  await expect(nav.getByRole("group", { name: "Growth & CMS" }).getByRole("tab", { name: "Broadcasts", exact: true })).toBeVisible();
 
   // Sidebar click changes the address and the breadcrumb.
   await nav.getByRole("tab", { name: "Users", exact: true }).click();
@@ -93,7 +95,8 @@ test("a super admin also sees Exports and Settings", async ({ browser }) => {
   await page.goto("/admin/settings");
   await expect(sections(page).getByRole("group", { name: "Settings" })).toBeVisible();
   await selected(page, "Site settings");
-  await expect(page.getByText("Site settings are coming soon")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Site settings" })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "General", exact: true })).toBeVisible();
   await page.goto("/admin?tab=exports");
   await expect(page).toHaveURL(/\/admin\/ops\/exports$/);
   await selected(page, "Exports");

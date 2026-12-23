@@ -1,0 +1,25 @@
+/* Admin broadcasts. Reuses the comm-* admin classes; everything wraps inside its card. */
+.bc-page { display: grid; gap: 1rem; min-width: 0; }
+.bc-page * { min-width: 0; }
+.bc-card { border: 1px solid var(--line, #e3e6ea); border-radius: 12px; padding: 1rem; display: grid; gap: 0.75rem; overflow-wrap: anywhere; word-break: break-word; }
+.bc-card h2, .bc-card h3 { margin: 0; font-size: 1.05rem; }
+.bc-grid { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.bc-grid label { display: grid; gap: 0.25rem; }
+.bc-grid textarea, .bc-card textarea { width: 100%; box-sizing: border-box; }
+.bc-count { font-weight: 700; font-size: 1.1rem; }
+.bc-note { margin: 0; padding: 0.6rem 0.8rem; border-radius: 8px; background: var(--surface-2, #f4f5f7); overflow-wrap: anywhere; }
+.bc-warn { background: #fff4e5; color: #6b3d00; }
+.bc-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.bc-tags { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; border: 0; padding: 0; margin: 0; }
+.bc-tags label { display: inline-flex; align-items: center; gap: 0.35rem; }
+.bc-status-sent { background: #e3f5e8; color: #14532d; }
+.bc-status-sending, .bc-status-scheduled { background: #e7efff; color: #1e3a8a; }
+.bc-status-canceled { background: #f1f1f1; color: #555; }
+.bc-progress { width: 100%; height: 0.9rem; }
+.bc-stats { display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin: 0; padding: 0; list-style: none; }
+.bc-text { white-space: pre-wrap; margin: 0; overflow-wrap: anywhere; }
+.bc-trail { margin: 0; padding-inline-start: 1.2rem; display: grid; gap: 0.35rem; overflow-wrap: anywhere; }
+.bc-error { color: #b42318; margin: 0; }
+@media (max-width: 480px) {
+  .bc-actions .button { flex: 1 1 100%; }
+}

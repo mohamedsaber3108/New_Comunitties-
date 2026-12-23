@@ -67,8 +67,20 @@ export async function runHousekeeping({
   // Uploaded images never attached to a post within a day -> file + row.
   let orphanImages = 0;
   if (MediaAsset) {
+    // The site logo (site settings) is never attached to a post but must stay.
+    const logoRow = models?.SiteSetting ? await models.SiteSetting.findOne({ where: { key: "logoAssetId" } }) : null;
+    let logoId = null;
+    try {
+      logoId = logoRow ? JSON.parse(logoRow.value) : null;
+    } catch {
+      logoId = null;
+    }
     const orphans = await MediaAsset.findAll({
-      where: { PostId: null, createdAt: { [Op.lt]: ago(1) } },
+      where: {
+        PostId: null,
+        createdAt: { [Op.lt]: ago(1) },
+        ...(typeof logoId === "string" ? { id: { [Op.ne]: logoId } } : {}),
+      },
       limit: 500,
     });
     await destroyAssets(orphans);
