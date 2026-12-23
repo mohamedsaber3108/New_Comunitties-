@@ -26,3 +26,36 @@ test("isAppRoute matches pages and params, not unknown paths", () => {
     assert.ok(isAppRoute(p), p);
   for (const p of ["/no-such-page", "/communities/a/b", "/admin/x/y/z", "/pricingx", "/wp-login.php"]) assert.ok(!isAppRoute(p), p);
 });
+
+// The route table (src/nav/routes.js) gives every route a parent.
+import { ROUTES, matchRoute, parentOf, ancestorsOf } from "../src/nav/routes.js";
+
+test("every client route is in the route table, and the table has no parent cycle", () => {
+  const table = new Set(ROUTES.map((r) => r.path));
+  for (const p of ROUTE_PATHS) assert.ok(table.has(p), `no table entry for ${p}`);
+  // Table entries that are not routes: the old /dashboard and /jobs redirects and the planned organization page.
+  for (const r of ROUTES) assert.ok(ROUTE_PATHS.includes(r.path) || r.planned || ["/dashboard", "/jobs"].includes(r.path), `unknown route ${r.path}`);
+  for (const r of ROUTES) {
+    const sample = r.path.replace(/:[A-Za-z]+/g, "x");
+    const chain = ancestorsOf(sample, true);
+    assert.ok(chain.length <= 4, `${r.path} chain too long`);
+    for (const a of chain) assert.ok(a.to !== sample, `${r.path} is its own ancestor`);
+    for (const pr of [r.parent]) assert.ok(pr === null || pr === "HOME" || table.has(pr) || ROUTES.some((x) => x.path === pr), `${r.path} parent ${pr}`);
+  }
+});
+
+test("parents: roots have none, detail pages go to their list, the rest go home", () => {
+  assert.equal(parentOf("/", true), null);
+  assert.equal(parentOf("/home", true), null);
+  assert.equal(parentOf("/events/12", true).to, "/events");
+  assert.equal(parentOf("/members/sara", true).to, "/members");
+  assert.equal(parentOf("/communities/launchpad", false).to, "/communities");
+  assert.equal(parentOf("/posts/p1", true).to, "/feed");
+  assert.equal(parentOf("/organizations/acme", true).to, "/organizations");
+  assert.equal(parentOf("/pricing", true).to, "/home");
+  assert.equal(parentOf("/pricing", false).to, "/");
+  assert.equal(parentOf("/pay/return", true).to, "/billing");
+  assert.equal(parentOf("/admin/users/42", true).to, "/admin/users");
+  assert.equal(matchRoute("/pay/return").route.path, "/pay/return");
+  assert.equal(matchRoute("/events/12/").params.id, "12");
+});

@@ -6,5 +6,12 @@ Disallow: /settings
 Disallow: /messages
 Disallow: /billing
 Disallow: /checkout
+Disallow: /me/
+Disallow: /me$
+Disallow: /activity
+Disallow: /participation
+Disallow: /my-events
+Disallow: /my-submissions
+Disallow: /offers
 
 Sitemap: https://communities.usamif.com/sitemap.xml

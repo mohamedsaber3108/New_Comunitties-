@@ -33,6 +33,7 @@ export const ROUTE_PATHS = [
   "/jobs",
   "/login",
   "/me",
+  "/me/activity",
   "/members",
   "/members/:username",
   "/mentors",
