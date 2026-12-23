@@ -2196,6 +2196,103 @@ strong {
   overflow-x: visible;
   margin-bottom: 0;
 }
+/* Admin console shell (src/admin/): grouped sidebar, drawer on small screens. */
+.admin-shell-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-3);
+}
+.admin-shell-bar .admin-palette-bar {
+  margin-bottom: 0;
+  margin-inline-start: auto;
+}
+.admin-menu-btn {
+  display: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+.admin-shell-body {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  gap: var(--space-4, 24px);
+  align-items: start;
+}
+.admin-sidebar {
+  position: sticky;
+  top: var(--space-3);
+  max-block-size: calc(100vh - 2 * var(--space-3));
+  overflow-y: auto;
+}
+.admin-sidebar .admin-nav {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 0;
+}
+.admin-sidebar .admin-tabs {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  overflow: visible;
+}
+.admin-sidebar .admin-tabs button {
+  text-align: start;
+  white-space: normal;
+}
+.admin-sidebar .usam-tab-ink {
+  display: none;
+}
+.admin-main {
+  min-inline-size: 0;
+}
+.admin-breadcrumb ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+.admin-breadcrumb li + li::before {
+  content: "/";
+  margin-inline-end: 6px;
+}
+.admin-scrim {
+  display: none;
+}
+@media (max-width: 900px) {
+  .admin-menu-btn {
+    display: inline-flex;
+  }
+  .admin-shell-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .admin-sidebar {
+    display: none;
+  }
+  .admin-sidebar.is-open {
+    display: block;
+    position: fixed;
+    z-index: 450;
+    inset-block: 0;
+    inset-inline-start: 0;
+    inline-size: min(300px, 86vw);
+    max-block-size: none;
+    padding: var(--space-3);
+    background: var(--surface);
+    border-inline-end: 1px solid var(--line);
+  }
+  .admin-scrim {
+    display: block;
+    position: fixed;
+    z-index: 440;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.4);
+  }
+}
 /* COM-ADM-09: admin Cmd+K palette. Existing tokens only. */
 .admin-palette-bar {
   display: flex;

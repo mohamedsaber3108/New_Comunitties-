@@ -53,15 +53,15 @@ test("admin tabs: each tab is in the address, Back returns to the previous tab",
   await makeAdmin(email, "admin");
   await page.goto("/admin");
   await page.getByRole("tab", { name: "Analytics", exact: true }).click();
-  await expect(page).toHaveURL(/tab=analytics/);
+  await expect(page).toHaveURL(/\/admin\/analytics$/);
   await page.getByRole("tab", { name: "Audit log", exact: true }).click();
-  await expect(page).toHaveURL(/tab=audit/);
+  await expect(page).toHaveURL(/\/admin\/ops\/audit$/);
   await page.goBack();
-  await expect(page).toHaveURL(/tab=analytics/);
+  await expect(page).toHaveURL(/\/admin\/analytics$/);
   await expect(page.getByRole("tab", { name: "Analytics", exact: true })).toHaveAttribute("aria-selected", "true");
   await page.goBack();
   // /admin with no ?tab= opens the default tab, Overview.
-  await expect(page).not.toHaveURL(/tab=/);
+  await expect(page).toHaveURL(/\/admin$/);
   await expect(page.getByRole("tab", { name: "Overview", exact: true })).toHaveAttribute("aria-selected", "true");
 });
 

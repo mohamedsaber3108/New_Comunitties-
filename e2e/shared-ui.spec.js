@@ -116,11 +116,11 @@ test("Tabs (admin): roles, roving tabindex, arrows, Home and End, ?tab= with Bac
     const first = (await firstTab.textContent()).trim();
     await firstTab.focus();
     await page.keyboard.press("Enter");
-    await expect(page).not.toHaveURL(/tab=audit/);
+    await expect(page).not.toHaveURL(/\/admin\/ops\/audit$/);
     await expect(page.getByRole("tab", { selected: true })).toHaveText(first);
     await expect(page.getByRole("tab", { selected: true })).toHaveCount(1);
     await page.goBack();
-    await expect(page).toHaveURL(/tab=audit/);
+    await expect(page).toHaveURL(/\/admin\/ops\/audit$/);
     await expect(page.getByRole("tab", { selected: true })).toHaveText("Audit log");
     await page.goForward();
     await expect(page.getByRole("tab", { selected: true })).toHaveText(first);

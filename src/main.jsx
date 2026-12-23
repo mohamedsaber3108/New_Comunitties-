@@ -88,6 +88,8 @@ import { EMOJI_GROUPS, emojiMatches } from "./emoji.js";
 import { AvatarMenu, GuestActions, GuestNav, MobileNav } from "./nav/NavMenus.jsx";
 import { FOOTER_EXPLORE, FOOTER_PLATFORM, SIDEBAR_ACCOUNT, SIDEBAR_MAIN } from "./nav/navConfig.js";
 import { normalizeAr } from "./normalizeAr.js";
+import { canAccess } from "./admin/access.js";
+import { AdminRoutes, configureAdmin } from "./admin/AdminRoutes.jsx";
 import { landingFor, safeReturnPath } from "./auth/authFlow.js";
 import { AuthBackLinks, GateLink, SignInLink, SignedInPanel } from "./auth/AuthParts.jsx";
 import { MentionSuggest, MentionText } from "./MentionSuggest.jsx";
@@ -9208,31 +9210,6 @@ function AdminExportsPanel() {
     </form>
   );
 }
-// Every admin tab key (the grouped nav below shows the same list).
-const ADMIN_TAB_KEYS = [
-  "overview", "analytics", "health", "reports", "moderation", "contact", "mentors", "organizations", "challenges", "content", "hubcontent", "workflows",
-  "events", "checkin", "offers", "perks", "subscriptions", "payments", "approvals", "plans", "coupons",
-  "users", "flags", "cms", "jobs", "status", "roles", "audit", "exports",
-];
-// The admin tab lives in the address (?tab=, FE-01), so each tab is a history
-// entry: Back and Forward move between tabs and a tab link can be shared.
-// ?tab= also opens a tab directly (inbox links use it, COM-ADM-04). Only a tab
-// this role may open is used; anything else falls back to the default.
-function useAdminTab(user) {
-  const location = useLocation(),
-    navigate = useNavigate();
-  const asked = new URLSearchParams(location.search).get("tab");
-  const staffOnly = user.role === "moderator";
-  const allowed = staffOnly ? ["reports", "moderation"] : ADMIN_TAB_KEYS;
-  const tab = allowed.includes(asked) ? asked : staffOnly ? "reports" : "overview";
-  const setTab = React.useCallback(
-    (key) => {
-      if (key !== tab) navigate({ search: `?tab=${encodeURIComponent(key)}` });
-    },
-    [navigate, tab],
-  );
-  return [tab, setTab];
-}
 // COM-ADM-11 (ADM-14): edit the programs, rooms and partners text with a
 // draft, a preview, publish and roll back. Text only. Every write sends the
 // version this screen loaded; a 409 means someone saved first, and nothing
@@ -9612,30 +9589,25 @@ function adminNavGroups(L, t) {
   return [
     [L("نظرة عامة", "Overview"), [["overview", L("نظرة عامة", "Overview")], ["analytics", L("التحليلات", "Analytics")], ["health", L("صحة المجتمع", "Community health")]]],
     [
-      L("المجتمع", "Community"),
+      L("الأشخاص", "People"),
+      [["users", L("المستخدمون", "Users")], ["mentors", t.mentors], ["organizations", t.organizations], ["contact", L("التواصل", "Contact")]],
+    ],
+    [
+      L("المجتمعات", "Communities"),
       [
-        ["reports", L("البلاغات", "Reports")],
-        ["moderation", L("الكتم والحظر", "Moderation")],
-        ["contact", L("التواصل", "Contact")],
-        ["mentors", t.mentors],
-        ["organizations", t.organizations],
-        ["challenges", L("التحديات", "Challenges")],
         ["content", L("المجموعات والغرف", "Groups & rooms")],
-        ["hubcontent", L("محتوى الصفحات", "Page content")],
+        ["challenges", L("التحديات", "Challenges")],
+        ["events", t.events],
+        ["checkin", L("تسجيل الحضور", "Check-in")],
         ["workflows", L("مسارات التشغيل", "Workflows")],
       ],
     ],
     [
-      L("الفعاليات والعروض", "Events and offers"),
-      [
-        ["events", t.events],
-        ["checkin", L("تسجيل الحضور", "Check-in")],
-        ["offers", t.offers],
-        ["perks", L("مزايا الأعضاء", "Member perks")],
-      ],
+      L("المحتوى والإشراف", "Content & moderation"),
+      [["reports", L("البلاغات", "Reports")], ["moderation", L("الكتم والحظر", "Moderation")], ["hubcontent", L("محتوى الصفحات", "Page content")]],
     ],
     [
-      L("المال", "Money"),
+      L("الفوترة", "Billing"),
       [
         ["subscriptions", L("الاشتراكات", "Subscriptions")],
         ["payments", L("المدفوعات", "Payments")],
@@ -9645,11 +9617,12 @@ function adminNavGroups(L, t) {
       ],
     ],
     [
-      L("المنصة", "Platform"),
+      L("النمو والمحتوى", "Growth & CMS"),
+      [["offers", t.offers], ["perks", L("مزايا الأعضاء", "Member perks")], ["cms", L("المحتوى", "CMS")], ["flags", L("الميزات", "Feature flags")]],
+    ],
+    [
+      L("الأمان والتشغيل", "Security & ops"),
       [
-        ["users", L("المستخدمون", "Users")],
-        ["flags", L("الميزات", "Feature flags")],
-        ["cms", L("المحتوى", "CMS")],
         ["jobs", L("المهام الخلفية", "Background jobs")],
         ["status", L("حالة النظام", "System status")],
         ["roles", L("الأدوار", "Roles")],
@@ -9657,14 +9630,13 @@ function adminNavGroups(L, t) {
         ["exports", L("التصدير", "Exports")],
       ],
     ],
+    [L("الإعدادات", "Settings"), [["settings", L("إعدادات الموقع", "Site settings")]]],
   ];
 }
-// Only the tabs this role may open (same rule for the tab bar and the palette).
+// Only the tabs this role may open (same rule as the route guard, access.js;
+// used by the sidebar and the palette).
 function visibleAdminGroups(groups, user) {
-  const isAdminRole = ["admin", "super_admin"].includes(user.role);
-  return groups
-    .map(([label, tabs]) => [label, tabs.filter(([k]) => (k !== "exports" || user.role === "super_admin") && (isAdminRole || k === "reports" || k === "moderation"))])
-    .filter(([, tabs]) => tabs.length);
+  return groups.map(([label, tabs]) => [label, tabs.filter(([k]) => canAccess(user.role, k))]).filter(([, tabs]) => tabs.length);
 }
 // COM-ADM-09 (ADM-09): Cmd+K / Ctrl+K jump to an admin tab. Mounted only in
 // Admin, so Ctrl+K elsewhere still opens search. Names match in Arabic and
@@ -10049,11 +10021,13 @@ function useReportsQueue(state, list, refresh, bump, enabled) {
     </>
   );
 }
-function AdminPage() {
+// The body of one admin section. The admin shell (src/admin/) owns the routes,
+// sidebar, heading and role guard, and renders this for the open section.
+// eslint-disable-next-line react/prop-types
+function AdminTabContent({ tab, setTab }) {
   const [t, L] = useText();
   const { user, setToast } = useApp();
   const [refresh, setRefresh] = useState(0),
-    [tab, setTab] = useAdminTab(user),
     [dialog, openDialog] = useReasonDialog(L),
     [selectedChallenge, setSelectedChallenge] = useState(null),
     [form, setForm] = useState({
@@ -10149,32 +10123,6 @@ function AdminPage() {
   return (
     <>
       {dialog}
-      <AppHeading
-        eyebrow={L("تشغيل المنصة", "PLATFORM OPERATIONS")}
-        title={t.admin}
-        description={L(
-          "بيانات فعلية وإجراءات موثقة، بدون أرقام افتراضية.",
-          "Live operational data and audited actions.",
-        )}
-      />
-      {/* Grouped admin navigation (COM-ADM-02). Same tabs and names as
-          before, sorted into labelled groups. Moderators only work the reports
-          queue; every other tab calls admin-only endpoints (the server
-          enforces this regardless). */}
-      <div className="admin-palette-bar">
-        <AdminPalette user={user} setTab={setTab} />
-      </div>
-      <nav className="admin-nav" aria-label={L("أقسام الإدارة", "Admin sections")}>
-        {visibleAdminGroups(adminNavGroups(L, t), user)
-          .map(([label, tabs]) => (
-            <div className="admin-nav-group" role="group" aria-label={label} key={label}>
-              <span className="admin-nav-label" aria-hidden="true">
-                {label}
-              </span>
-              <Tabs id="admin" label={label} className="admin-tabs" tabs={tabs} value={tab} onChange={setTab} />
-            </div>
-          ))}
-      </nav>
       <TabPanel id="admin" value={tab}>
       {tab === "health" && isAdminRole && <AdminHealthPanel />}
       {tab === "overview" && isAdminRole && <AdminInboxPanel onOpen={setTab} />}
@@ -11900,10 +11848,10 @@ function RouteApp() {
         }
       />
       <Route
-        path="/admin"
+        path="/admin/*"
         element={
           <Protected>
-            <AdminPage />
+            <AdminRoutes />
           </Protected>
         }
       />
@@ -12528,6 +12476,8 @@ function MentorshipPage() {
   );
 }
 const Router = PREVIEW_MODE ? HashRouter : BrowserRouter;
+// Hand the admin shell (src/admin/) the pieces that still live in this file.
+configureAdmin({ useApp, useText, Empty, AdminTabContent, AdminPalette, adminNavGroups, visibleAdminGroups, Tabs });
 createRoot(document.getElementById("root")).render(
   <Router>
     <AppProvider>
@@ -13209,7 +13159,7 @@ function ExperienceCatalog({ type, preview = false }) {
             {{ programs: L("البرامج", "Programs"), rooms: L("الغرف", "Rooms"), partners: L("الشركاء", "Partners") }[k]}
           </Link>
         ))}
-        <Link to="/admin?tab=hubcontent">{L("العودة للمحرر", "Back to the editor")}</Link>
+        <Link to="/admin/content">{L("العودة للمحرر", "Back to the editor")}</Link>
       </nav>
     </div>
   );
