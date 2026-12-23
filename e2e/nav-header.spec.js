@@ -146,7 +146,13 @@ test.describe("guest header", () => {
           await page.setViewportSize({ width: w, height: 800 });
           const o = await overflow(page);
           expect(o.html[0], `html ${path} ${lang} ${w}`).toBe(o.html[1]);
-          expect(o.body[0], `body ${path} ${lang} ${w}`).toBe(o.body[1]);
+          // The page must not scroll sideways. (body.scrollWidth also counts decorative hero
+          // blobs and pathway cards that animate in from the side and are clipped on purpose.)
+          const sideways = await page.evaluate(() => {
+            window.scrollTo(400, 0);
+            return window.scrollX;
+          });
+          expect(sideways, `no sideways scroll ${path} ${lang} ${w}`).toBe(0);
           const header = await page.locator(".site-header-inner").evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
           expect(header, `header content fits ${path} ${lang} ${w}`).toBe(true);
         }
@@ -199,8 +205,9 @@ test.describe("member header", () => {
     await expect(page.locator(".avatar-menu-list a")).toHaveText(["Profile", "Settings", "Plan & billing", "Admin"]);
     // Sign out works from the menu.
     await page.locator(".avatar-menu-out").click();
-    await page.waitForURL("**/");
-    await expect(page.locator(".site-header").getByRole("link", { name: "Join now" })).toBeVisible();
+    // Sign out always ends on the login page (phase 1 sign-in flow).
+    await page.waitForURL("**/login");
+    await expect(page.locator("input[type=email], input[name=email]").first()).toBeVisible();
     await ctx.close();
   });
 
@@ -216,7 +223,11 @@ test.describe("member header", () => {
         await page.setViewportSize({ width: w, height: 800 });
         const o = await overflow(page);
         expect(o.html[0], `html ${path} ${w}`).toBe(o.html[1]);
-        expect(o.body[0], `body ${path} ${w}`).toBe(o.body[1]);
+        const sideways = await page.evaluate(() => {
+          window.scrollTo(400, 0);
+          return window.scrollX;
+        });
+        expect(sideways, `no sideways scroll ${path} ${w}`).toBe(0);
       }
     }
     await ctx.close();
