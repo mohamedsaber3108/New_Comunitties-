@@ -138,6 +138,8 @@ export function registerAdminUserRoutes(app, deps) {
       failedLoginCount: u.failedLoginCount || 0,
       lockedUntil: u.lockedUntil || null,
       mfaEnabled: !!u.mfaEnabledAt,
+      bannedAt: u.bannedAt || null,
+      purgedAt: u.purgedAt || null,
     };
   };
 

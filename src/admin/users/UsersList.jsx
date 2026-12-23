@@ -4,14 +4,33 @@
 // eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
 import React, { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { UserPlus, Users } from "lucide-react";
+import { Download, Upload, UserPlus, Users } from "lucide-react";
 import { adminDeps } from "../bridge.js";
 import { useToast } from "../../ui.jsx";
 import { ROLES, PERSONAS, roleLabel, personaLabel, statusLabel, fmtDate, maskEmail, errMsg, loadPresets, savePresets } from "./text.js";
+import { BulkBar, BulkDialog, BulkWaiting, TagBulkDialog, TAG_BULK_MAX, loadBulkWait, saveBulkWait } from "./BulkBar.jsx";
+import { ImportDialog } from "./ImportDialog.jsx";
+import { ExportDialog } from "./ExportDialog.jsx";
 import "./users.css";
 
 const FILTER_KEYS = ["q", "role", "status", "plan", "persona", "emailVerified", "tag", "joinFrom", "joinTo"];
 const PAGE_SIZE = 25;
+
+// "12 members" next to a saved filter: one tiny request (pageSize=1) for its total.
+// eslint-disable-next-line react/prop-types -- internal component
+function PresetCount({ filters }) {
+  const { useData, useText } = adminDeps();
+  const [, L] = useText();
+  const qs = new URLSearchParams({ page: "1", pageSize: "1" });
+  for (const [k, v] of Object.entries(filters)) if (FILTER_KEYS.includes(k) && typeof v === "string") qs.set(k, v);
+  const r = useData(`/admin/users?${qs}`);
+  if (typeof r.data?.total !== "number") return <span className="au-pill" aria-hidden="true">…</span>;
+  return (
+    <span className="au-pill" data-testid="preset-count">
+      {L(`${r.data.total} عضو`, `${r.data.total} members`)}
+    </span>
+  );
+}
 
 export default function UsersList() {
   const { useApp, useText, useData, api, Loadable, stateOf, Empty, AdminTagManager } = adminDeps();
@@ -24,6 +43,10 @@ export default function UsersList() {
   const [q, setQ] = useState(get("q"));
   const [presets, setPresets] = useState(loadPresets);
   const [presetName, setPresetName] = useState("");
+  // Selection survives paging: id -> name.
+  const [selected, setSelected] = useState(() => new Map());
+  const [dialog, setDialog] = useState(null); // { kind: "bulk"|"tag"|"import"|"export", action?, wait? }
+  const [bulkWait, setBulkWait] = useState(loadBulkWait);
 
   const qs = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
   for (const k of FILTER_KEYS) if (get(k)) qs.set(k, get(k));
@@ -86,6 +109,35 @@ export default function UsersList() {
   }
 
   const items = list.data?.items || [];
+  const toggle = (u, on) =>
+    setSelected((m) => {
+      const next = new Map(m);
+      if (on) next.set(u.id, u.name);
+      else next.delete(u.id);
+      return next;
+    });
+  const allOnPage = items.length > 0 && items.every((u) => selected.has(u.id));
+  const togglePage = (on) =>
+    setSelected((m) => {
+      const next = new Map(m);
+      for (const u of items) {
+        if (on) next.set(u.id, u.name);
+        else next.delete(u.id);
+      }
+      return next;
+    });
+  const selectedIds = [...selected.keys()];
+  const setWait = (w) => {
+    setBulkWait(w);
+    saveBulkWait(w);
+  };
+  const bulkDone = () => {
+    setDialog(null);
+    setWait(null);
+    setSelected(new Map());
+    list.reload();
+  };
+  const filtersNow = Object.fromEntries(FILTER_KEYS.filter((k) => get(k)).map((k) => [k, get(k)]));
   const totalPages = list.data?.totalPages || 1;
   const emailOf = (u) => (pii ? u.email : maskEmail(u.email));
   const planName = (p) => (lang === "ar" ? p.nameAr : p.nameEn) || p.code;
@@ -106,9 +158,17 @@ export default function UsersList() {
     <div className="au-panel" style={{ maxInlineSize: "none" }}>
       <div className="au-bar">
         <h2 style={{ margin: 0 }}>{L("المستخدمون", "Users")}</h2>
-        <Link className="button button-accent" to="/admin/users/new" data-testid="add-user">
-          <UserPlus size={16} aria-hidden="true" /> {L("إضافة مستخدم", "Add user")}
-        </Link>
+        <div className="au-actions">
+          <button type="button" className="button button-outline" data-testid="open-import" onClick={() => setDialog({ kind: "import" })}>
+            <Upload size={16} aria-hidden="true" /> {L("استيراد CSV", "Import CSV")}
+          </button>
+          <button type="button" className="button button-outline" data-testid="open-export" onClick={() => setDialog({ kind: "export" })}>
+            <Download size={16} aria-hidden="true" /> {L("تصدير CSV", "Export CSV")}
+          </button>
+          <Link className="button button-accent" to="/admin/users/new" data-testid="add-user">
+            <UserPlus size={16} aria-hidden="true" /> {L("إضافة مستخدم", "Add user")}
+          </Link>
+        </div>
       </div>
 
       <form
@@ -215,6 +275,7 @@ export default function UsersList() {
             <button type="button" className="button button-outline" onClick={() => applyPreset(p)}>
               {p.name}
             </button>
+            <PresetCount filters={p.filters} />
             <button type="button" className="button button-outline" aria-label={L(`حذف الفلتر ${p.name}`, `Delete saved filter ${p.name}`)} onClick={() => removePreset(p)}>
               ×
             </button>
@@ -237,6 +298,22 @@ export default function UsersList() {
         )}
       </section>
 
+      {bulkWait && (
+        <BulkWaiting
+          wait={bulkWait}
+          onFinish={() => setDialog({ kind: "bulk", action: bulkWait.action, wait: bulkWait })}
+          onStop={() => setWait(null)}
+        />
+      )}
+      {selected.size > 0 && (
+        <BulkBar
+          count={selected.size}
+          tagTooMany={selected.size > TAG_BULK_MAX}
+          onClear={() => setSelected(new Map())}
+          onChoose={(k) => setDialog(k === "tag" ? { kind: "tag" } : { kind: "bulk", action: k })}
+        />
+      )}
+
       <Loadable {...stateOf(list)}>
         {items.length === 0 ? (
           <Empty
@@ -250,6 +327,15 @@ export default function UsersList() {
               <caption className="sr-only">{L("قائمة المستخدمين", "Users list")}</caption>
               <thead>
                 <tr>
+                  <th scope="col" className="au-selcol">
+                    <input
+                      type="checkbox"
+                      checked={allOnPage}
+                      aria-label={L("تحديد كل مستخدمي هذه الصفحة", "Select all users on this page")}
+                      onChange={(e) => togglePage(e.target.checked)}
+                      data-testid="select-page"
+                    />
+                  </th>
                   <th scope="col">{L("المستخدم", "User")}</th>
                   <th scope="col">{L("البريد", "Email")}</th>
                   <th scope="col">{L("الحالة", "Status")}</th>
@@ -261,6 +347,15 @@ export default function UsersList() {
               <tbody>
                 {items.map((u) => (
                   <tr key={u.id} data-testid="user-row">
+                    <td className="au-selcol">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(u.id)}
+                        aria-label={L(`تحديد ${u.name}`, `Select ${u.name}`)}
+                        onChange={(e) => toggle(u, e.target.checked)}
+                        data-testid="select-user"
+                      />
+                    </td>
                     <td>
                       <Link to={`/admin/users/${u.id}`}>
                         <strong>{u.name}</strong>
@@ -282,6 +377,15 @@ export default function UsersList() {
             <ul className="au-cards" aria-label={L("قائمة المستخدمين", "Users list")}>
               {items.map((u) => (
                 <li className="au-card" key={u.id}>
+                  <label className="au-check">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(u.id)}
+                      onChange={(e) => toggle(u, e.target.checked)}
+                      data-testid="select-user-card"
+                    />
+                    {L(`تحديد ${u.name}`, `Select ${u.name}`)}
+                  </label>
                   <Link to={`/admin/users/${u.id}`}>
                     <strong>{u.name}</strong> <small dir="ltr">@{u.username}</small>
                   </Link>
@@ -311,6 +415,23 @@ export default function UsersList() {
           </>
         )}
       </Loadable>
+      {dialog?.kind === "bulk" && (
+        <BulkDialog
+          action={dialog.action}
+          ids={dialog.wait ? dialog.wait.ids : selectedIds}
+          plans={planItems}
+          wait={dialog.wait}
+          onPending={(w) => {
+            setDialog(null);
+            setWait(w);
+          }}
+          onDone={bulkDone}
+          onClose={() => setDialog(null)}
+        />
+      )}
+      {dialog?.kind === "tag" && <TagBulkDialog ids={selectedIds} tags={tagItems} onDone={bulkDone} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "import" && <ImportDialog onDone={() => list.reload()} onClose={() => setDialog(null)} />}
+      {dialog?.kind === "export" && <ExportDialog filters={filtersNow} onClose={() => setDialog(null)} />}
     </div>
   );
 }

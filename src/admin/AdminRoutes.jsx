@@ -31,6 +31,14 @@ const PAGE = {
   subscriptions: lazy(() => import("./billing/SubscriptionsPage.jsx")),
   payments: lazy(() => import("./billing/PaymentsPage.jsx")),
   revenue: lazy(() => import("./billing/RevenuePage.jsx")),
+  jobs: lazy(() => import("./ops/JobsPage.jsx")),
+  audit: lazy(() => import("./ops/AuditPage.jsx")),
+  backups: lazy(() => import("./ops/BackupsPage.jsx")),
+  logs: lazy(() => import("./ops/LogsPage.jsx")),
+  eventsummary: lazy(() => import("./ops/EventsSummaryPage.jsx")),
+  broadcasts: lazy(() => import("./broadcasts/BroadcastsList.jsx")),
+  broadcastPage: lazy(() => import("./broadcasts/BroadcastPage.jsx")),
+  broadcastTemplates: lazy(() => import("./broadcasts/Templates.jsx")),
 };
 
 function Fallback() {
@@ -84,6 +92,9 @@ export function AdminRoutes() {
       <Route path="users/:id" element={<Page tabKey="users" detail />} />
       <Route path="communities/new" element={<Page key="comm-new" tabKey="communities" detail="communityForm" crumb={(L) => L("مجتمع جديد", "New community")} />} />
       <Route path="communities/:id" element={<Page key="comm-edit" tabKey="communities" detail="communityForm" crumb={(L) => L("تعديل المجتمع", "Edit community")} />} />
+      <Route path="growth/broadcasts/new" element={<Page key="bc-new" tabKey="broadcasts" detail="broadcastPage" crumb={(L) => L("رسالة جديدة", "New broadcast")} />} />
+      <Route path="growth/broadcasts/templates" element={<Page key="bc-tpl" tabKey="broadcasts" detail="broadcastTemplates" crumb={(L) => L("القوالب", "Templates")} />} />
+      <Route path="growth/broadcasts/:id" element={<Page key="bc-one" tabKey="broadcasts" detail="broadcastPage" crumb={(L) => L("تفاصيل الرسالة", "Broadcast")} />} />
       <Route path="*" element={<Navigate to={pathFor(defaultKey(user.role))} replace />} />
     </Routes>
   );

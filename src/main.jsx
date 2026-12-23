@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useDocumentMeta, metaFor } from "./seo/useDocumentMeta.js";
+import { pickText, bannerFor, legalParagraphs } from "./siteSettings.js";
 import { createRoot } from "react-dom/client";
 import { errorText, isErrorCode } from "./errorText.js";
 import { PollCard, PollComposer, emptyPoll, pollPayload, pollReady } from "./PollCard.jsx";
@@ -90,6 +91,8 @@ import { FOOTER_EXPLORE, FOOTER_PLATFORM, SIDEBAR_ACCOUNT, SIDEBAR_MAIN } from "
 import { normalizeAr } from "./normalizeAr.js";
 import { canAccess } from "./admin/access.js";
 import { AdminRoutes, configureAdmin } from "./admin/AdminRoutes.jsx";
+import { ImpersonationBanner } from "./admin/users/ImpersonationBanner.jsx";
+import FlagsPage from "./admin/flags/FlagsPage.jsx";
 import { landingFor, safeReturnPath } from "./auth/authFlow.js";
 import { AuthBackLinks, GateLink, SignInLink, SignedInPanel } from "./auth/AuthParts.jsx";
 import { MentionSuggest, MentionText } from "./MentionSuggest.jsx";
@@ -145,6 +148,9 @@ async function api(url, options = {}) {
   // reason, the end date and where to appeal (COM-ADM-07).
   if (r.status === 403 && (json.error === "muted" || json.error === "banned_from_community"))
     window.dispatchEvent(new CustomEvent("usam:restricted", { detail: json }));
+  // A write while an admin views the site as a member: the red banner explains it.
+  if (r.status === 403 && json.error === "impersonation_read_only")
+    window.dispatchEvent(new Event("usam:impersonation-readonly"));
   if (!r.ok) throw Object.assign(new Error(json.error || "request_failed"), { body: json });
   return json;
 }
@@ -355,6 +361,8 @@ function AppState({ lang, setLang, children }) {
       (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
   );
   const [user, setUser] = useState(null);
+  // From GET /me while an admin views the site as this member (read-only).
+  const [impersonation, setImpersonation] = useState(null);
   const [ready, setReady] = useState(false);
   // setToast: a string (plain notice) or { text, kind } with kind "success" or
   // "error" (celebrate() is the success one, FE-09). Errors stay until closed.
@@ -394,7 +402,26 @@ function AppState({ lang, setLang, children }) {
     api(`/platform-config?locale=${lang}`)
       .then((x) => setPlatform({ flags: x.flags || {}, content: x.content || {}, eventsEnabled: x.eventsEnabled === true }))
       .catch(() => {});
-  }, [lang]);
+    // Flags can target roles and percentages, so the answer depends on who is signed in.
+  }, [lang, user?.id]);
+  // Public site settings (name, logo, accent, SEO, social, legal, banner).
+  // Null until they load or when the request fails: every reader falls back to
+  // today's built-in text. The admin settings page asks for a reload after a save.
+  const [site, setSite] = useState(null);
+  useEffect(() => {
+    if (PREVIEW_MODE) return undefined;
+    const load = () =>
+      api("/site-settings")
+        .then((x) => setSite(x))
+        .catch(() => {});
+    load();
+    window.addEventListener("usam:site-settings", load);
+    return () => window.removeEventListener("usam:site-settings", load);
+  }, []);
+  useEffect(() => {
+    if (site?.accent) document.documentElement.dataset.accent = site.accent;
+    else delete document.documentElement.dataset.accent;
+  }, [site]);
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
@@ -406,7 +433,10 @@ function AppState({ lang, setLang, children }) {
   }, [theme]);
   useEffect(() => {
     api("/me")
-      .then((x) => setUser(x.user))
+      .then((x) => {
+        setUser(x.user);
+        setImpersonation(x.impersonation?.active ? x.impersonation : null);
+      })
       .catch(() => {})
       .finally(() => setReady(true));
   }, []);
@@ -467,10 +497,12 @@ function AppState({ lang, setLang, children }) {
         setTheme,
         user,
         setUser,
+        impersonation,
         ready,
         setToast,
         celebrate,
         platform,
+        site,
         // A flag that was never created counts as ON (matches the server).
         flag: (key) => platform.flags[key] !== false,
       }}
@@ -535,12 +567,15 @@ function UsamLogo({ variant = "nav", className = "", decorative = false }) {
   );
 }
 function Brand({ compact = false }) {
+  // A saved site name and logo (admin Settings) replace the built-in ones.
+  const { site, lang } = useApp();
+  const name = pickText(site?.siteName, lang);
   return (
-    <Link to="/" className="brand" aria-label="USAM Communities">
-      <UsamLogo className="brand-logo" />
+    <Link to="/" className="brand" aria-label={name || "USAM Communities"}>
+      {site?.logoUrl ? <img className="usam-logo brand-logo brand-logo-custom" src={site.logoUrl} alt="" decoding="async" /> : <UsamLogo className="brand-logo" />}
       {!compact && (
         <span className="brand-type">
-          <span>COMMUNITIES</span>
+          <span className={name ? "brand-name-custom" : undefined}>{name || "COMMUNITIES"}</span>
         </span>
       )}
     </Link>
@@ -632,8 +667,9 @@ function Header() {
     </>
   );
 }
+const SOCIAL_NAMES = { linkedin: "LinkedIn", x: "X", facebook: "Facebook", instagram: "Instagram", youtube: "YouTube", tiktok: "TikTok" };
 function Footer() {
-  const { lang } = useApp();
+  const { lang, site } = useApp();
   const [t, L] = useText();
   return (
     <footer className="footer">
@@ -677,7 +713,18 @@ function Footer() {
         </div>
       </div>
       <div className="footer-bottom">
-        <span>© {new Date().getFullYear()} USAM Communities</span>
+        <span>
+          © {new Date().getFullYear()} {pickText(site?.siteName, lang) || "USAM Communities"}
+        </span>
+        {Object.keys(site?.social || {}).length > 0 && (
+          <nav className="footer-social" aria-label={L("روابط التواصل", "Social links")}>
+            {Object.entries(site.social).map(([net, url]) => (
+              <a key={net} href={url} target="_blank" rel="noopener noreferrer">
+                {SOCIAL_NAMES[net] || net}
+              </a>
+            ))}
+          </nav>
+        )}
         <span>
           {L(
             "صُممت لتربط الطموح بالناس والفرص.",
@@ -8358,45 +8405,10 @@ function AdminUsersPanel({ currentUser }) {
   );
 }
 // --- Admin: feature flags (wires /admin/feature-flags) --------------------
+// The page itself is src/admin/flags/FlagsPage.jsx (table, create/edit dialog,
+// roles, percentage, delete). A change also refreshes the other admin loads.
 function AdminFlagsPanel({ refresh, setRefresh }) {
-  const [, L] = useText();
-  const { setToast } = useApp();
-  const flags = useData("/admin/feature-flags", refresh);
-  async function toggle(flag) {
-    try {
-      await api(`/admin/feature-flags/${flag.key}`, {
-        method: "PUT",
-        body: JSON.stringify({
-          enabled: !flag.enabled,
-          description: flag.description,
-        }),
-      });
-      setRefresh((x) => x + 1);
-      setToast(L("تم تحديث الميزة", "Feature flag updated"));
-    } catch (e) {
-      setToast(e.message);
-    }
-  }
-  return (
-    <Loadable {...stateOf(flags)}>
-      <div className="settings-form">
-        <h2>{L("مفاتيح الميزات", "Feature flags")}</h2>
-        {flags.data?.items?.map((f) => (
-          <label className="toggle-row" key={f.key}>
-            <input
-              type="checkbox"
-              checked={f.enabled}
-              onChange={() => toggle(f)}
-            />
-            <span>
-              <strong>{f.key}</strong>
-              <small>{f.description || L("بدون وصف", "No description")}</small>
-            </span>
-          </label>
-        ))}
-      </div>
-    </Loadable>
-  );
+  return <FlagsPage refresh={refresh} onChanged={() => setRefresh((x) => x + 1)} />;
 }
 // --- Admin: CMS editor (wires /admin/cms) ---------------------------------
 function AdminCmsPanel({ refresh, setRefresh }) {
@@ -9626,7 +9638,7 @@ function adminNavGroups(L, t) {
     ],
     [
       L("النمو والمحتوى", "Growth & CMS"),
-      [["offers", t.offers], ["perks", L("مزايا الأعضاء", "Member perks")], ["cms", L("المحتوى", "CMS")], ["flags", L("الميزات", "Feature flags")]],
+      [["offers", t.offers], ["perks", L("مزايا الأعضاء", "Member perks")], ["cms", L("المحتوى", "CMS")], ["flags", L("الميزات", "Feature flags")], ["broadcasts", L("الرسائل الجماعية", "Broadcasts")]],
     ],
     [
       L("الأمان والتشغيل", "Security & ops"),
@@ -9636,6 +9648,9 @@ function adminNavGroups(L, t) {
         ["roles", L("الأدوار", "Roles")],
         ["audit", L("سجل التدقيق", "Audit log")],
         ["exports", L("التصدير", "Exports")],
+        ["backups", L("النسخ الاحتياطية", "Backups")],
+        ["logs", L("سجل الأخطاء", "Error log")],
+        ["eventsummary", L("أحداث المنتج", "Product events")],
       ],
     ],
     [L("الإعدادات", "Settings"), [["settings", L("إعدادات الموقع", "Site settings")]]],
@@ -10676,7 +10691,9 @@ function Explore() {
 }
 function InfoPage({ type }) {
   const [t, L] = useText();
-  const { platform } = useApp();
+  const { platform, site, lang } = useApp();
+  // Terms and privacy text saved in admin Settings replaces the built-in paragraph.
+  const legal = type === "terms" || type === "privacy" ? legalParagraphs(pickText(site?.legal?.[type], lang)) : [];
   // From /platform-config (server EVENTS_ENABLED); unknown counts as off.
   const eventsOn = platform.eventsEnabled === true;
   const map = {
@@ -10763,7 +10780,7 @@ function InfoPage({ type }) {
         }
       />
       <div className="wrap info-content">
-        <p>{map[2]}</p>
+        {legal.length ? legal.map((p, i) => <p key={i} className="legal-paragraph">{p}</p>) : <p>{map[2]}</p>}
         {type === "privacy" && (
           <section id="event-logging" aria-labelledby="event-logging-title" data-testid="event-logging">
             <h2 id="event-logging-title">{L("تسجيل الاستخدام", "Usage logging")}</h2>
@@ -11357,13 +11374,24 @@ function VerifyEmailPage() {
 // Site-wide notice managed in Admin → CMS (key: site_announcement, published).
 // Rendered as plain text (never HTML), so CMS content can't inject markup.
 function AnnouncementBanner() {
-  const { platform } = useApp();
-  const text = platform.content?.site_announcement;
-  if (!text) return null;
+  const { platform, site, lang } = useApp();
+  // The banner saved in admin Settings (already limited to its dates by the
+  // server) wins; the CMS notice is the fallback, as before.
+  const banner = bannerFor(site, platform.content?.site_announcement, lang);
+  if (!banner) return null;
+  const body = <span>{banner.text}</span>;
   return (
-    <div className="announcement-banner" role="status">
+    <div className={`announcement-banner announcement-${banner.level}`} role="status">
       <Info size={16} />
-      <span>{text}</span>
+      {!banner.link ? (
+        body
+      ) : banner.link.startsWith("/") ? (
+        <Link to={banner.link}>{body}</Link>
+      ) : (
+        <a href={banner.link} target="_blank" rel="noopener noreferrer">
+          {body}
+        </a>
+      )}
     </div>
   );
 }
@@ -11423,8 +11451,8 @@ function RouteFrame({ children, protectedRoute = false }) {
 }
 function RouteMeta() {
   const { pathname } = useLocation(),
-    { lang } = useApp();
-  useDocumentMeta({ ...metaFor(pathname, lang), pathname });
+    { lang, site } = useApp();
+  useDocumentMeta({ ...metaFor(pathname, lang), pathname, site, lang });
   return null;
 }
 
@@ -12505,6 +12533,7 @@ configureAdmin({ useApp, useText, Empty, AdminTabContent, AdminPalette, adminNav
 createRoot(document.getElementById("root")).render(
   <Router>
     <AppProvider>
+      <ImpersonationBanner />
       <AppErrorBoundary>
         <RouteApp />
       </AppErrorBoundary>
