@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { siteMetaFor } from "../siteSettings.js";
 
 const SUFFIX = "USAM Communities";
 
@@ -21,20 +22,26 @@ const grab = () => ({
   ogTitle: document.head.querySelector('meta[property="og:title"]')?.getAttribute("content") || "",
 });
 
-export function useDocumentMeta({ title, description, pathname }) {
+// `site` (public site settings) and `lang` are optional: a saved site name or
+// SEO text replaces the built-in default for that language; unsaved = as before.
+export function useDocumentMeta({ title, description, pathname, site, lang }) {
   useEffect(() => {
     if (!defaults) defaults = grab();
+    const saved = siteMetaFor(site, lang);
+    const suffix = saved.name || SUFFIX;
     if (!title) {
-      document.title = defaults.title;
-      setMeta('meta[name="description"]', { tag: "meta", attrs: { name: "description" }, valueAttr: "content" }, defaults.description);
-      setMeta('meta[property="og:title"]', { tag: "meta", attrs: { property: "og:title" }, valueAttr: "content" }, defaults.ogTitle);
-      setMeta('meta[property="og:description"]', { tag: "meta", attrs: { property: "og:description" }, valueAttr: "content" }, defaults.description);
+      const pageTitle = saved.title || saved.name || defaults.title;
+      const pageDescription = saved.description || defaults.description;
+      document.title = pageTitle;
+      setMeta('meta[name="description"]', { tag: "meta", attrs: { name: "description" }, valueAttr: "content" }, pageDescription);
+      setMeta('meta[property="og:title"]', { tag: "meta", attrs: { property: "og:title" }, valueAttr: "content" }, saved.title || saved.name || defaults.ogTitle);
+      setMeta('meta[property="og:description"]', { tag: "meta", attrs: { property: "og:description" }, valueAttr: "content" }, pageDescription);
       const home = window.location.origin + (pathname || window.location.pathname);
       setMeta('link[rel="canonical"]', { tag: "link", attrs: { rel: "canonical" }, valueAttr: "href" }, home);
       setMeta('meta[property="og:url"]', { tag: "meta", attrs: { property: "og:url" }, valueAttr: "content" }, home);
       return;
     }
-    const full = `${title} · ${SUFFIX}`;
+    const full = `${title} · ${suffix}`;
     document.title = full;
     setMeta('meta[name="description"]', { tag: "meta", attrs: { name: "description" }, valueAttr: "content" }, description || "");
     setMeta('meta[property="og:title"]', { tag: "meta", attrs: { property: "og:title" }, valueAttr: "content" }, full);
@@ -42,7 +49,7 @@ export function useDocumentMeta({ title, description, pathname }) {
     const url = window.location.origin + (pathname || window.location.pathname);
     setMeta('link[rel="canonical"]', { tag: "link", attrs: { rel: "canonical" }, valueAttr: "href" }, url);
     setMeta('meta[property="og:url"]', { tag: "meta", attrs: { property: "og:url" }, valueAttr: "content" }, url);
-  }, [title, description, pathname]);
+  }, [title, description, pathname, site, lang]);
 }
 
 const PAGES = {
