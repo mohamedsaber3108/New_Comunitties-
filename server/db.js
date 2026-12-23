@@ -226,6 +226,13 @@ export const Community = sequelize.define("Community", {
   descriptionEn: DataTypes.TEXT,
   accent: DataTypes.STRING(16),
   isOfficial: { type: DataTypes.BOOLEAN, defaultValue: true },
+  // Admin community management (migration 0020): rules text, cover image (a
+  // MediaAsset id), visibility and archive. archivedAt null = active.
+  rulesAr: DataTypes.TEXT,
+  rulesEn: DataTypes.TEXT,
+  coverAssetId: { type: DataTypes.UUID, allowNull: true },
+  visibility: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "public" },
+  archivedAt: { type: DataTypes.DATE, allowNull: true },
 });
 export const Membership = sequelize.define(
   "Membership",
@@ -236,9 +243,11 @@ export const Post = sequelize.define("Post", {
   ...common,
   body: { type: DataTypes.TEXT, allowNull: false },
   status: {
-    type: DataTypes.ENUM("published", "hidden"),
+    type: DataTypes.ENUM("published", "hidden", "held", "deleted"),
     defaultValue: "published",
   },
+  // Content rule (migration 0020) that flagged this post; null = none.
+  flaggedRuleId: { type: DataTypes.UUID, allowNull: true },
   // Pinned posts (item 14): set while a moderator keeps the post at the top
   // of its community feed. NULL = not pinned.
   pinnedAt: { type: DataTypes.DATE, allowNull: true },
@@ -266,6 +275,9 @@ export const MediaAsset = sequelize.define(
 export const Comment = sequelize.define("Comment", {
   ...common,
   body: { type: DataTypes.TEXT, allowNull: false },
+  // published | hidden | held | deleted (migration 0020).
+  status: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "published" },
+  flaggedRuleId: { type: DataTypes.UUID, allowNull: true },
 });
 export const Reaction = sequelize.define(
   "Reaction",
@@ -579,6 +591,31 @@ export const UserTag = sequelize.define(
   "UserTag",
   { ...common },
   { indexes: [{ unique: true, fields: ["UserId", "TagId"] }, { fields: ["TagId"] }] },
+);
+// Per-community roles (ADM-06b, migration 0020): owner or moderator of ONE
+// community. Site staff roles stay on User.role.
+export const COMMUNITY_ROLES = ["owner", "moderator"];
+export const CommunityRole = sequelize.define(
+  "CommunityRole",
+  {
+    ...common,
+    role: { type: DataTypes.STRING(16), allowNull: false },
+    grantedBy: { type: DataTypes.UUID, allowNull: true },
+  },
+  { indexes: [{ unique: true, fields: ["communityId", "userId"] }, { fields: ["userId"] }] },
+);
+// Keyword / link filter rules for new posts and comments (migration 0020).
+export const ContentRule = sequelize.define(
+  "ContentRule",
+  {
+    ...common,
+    kind: { type: DataTypes.STRING(16), allowNull: false },
+    pattern: { type: DataTypes.STRING(200), allowNull: false },
+    language: { type: DataTypes.STRING(4), allowNull: false, defaultValue: "any" },
+    action: { type: DataTypes.STRING(8), allowNull: false },
+    createdBy: { type: DataTypes.UUID, allowNull: true },
+  },
+  { indexes: [{ fields: ["kind"] }] },
 );
 export const ContactRequest = sequelize.define("ContactRequest", {
   ...common,
@@ -1044,6 +1081,8 @@ UserTag.belongsTo(User, { foreignKey: { name: "UserId", allowNull: false }, onDe
 UserTag.belongsTo(Tag, { foreignKey: { name: "TagId", allowNull: false }, onDelete: "CASCADE" });
 User.hasMany(UserTag, { foreignKey: "UserId", onDelete: "CASCADE", hooks: true });
 Tag.hasMany(UserTag, { foreignKey: "TagId", onDelete: "CASCADE", hooks: true });
+CommunityRole.belongsTo(Community, { foreignKey: { name: "communityId", allowNull: false }, onDelete: "CASCADE" });
+CommunityRole.belongsTo(User, { foreignKey: { name: "userId", allowNull: false }, onDelete: "CASCADE" });
 ModerationAction.belongsTo(User);
 ModerationAction.belongsTo(Community);
 ModerationAction.hasOne(ModerationAppeal);
