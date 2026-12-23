@@ -66,6 +66,14 @@ if [ "$(cat ~/communities-rollback.txt)" = 508c13f861a38c966fc8849a7223be28d5dc3
 ```
 No migration runs in this release, so undo needs no database step.
 
+## After any deploy: compression check
+
+The app serves its JS, CSS and HTML precompressed (brotli, then gzip). Run on any computer (it only reads the public site; take the file name from the page):
+```bash
+A=$(curl -s https://communities.usamif.com/ | grep -o '/assets/index-[A-Za-z0-9_-]*\.js' | head -1); curl -sI -H 'Accept-Encoding: br' "https://communities.usamif.com$A" | grep -i -E '^(content-encoding|vary|content-length)'; curl -sI -H 'Accept-Encoding: gzip' "https://communities.usamif.com$A" | grep -i '^content-encoding' # done
+```
+You should see `content-encoding: br` (and `vary: Accept-Encoding`), then `content-encoding: gzip`. If no `content-encoding` line shows, the build has no .br/.gz files: re-run `npm run build:ec2` (it writes them) and restart `usam-communities`.
+
 ## Later release: polls in posts
 
 Needs migration `0016_polls` (new tables Polls, PollOptions, PollVotes; additive). No env switch and no new package. Optional: `RATE_LIMIT_POLL_VOTE_PER_10MIN` (default 30). Details: `docs/POLLS.md`.
