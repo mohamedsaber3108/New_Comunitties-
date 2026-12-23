@@ -2,7 +2,15 @@
 .auth-back {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--space-4);
+}
+.auth-back > * {
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .auth-back {
+    gap: var(--space-3);
+  }
 }
 .auth-back-btn {
   background: none;
@@ -18,6 +26,6 @@
 .auth-signed-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 24px;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
 }

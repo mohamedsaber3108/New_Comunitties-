@@ -4,6 +4,7 @@ import { motionTokens, readDeviceTier } from "../motion/index.js";
 import { Link } from "react-router-dom";
 import { SplitWords, countWords } from "./SplitWords.jsx";
 import { usePointerParallax } from "./usePointerParallax.js";
+import { ICON } from "../styles/icons.js";
 
 // Landing hero, Act 1: "One space, four pathways".
 // The hero is the intro: it plays once on load (about 1.6 s), never blocks
@@ -175,7 +176,7 @@ export function HeroScene({ L, eyebrow, lines, body, foot, logo, pathways, prima
                 <li key={p.slug} className={`hero-card-slot ${SPOTS[i].card}`} style={{ "--t": i, "--depth": 1 - i * 0.18 }}>
                   <Link className={`hero-card tone-${p.color}`} to={`/communities/${p.slug}`} data-cursor="view" data-cursor-label={L("افتح", "Open")}>
                     <span className="hero-card-icon" aria-hidden="true">
-                      <Icon size={18} />
+                      <Icon size={ICON.sm} />
                     </span>
                     <span className="hero-card-text">
                       <span className="hero-card-name">{p.name}</span>

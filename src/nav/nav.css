@@ -27,7 +27,7 @@ body {
 .nav-more-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-1);
   border: 0;
   background: transparent;
   padding: 0;
@@ -64,10 +64,10 @@ body {
 .avatar-menu-out {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
-  padding: 10px 12px;
-  font-size: 14px;
+  padding: 10px var(--space-3);
+  font-size: var(--fs-14);
   font-weight: 700;
   color: var(--muted);
   background: transparent;
@@ -91,10 +91,10 @@ body {
   cursor: pointer;
 }
 .header-signin {
-  font-size: 14px;
+  font-size: var(--fs-14);
   font-weight: 700;
   color: var(--ink);
-  padding: 8px 10px;
+  padding: var(--space-2) 10px;
   white-space: nowrap;
 }
 .header-signin:hover {
@@ -106,7 +106,7 @@ body {
 }
 .mobile-nav-pinned {
   display: flex;
-  gap: 12px;
+  gap: var(--space-3);
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
@@ -117,12 +117,12 @@ body {
   text-align: center;
 }
 .mobile-nav-group {
-  margin-top: 8px;
+  margin-top: var(--space-2);
 }
 .mobile-nav-group-title {
   display: block;
-  padding: 10px 12px 2px;
-  font-size: 12px;
+  padding: 10px var(--space-3) 2px;
+  font-size: var(--fs-12);
   font-weight: 800;
   letter-spacing: 0.04em;
   color: var(--muted);
@@ -143,7 +143,7 @@ body {
     flex-direction: column;
     top: 84px;
     bottom: 0;
-    padding: 12px 24px 16px;
+    padding: var(--space-3) var(--space-5) var(--space-4);
     overflow-y: auto;
     box-shadow: none;
   }
@@ -154,7 +154,7 @@ body {
   .mobile-nav-links > a,
   .mobile-nav-group > a {
     display: block;
-    padding: 14px 12px;
+    padding: 14px var(--space-3);
     font-weight: 700;
     border-bottom: 1px solid var(--line);
   }
@@ -162,7 +162,7 @@ body {
     position: sticky;
     bottom: 0;
     background: var(--surface);
-    padding-block: 14px 4px;
+    padding-block: 14px var(--space-1);
   }
 }
 @media (max-width: 800px) {
