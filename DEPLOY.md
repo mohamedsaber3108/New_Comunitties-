@@ -73,3 +73,7 @@ Needs migration `0016_polls` (new tables Polls, PollOptions, PollVotes; additive
 ## Later release: security fixes S1-S6
 
 No migration. The app now listens on 127.0.0.1 by default (set `HOST` to change); checked: nginx upstreams, health checks and `install-alongside.sh` all use 127.0.0.1 (live port 3101), so the live deploy is unaffected. New optional `RATE_LIMIT_SIGNUP_PER_IP_HOUR` (default 10). Google sign-in no longer links an unverified local account; a locked account now answers like a wrong password (`invalid_credentials`).
+
+## Note: REQUIRE_ADMIN_MFA (spec 7.16)
+
+Before release, an owner decision: keep `REQUIRE_ADMIN_MFA=true` in the live env file only after every staff account has enrolled two-factor (the new step-up actions need it); this branch does not change any live env.

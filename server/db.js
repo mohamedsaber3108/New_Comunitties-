@@ -140,6 +140,8 @@ export const User = sequelize.define("User", {
   deletedAt: { type: DataTypes.DATE },
   purgedAt: { type: DataTypes.DATE },
   suspendedAt: { type: DataTypes.DATE },
+  // Set by an admin ban (migration 0022). A banned account is also status "suspended".
+  bannedAt: { type: DataTypes.DATE },
   suspensionReason: { type: DataTypes.STRING(400), defaultValue: "" },
   // --- Security tracking -----------------------------------------------
   lastLoginAt: { type: DataTypes.DATE },
@@ -174,6 +176,8 @@ export const Session = sequelize.define("Session", {
   userAgent: { type: DataTypes.STRING(400), defaultValue: "" },
   lastSeenAt: { type: DataTypes.DATE },
   revokedAt: { type: DataTypes.DATE },
+  // Admin id when an admin is impersonating this user: read-only, 15 minutes (migration 0022).
+  impersonatedById: { type: DataTypes.UUID },
 });
 // -------------------------------------------------------------------------
 // Identity tokens: email verification + password reset.
@@ -799,7 +803,7 @@ export const ApprovalRequest = sequelize.define(
   {
     ...common,
     action: {
-      type: DataTypes.ENUM("activate_subscription", "refund_payment", "comp_plan"),
+      type: DataTypes.ENUM("activate_subscription", "refund_payment", "comp_plan", "restore_user", "purge_user", "impersonate_staff", "bulk_users"),
       allowNull: false,
     },
     targetType: { type: DataTypes.STRING(40), allowNull: false },

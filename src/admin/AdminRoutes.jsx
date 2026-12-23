@@ -22,6 +22,15 @@ const TabSection = lazy(() => import("./sections/TabBody.jsx"));
 const PAGE = {
   settings: lazy(() => import("./sections/SettingsSection.jsx")),
   userDetail: lazy(() => import("./sections/UserDetailSection.jsx")),
+  users: lazy(() => import("./users/UsersList.jsx")),
+  communities: lazy(() => import("./communities/CommunitiesList.jsx")),
+  communityForm: lazy(() => import("./communities/CommunityForm.jsx")),
+  contentqueue: lazy(() => import("./communities/ContentQueue.jsx")),
+  contentrules: lazy(() => import("./communities/ContentRules.jsx")),
+  plans: lazy(() => import("./billing/PlansPage.jsx")),
+  subscriptions: lazy(() => import("./billing/SubscriptionsPage.jsx")),
+  payments: lazy(() => import("./billing/PaymentsPage.jsx")),
+  revenue: lazy(() => import("./billing/RevenuePage.jsx")),
 };
 
 function Fallback() {
@@ -35,14 +44,15 @@ function Fallback() {
 }
 
 // Section guard: below the minimum role, go to the role's default section.
-function Page({ tabKey, detail }) {
-  const { useApp } = adminDeps();
+function Page({ tabKey, detail, crumb }) {
+  const { useApp, useText } = adminDeps();
   const { user } = useApp();
+  const [, L] = useText();
   const navigate = useNavigate();
   if (!canAccess(user.role, tabKey)) return <Navigate to={pathFor(defaultKey(user.role))} replace />;
-  const Body = detail ? PAGE.userDetail : tabKey === "settings" ? PAGE.settings : TabSection;
+  const Body = detail ? PAGE[detail === true ? "userDetail" : detail] : PAGE[tabKey] || TabSection;
   return (
-    <AdminShell user={user} tabKey={tabKey}>
+    <AdminShell user={user} tabKey={tabKey} extraTrail={crumb ? [crumb(L)] : undefined}>
       <Suspense fallback={<Fallback />}>
         <Body tab={tabKey} setTab={(k) => canAccess(user.role, k) && navigate(pathFor(k))} />
       </Suspense>
@@ -72,6 +82,8 @@ export function AdminRoutes() {
         ),
       )}
       <Route path="users/:id" element={<Page tabKey="users" detail />} />
+      <Route path="communities/new" element={<Page key="comm-new" tabKey="communities" detail="communityForm" crumb={(L) => L("مجتمع جديد", "New community")} />} />
+      <Route path="communities/:id" element={<Page key="comm-edit" tabKey="communities" detail="communityForm" crumb={(L) => L("تعديل المجتمع", "Edit community")} />} />
       <Route path="*" element={<Navigate to={pathFor(defaultKey(user.role))} replace />} />
     </Routes>
   );

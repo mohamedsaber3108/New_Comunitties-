@@ -81,6 +81,7 @@ test("admin routes: signed-out 401, members 403, moderators cannot manage commun
     ["GET", `/admin/communities/${A.id}/roles`],
     ["GET", "/admin/content-rules"],
     ["POST", "/admin/content-rules"],
+    ["POST", "/admin/content-rules/test"],
     ["GET", "/admin/content"],
     ["POST", "/admin/content/bulk"],
   ];
@@ -352,6 +353,23 @@ test("rules: admin CRUD, validation, duplicates, audit", async () => {
   assert.equal((await req(`/admin/content-rules/${r.body.item.id}`, "DELETE", undefined, c.adm)).status, 200);
   assert.equal(await ContentRule.count(), 0);
   assert.ok(await AuditLog.findOne({ where: { action: "delete_content_rule", subjectId: r.body.item.id } }));
+});
+
+test("rule test box: reports the decision and matching rules without saving anything", async () => {
+  const mk = (b) => req("/admin/content-rules", "POST", b, c.adm);
+  await mk({ kind: "keyword", pattern: "freecash", action: "flag" });
+  await mk({ kind: "link-domain", pattern: "shady-test.example", action: "hold" });
+  const t = (text) => req("/admin/content-rules/test", "POST", { text }, c.adm);
+  const none = await t("hello there");
+  assert.equal(none.status, 200);
+  assert.equal(none.body.decision, null);
+  assert.equal(none.body.matches.length, 0);
+  assert.equal((await t("get FreeCash now")).body.decision, "flag");
+  const both = await t("freecash at https://www.shady-test.example/x");
+  assert.equal(both.body.decision, "hold");
+  assert.equal(both.body.matches.length, 2);
+  assert.equal((await req("/admin/content-rules/test", "POST", { text: "  " }, c.adm)).body.error, "invalid_text");
+  await ContentRule.destroy({ where: {} });
 });
 
 test("rule matching: Arabic variants, tashkeel, tatweel, links, word boundaries (pure)", () => {

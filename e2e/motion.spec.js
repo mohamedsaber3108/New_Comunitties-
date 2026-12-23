@@ -100,8 +100,9 @@ test("side panel slides from the inline end, mirrored in Arabic; drawer curve; r
     await makeAdmin(email, "admin");
     // Sign-up runs in English (its labels); then switch to the test language.
     await ctx.addInitScript((l) => localStorage.setItem("usam-lang", l), lang);
-    await page.goto("/admin?tab=subscriptions");
-    await page.locator(".admin-row", { hasText: memail }).locator("button").first().click();
+    await page.goto("/admin/billing");
+    // The member's pending-payment row: its last button is "Request activation".
+    await page.locator("tbody tr", { hasText: "Motion Member" }).first().locator("button").last().click();
     const form = page.locator(".perk-apply-panel > form");
     const scrim = page.locator(".perk-apply-panel > .perk-panel-scrim");
     await expect(form).toBeVisible();

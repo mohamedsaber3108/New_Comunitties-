@@ -231,8 +231,8 @@ test.describe.serial("roles in the real UI", () => {
       await expect(page.getByRole("tab", { name: tab, exact: true })).toBeVisible();
     }
     await page.getByRole("tab", { name: "Plans", exact: true }).click();
-    await expect(page.getByText("Plans & pricing")).toBeVisible();
-    await expect(page.getByText("Prices and benefits are stored in the database")).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/billing\/plans/);
+    await expect(page.getByRole("heading", { name: "Plans", exact: true }).first()).toBeVisible();
   });
 
   test("a moderator only gets the reports queue", async ({ page }) => {

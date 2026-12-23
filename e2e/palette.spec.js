@@ -92,7 +92,7 @@ test("a moderator is not offered Exports; only the tabs the role can open", asyn
     await page.keyboard.press("Control+k");
     const dialog = page.getByRole("dialog", { name: "Admin quick jump" });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole("option")).toHaveText([/Reports/, /Moderation/]);
+    await expect(dialog.getByRole("option")).toHaveText([/Content queue/, /Reports/, /Moderation/]);
     await dialog.getByRole("combobox").fill("export");
     await expect(dialog.getByRole("option")).toHaveCount(0);
     await expect(dialog.getByRole("status")).toBeVisible();

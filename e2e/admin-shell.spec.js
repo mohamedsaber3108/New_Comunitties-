@@ -69,14 +69,14 @@ test("an admin sees the groups, not the super-admin sections; deep links and bre
   await page.goto("/admin/ops/audit");
   await selected(page, "Audit log");
   await page.goto("/admin/communities");
-  await selected(page, "Groups & rooms");
+  await selected(page, "Communities");
   await page.goto("/admin/users/abc123");
-  await expect(page.getByText("User page coming soon")).toBeVisible();
+  await expect(page.getByText("We could not find this user")).toBeVisible();
   await selected(page, "Users");
 
   // Old links redirect; a super-admin URL sends an admin back to Overview.
   await page.goto("/admin?tab=hubcontent");
-  await expect(page).toHaveURL(/\/admin\/content$/);
+  await expect(page).toHaveURL(/\/admin\/content\/pages$/);
   await selected(page, "Page content");
   await page.goto("/admin?tab=nope");
   await expect(page).toHaveURL(/\/admin$/);
@@ -100,11 +100,11 @@ test("a super admin also sees Exports and Settings", async ({ browser }) => {
   await ctx.close();
 });
 
-test("a moderator is limited to Reports and Moderation in the guard", async ({ browser }) => {
+test("a moderator is limited to the content queue, Reports and Moderation in the guard", async ({ browser }) => {
   const { ctx, page } = await person(browser, "moderator");
   await page.goto("/admin");
   await expect(page).toHaveURL(/\/admin\/content\/reports$/);
-  await expect(sections(page).getByRole("tab")).toHaveCount(2);
+  await expect(sections(page).getByRole("tab")).toHaveCount(3);
   for (const path of ["/admin/billing/plans", "/admin/users", "/admin?tab=audit", "/admin/settings"]) {
     await page.goto(path);
     await expect(page).toHaveURL(/\/admin\/content\/reports$/);

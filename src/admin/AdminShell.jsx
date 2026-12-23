@@ -28,7 +28,7 @@ function AdminBreadcrumb({ trail }) {
   );
 }
 
-export function AdminShell({ user, tabKey, children }) {
+export function AdminShell({ user, tabKey, extraTrail = [], children }) {
   const { useText, Tabs, AdminPalette, adminNavGroups, visibleAdminGroups } = adminDeps();
   const [t, L] = useText();
   const navigate = useNavigate();
@@ -92,7 +92,7 @@ export function AdminShell({ user, tabKey, children }) {
           </nav>
         </aside>
         <div className="admin-main">
-          <AdminBreadcrumb trail={[current?.[0], sectionName].filter(Boolean)} />
+          <AdminBreadcrumb trail={[current?.[0], sectionName, ...extraTrail].filter(Boolean)} />
           <div className="app-heading">
             <div>
               <span className="eyebrow">

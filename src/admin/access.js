@@ -17,12 +17,15 @@ export const ADMIN_SECTIONS = [
   { key: "mentors", path: "/admin/people/mentors", group: "people", min: "admin" },
   { key: "organizations", path: "/admin/people/organizations", group: "people", min: "admin" },
   { key: "contact", path: "/admin/people/contact", group: "people", min: "admin" },
-  { key: "content", path: "/admin/communities", group: "communities", min: "admin" },
+  { key: "communities", path: "/admin/communities", group: "communities", min: "admin" },
+  { key: "content", path: "/admin/communities/groups", group: "communities", min: "admin" },
   { key: "challenges", path: "/admin/communities/challenges", group: "communities", min: "admin" },
   { key: "events", path: "/admin/communities/events", group: "communities", min: "admin" },
   { key: "checkin", path: "/admin/communities/checkin", group: "communities", min: "admin" },
   { key: "workflows", path: "/admin/communities/workflows", group: "communities", min: "admin" },
-  { key: "hubcontent", path: "/admin/content", group: "content", min: "admin" },
+  { key: "contentqueue", path: "/admin/content", group: "content", min: "moderator" },
+  { key: "contentrules", path: "/admin/content/rules", group: "content", min: "admin" },
+  { key: "hubcontent", path: "/admin/content/pages", group: "content", min: "admin" },
   { key: "reports", path: "/admin/content/reports", group: "content", min: "moderator" },
   { key: "moderation", path: "/admin/content/moderation", group: "content", min: "moderator" },
   { key: "subscriptions", path: "/admin/billing", group: "billing", min: "admin" },
@@ -30,6 +33,7 @@ export const ADMIN_SECTIONS = [
   { key: "approvals", path: "/admin/billing/approvals", group: "billing", min: "admin" },
   { key: "plans", path: "/admin/billing/plans", group: "billing", min: "admin" },
   { key: "coupons", path: "/admin/billing/coupons", group: "billing", min: "admin" },
+  { key: "revenue", path: "/admin/billing/revenue", group: "billing", min: "admin" },
   { key: "offers", path: "/admin/growth/offers", group: "growth", min: "admin" },
   { key: "perks", path: "/admin/growth/perks", group: "growth", min: "admin" },
   { key: "cms", path: "/admin/growth/cms", group: "growth", min: "admin" },
@@ -43,7 +47,7 @@ export const ADMIN_SECTIONS = [
 ];
 
 // Page routes that are not tabs (the user detail page).
-export const ADMIN_EXTRA_PATHS = ["/admin/users/:id"];
+export const ADMIN_EXTRA_PATHS = ["/admin/users/:id", "/admin/communities/new", "/admin/communities/:id"];
 
 // Every admin URL pattern (src/routePaths.js reads this for the server).
 export const ADMIN_PATHS = [...ADMIN_SECTIONS.map((s) => s.path), ...ADMIN_EXTRA_PATHS];

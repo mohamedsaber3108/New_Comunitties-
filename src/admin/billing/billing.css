@@ -1,0 +1,44 @@
+/* Billing admin pages. Logical properties only, so Arabic (RTL) works. */
+.bill-page { display: grid; gap: 16px; }
+.bill-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.bill-back { display: inline-flex; align-items: center; gap: 6px; }
+.bill-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bill-filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.bill-filters label, .bill-form label { display: grid; gap: 4px; font-size: 14px; }
+.bill-filters input, .bill-filters select, .bill-form input, .bill-form select, .bill-form textarea { min-height: 40px; max-width: 100%; }
+.bill-form { display: grid; gap: 12px; }
+.bill-form .bill-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.bill-form .bill-row > label { flex: 1 1 140px; }
+.bill-dialog-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.bill-note { background: var(--soft); border: 1px solid var(--line); padding: 10px 12px; font-size: 14px; }
+.bill-error { color: #b42318; margin: 0; }
+.bill-notice { background: var(--soft); border: 1px solid var(--line); padding: 10px 12px; margin: 0; }
+.bill-table { width: 100%; border-collapse: collapse; background: var(--surface); }
+.bill-table th, .bill-table td { text-align: start; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.bill-table th { font-size: 13px; color: var(--muted); font-weight: 600; }
+.bill-table td.bill-num, .bill-table th.bill-num { font-variant-numeric: tabular-nums; }
+.bill-cell-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.bill-cell-actions button, .bill-cell-actions a { min-height: 36px; }
+.bill-chip { display: inline-block; padding: 2px 10px; border: 1px solid var(--line); background: var(--soft); font-size: 13px; }
+.bill-chip-active, .bill-chip-paid, .bill-chip-free { border-color: #067647; }
+.bill-chip-canceled, .bill-chip-failed, .bill-chip-expired, .bill-chip-archived { border-color: #b42318; }
+.bill-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; }
+.bill-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.bill-card { background: var(--surface); border: 1px solid var(--line); padding: 14px; }
+.bill-card strong { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.bill-card span { color: var(--muted); font-size: 13px; }
+.bill-chart { width: 100%; height: auto; background: var(--surface); border: 1px solid var(--line); }
+.bill-chart text { fill: currentColor; font-size: 11px; }
+.bill-bar-net { fill: #067647; }
+.bill-bar-refund { fill: #b42318; }
+.bill-toggle { display: inline-flex; gap: 0; }
+.bill-toggle button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.bill-sr { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 640px) {
+  .bill-table thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+  .bill-table, .bill-table tbody, .bill-table tr, .bill-table td { display: block; width: 100%; }
+  .bill-table tr { background: var(--surface); border: 1px solid var(--line); margin-block-end: 10px; padding: 6px 0; }
+  .bill-table td { display: flex; justify-content: space-between; gap: 12px; border-bottom: 0; padding: 6px 12px; }
+  .bill-table td::before { content: attr(data-label); color: var(--muted); font-size: 13px; flex: 0 0 38%; }
+  .bill-filters label, .bill-filters input, .bill-filters select { width: 100%; }
+}

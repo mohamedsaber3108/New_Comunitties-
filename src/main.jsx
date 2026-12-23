@@ -9595,6 +9595,7 @@ function adminNavGroups(L, t) {
     [
       L("المجتمعات", "Communities"),
       [
+        ["communities", L("المجتمعات", "Communities")],
         ["content", L("المجموعات والغرف", "Groups & rooms")],
         ["challenges", L("التحديات", "Challenges")],
         ["events", t.events],
@@ -9604,7 +9605,13 @@ function adminNavGroups(L, t) {
     ],
     [
       L("المحتوى والإشراف", "Content & moderation"),
-      [["reports", L("البلاغات", "Reports")], ["moderation", L("الكتم والحظر", "Moderation")], ["hubcontent", L("محتوى الصفحات", "Page content")]],
+      [
+        ["contentqueue", L("قائمة المحتوى", "Content queue")],
+        ["reports", L("البلاغات", "Reports")],
+        ["moderation", L("الكتم والحظر", "Moderation")],
+        ["contentrules", L("قواعد المحتوى", "Content rules")],
+        ["hubcontent", L("محتوى الصفحات", "Page content")],
+      ],
     ],
     [
       L("الفوترة", "Billing"),
@@ -9614,6 +9621,7 @@ function adminNavGroups(L, t) {
         ["approvals", L("الموافقات", "Approvals")],
         ["plans", L("الخطط", "Plans")],
         ["coupons", L("أكواد الخصم", "Promo codes")],
+        ["revenue", L("الإيرادات", "Revenue")],
       ],
     ],
     [
@@ -12477,7 +12485,7 @@ function MentorshipPage() {
 }
 const Router = PREVIEW_MODE ? HashRouter : BrowserRouter;
 // Hand the admin shell (src/admin/) the pieces that still live in this file.
-configureAdmin({ useApp, useText, Empty, AdminTabContent, AdminPalette, adminNavGroups, visibleAdminGroups, Tabs });
+configureAdmin({ useApp, useText, Empty, AdminTabContent, AdminPalette, adminNavGroups, visibleAdminGroups, Tabs, api, useData, Loadable, stateOf, AdminTagManager });
 createRoot(document.getElementById("root")).render(
   <Router>
     <AppProvider>
@@ -13159,7 +13167,7 @@ function ExperienceCatalog({ type, preview = false }) {
             {{ programs: L("البرامج", "Programs"), rooms: L("الغرف", "Rooms"), partners: L("الشركاء", "Partners") }[k]}
           </Link>
         ))}
-        <Link to="/admin/content">{L("العودة للمحرر", "Back to the editor")}</Link>
+        <Link to="/admin/content/pages">{L("العودة للمحرر", "Back to the editor")}</Link>
       </nav>
     </div>
   );
