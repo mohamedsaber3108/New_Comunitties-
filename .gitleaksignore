@@ -31,3 +31,7 @@ dea5218a4e6ab739c74b98eeaaacbde6a5d477fd:server/admin-ops.test.js:generic-api-ke
 3cf24a7292a09ffad7fe808c2ad4fee039b85d66:server/payments.test.js:generic-api-key:604
 # test fixture: idempotency key string in payments.test.js (not a secret)
 3cf24a7292a09ffad7fe808c2ad4fee039b85d66:server/payments.test.js:generic-api-key:632
+# test fixture: fake key string in the redaction tests of admin-ops.test.js (not a credential)
+721c81d4e63206f48b7496318ddb2b305de80d0d:server/admin-ops.test.js:generic-api-key:236
+# test fixture: fixed fake MFA key in admin-impersonation-guard.test.js (not a secret)
+f689a2a0385f8d9ed670e6e41e4933ab3dbf2a51:server/admin-impersonation-guard.test.js:generic-api-key:18
