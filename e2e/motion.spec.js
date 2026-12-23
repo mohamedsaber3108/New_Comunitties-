@@ -35,9 +35,15 @@ test("motion tokens load and a page change fades the page in", async ({ browser 
   await page.evaluate(() => {
     window.__noReload = true;
     window.__fades = 0;
-    document.querySelector("main#main").addEventListener("animationstart", (e) => {
-      if (e.target.id === "main" && e.animationName === "usam-fade-in") window.__fades++;
-    });
+    // On the document (capture), not on the current <main>: a page change may swap the
+    // <main> element itself (route layouts), and the new one must still fade in once.
+    document.addEventListener(
+      "animationstart",
+      (e) => {
+        if (e.target.id === "main" && e.animationName === "usam-fade-in") window.__fades++;
+      },
+      true,
+    );
   });
   await page.locator("header a[href=\"/pricing\"]").first().click();
   await expect(page).toHaveURL(/\/pricing$/);
