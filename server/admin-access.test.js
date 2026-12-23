@@ -12,9 +12,9 @@ test("members and guests have no admin sections", () => {
   assert.equal(isStaffRole("member"), false);
 });
 
-test("a moderator opens only reports and moderation", () => {
+test("a moderator opens only the content queue, reports and moderation", () => {
   const open = ADMIN_SECTIONS.filter((s) => canAccess("moderator", s.key)).map((s) => s.key);
-  assert.deepEqual(open.sort(), ["moderation", "reports"]);
+  assert.deepEqual(open.sort(), ["contentqueue", "moderation", "reports"]);
   assert.equal(defaultKey("moderator"), "reports");
 });
 
@@ -29,7 +29,7 @@ test("super_admin-only sections are hidden from admin", () => {
 
 test("old ?tab= links map to the new paths and fall back by role", () => {
   assert.equal(legacyTabPath("admin", "audit"), "/admin/ops/audit");
-  assert.equal(legacyTabPath("admin", "hubcontent"), "/admin/content");
+  assert.equal(legacyTabPath("admin", "hubcontent"), "/admin/content/pages");
   assert.equal(legacyTabPath("admin", "nope"), "/admin");
   assert.equal(legacyTabPath("admin", "exports"), "/admin");
   assert.equal(legacyTabPath("moderator", "exports"), "/admin/content/reports");
@@ -39,7 +39,7 @@ test("old ?tab= links map to the new paths and fall back by role", () => {
 
 test("every old tab key still has a section", () => {
   const old = [
-    "overview", "analytics", "health", "reports", "moderation", "contact", "mentors", "organizations", "challenges", "content", "hubcontent", "workflows",
+    "overview", "analytics", "health", "communities", "contentqueue", "contentrules", "reports", "moderation", "contact", "mentors", "organizations", "challenges", "content", "hubcontent", "workflows",
     "events", "checkin", "offers", "perks", "subscriptions", "payments", "approvals", "plans", "coupons",
     "users", "flags", "cms", "jobs", "status", "roles", "audit", "exports",
   ];

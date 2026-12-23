@@ -9595,6 +9595,7 @@ function adminNavGroups(L, t) {
     [
       L("المجتمعات", "Communities"),
       [
+        ["communities", L("المجتمعات", "Communities")],
         ["content", L("المجموعات والغرف", "Groups & rooms")],
         ["challenges", L("التحديات", "Challenges")],
         ["events", t.events],
@@ -9604,7 +9605,13 @@ function adminNavGroups(L, t) {
     ],
     [
       L("المحتوى والإشراف", "Content & moderation"),
-      [["reports", L("البلاغات", "Reports")], ["moderation", L("الكتم والحظر", "Moderation")], ["hubcontent", L("محتوى الصفحات", "Page content")]],
+      [
+        ["contentqueue", L("قائمة المحتوى", "Content queue")],
+        ["reports", L("البلاغات", "Reports")],
+        ["moderation", L("الكتم والحظر", "Moderation")],
+        ["contentrules", L("قواعد المحتوى", "Content rules")],
+        ["hubcontent", L("محتوى الصفحات", "Page content")],
+      ],
     ],
     [
       L("الفوترة", "Billing"),
@@ -13159,7 +13166,7 @@ function ExperienceCatalog({ type, preview = false }) {
             {{ programs: L("البرامج", "Programs"), rooms: L("الغرف", "Rooms"), partners: L("الشركاء", "Partners") }[k]}
           </Link>
         ))}
-        <Link to="/admin/content">{L("العودة للمحرر", "Back to the editor")}</Link>
+        <Link to="/admin/content/pages">{L("العودة للمحرر", "Back to the editor")}</Link>
       </nav>
     </div>
   );

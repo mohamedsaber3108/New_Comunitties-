@@ -11,6 +11,7 @@
 //   GET    /api/v1/admin/content                       moderator+  global queue (filters, pages)
 //   POST   /api/v1/admin/content/bulk                  moderator+  hide|unhide|delete, max 50
 //   GET/POST/PATCH/DELETE /api/v1/admin/content-rules  admin+   keyword / link rules
+//   POST   /api/v1/admin/content-rules/test            admin+   which rules a sample text would hit
 // Every write is audited with before/after, IP and request id (JSON in details).
 import { Op } from "sequelize";
 import { COMMUNITY_ROLES } from "../db.js";
@@ -385,6 +386,23 @@ export function registerAdminCommunityRoutes(app, deps) {
     try {
       const rows = await ContentRule.findAll({ order: [["createdAt", "ASC"]], limit: RULE_MAX });
       res.json({ items: rows.map(ruleView) });
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // Rule test box: which rules a sample text would hit, using the same matcher
+  // as post and comment creation. Read-only; nothing is saved or audited.
+  app.post("/api/v1/admin/content-rules/test", auth, admin, async (req, res, next) => {
+    try {
+      const text = clean(req.body?.text, 3000);
+      if (!text) return fail(res, 400, "invalid_text");
+      const rules = await ContentRule.findAll({ order: [["createdAt", "ASC"]], limit: RULE_MAX });
+      const folded = fold(text);
+      const hosts = extractHosts(text);
+      const matches = rules.filter((r) => ruleMatches(r, folded, hosts));
+      const decision = matchRules(rules, text);
+      res.json({ decision: decision?.action || null, ruleId: decision?.rule?.id || null, matches: matches.map(ruleView) });
     } catch (e) {
       next(e);
     }
