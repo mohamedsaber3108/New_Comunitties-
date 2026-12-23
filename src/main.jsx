@@ -12477,7 +12477,7 @@ function MentorshipPage() {
 }
 const Router = PREVIEW_MODE ? HashRouter : BrowserRouter;
 // Hand the admin shell (src/admin/) the pieces that still live in this file.
-configureAdmin({ useApp, useText, Empty, AdminTabContent, AdminPalette, adminNavGroups, visibleAdminGroups, Tabs });
+configureAdmin({ useApp, useText, Empty, AdminTabContent, AdminPalette, adminNavGroups, visibleAdminGroups, Tabs, api, useData, Loadable, stateOf, AdminTagManager });
 createRoot(document.getElementById("root")).render(
   <Router>
     <AppProvider>

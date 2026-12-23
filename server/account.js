@@ -191,6 +191,26 @@ export function registerAccountRoutes(app, deps) {
         const links = await UserTag.findAll({ where: { TagId: tagId }, attributes: ["UserId"] });
         where.id = { [Op.in]: links.map((l) => l.UserId) };
       }
+      // Users UI filters (additive): persona, plan code (active or free
+      // subscription), and join date range (YYYY-MM-DD, inclusive).
+      if (["launchpad", "freelancespace", "hrconnect", "studentzone"].includes(req.query.persona)) where.persona = req.query.persona;
+      if (req.query.plan !== undefined && req.query.plan !== "") {
+        const planRow = await Plan.findOne({ where: { code: String(req.query.plan).slice(0, 32) }, attributes: ["id"] });
+        const subs = planRow
+          ? await Subscription.findAll({ where: { PlanId: planRow.id, status: { [Op.in]: ["active", "free"] } }, attributes: ["UserId"] })
+          : [];
+        const ids = subs.map((x) => x.UserId);
+        where.id = where.id ? { [Op.and]: [where.id, { [Op.in]: ids }] } : { [Op.in]: ids };
+      }
+      const day = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? new Date(`${v}T00:00:00.000Z`) : null);
+      const from = day(req.query.joinFrom);
+      const to = day(req.query.joinTo);
+      if (from || to) {
+        where.createdAt = {
+          ...(from ? { [Op.gte]: from } : {}),
+          ...(to ? { [Op.lt]: new Date(to.getTime() + 86400000) } : {}),
+        };
+      }
       const { rows, count } = await User.findAndCountAll({
         where,
         order: [["createdAt", "DESC"]],
@@ -204,6 +224,7 @@ export function registerAccountRoutes(app, deps) {
           "role",
           "status",
           "emailVerified",
+          "persona",
           "isDeleted",
           "createdAt",
           "lastLoginAt",
