@@ -626,6 +626,56 @@ export const UserNote = sequelize.define(
   },
   { indexes: [{ fields: ["UserId", "createdAt"] }] },
 );
+// Admin broadcasts (migration 0024). Text is plain; the only placeholder is {{name}}.
+export const BROADCAST_STATUSES = ["draft", "scheduled", "sending", "sent", "canceled"];
+export const BROADCAST_CHANNELS = ["in_app", "email"];
+export const BroadcastTemplate = sequelize.define("BroadcastTemplate", {
+  ...common,
+  name: { type: DataTypes.STRING(120), allowNull: false },
+  subjectAr: { type: DataTypes.STRING(200), allowNull: false, defaultValue: "" },
+  subjectEn: { type: DataTypes.STRING(200), allowNull: false, defaultValue: "" },
+  bodyAr: { type: DataTypes.TEXT, allowNull: false, defaultValue: "" },
+  bodyEn: { type: DataTypes.TEXT, allowNull: false, defaultValue: "" },
+  createdBy: { type: DataTypes.UUID, allowNull: true },
+});
+export const Broadcast = sequelize.define(
+  "Broadcast",
+  {
+    ...common,
+    templateId: { type: DataTypes.UUID, allowNull: true },
+    subjectAr: { type: DataTypes.STRING(200), allowNull: false, defaultValue: "" },
+    subjectEn: { type: DataTypes.STRING(200), allowNull: false, defaultValue: "" },
+    bodyAr: { type: DataTypes.TEXT, allowNull: false, defaultValue: "" },
+    bodyEn: { type: DataTypes.TEXT, allowNull: false, defaultValue: "" },
+    segment: { type: DataTypes.TEXT, allowNull: false, defaultValue: "{}" },
+    channel: { type: DataTypes.STRING(10), allowNull: false, defaultValue: "in_app" },
+    status: { type: DataTypes.STRING(12), allowNull: false, defaultValue: "draft" },
+    scheduledAt: { type: DataTypes.DATE },
+    startedAt: { type: DataTypes.DATE },
+    completedAt: { type: DataTypes.DATE },
+    canceledAt: { type: DataTypes.DATE },
+    materializedAt: { type: DataTypes.DATE },
+    createdBy: { type: DataTypes.UUID, allowNull: false },
+    approvalId: { type: DataTypes.UUID, allowNull: true },
+    recipientCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    sentCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    skippedCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    failedCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  },
+  { indexes: [{ fields: ["status", "scheduledAt"] }, { fields: ["createdAt"] }] },
+);
+export const BroadcastRecipient = sequelize.define(
+  "BroadcastRecipient",
+  {
+    ...common,
+    BroadcastId: { type: DataTypes.UUID, allowNull: false },
+    UserId: { type: DataTypes.UUID, allowNull: false },
+    status: { type: DataTypes.STRING(10), allowNull: false, defaultValue: "pending" },
+    reason: { type: DataTypes.STRING(40) },
+    processedAt: { type: DataTypes.DATE },
+  },
+  { indexes: [{ unique: true, fields: ["BroadcastId", "UserId"] }, { fields: ["BroadcastId", "status"] }] },
+);
 // Per-community roles (ADM-06b, migration 0020): owner or moderator of ONE
 // community. Site staff roles stay on User.role.
 export const COMMUNITY_ROLES = ["owner", "moderator"];
@@ -820,7 +870,7 @@ export const ApprovalRequest = sequelize.define(
   {
     ...common,
     action: {
-      type: DataTypes.ENUM("activate_subscription", "refund_payment", "comp_plan", "restore_user", "purge_user", "impersonate_staff", "bulk_users", "restore_backup"),
+      type: DataTypes.ENUM("activate_subscription", "refund_payment", "comp_plan", "restore_user", "purge_user", "impersonate_staff", "bulk_users", "restore_backup", "send_broadcast"),
       allowNull: false,
     },
     targetType: { type: DataTypes.STRING(40), allowNull: false },
@@ -974,6 +1024,19 @@ export const FeatureFlag = sequelize.define("FeatureFlag", {
   key: { type: DataTypes.STRING(80), allowNull: false, unique: true },
   description: { type: DataTypes.STRING(240), defaultValue: "" },
   enabled: { type: DataTypes.BOOLEAN, defaultValue: false },
+  // Migration 0023: Arabic/English descriptions and targeting. roles is a JSON
+  // array of role names ([] = everyone); rolloutPercent is 0-100 (100 = all).
+  descriptionAr: { type: DataTypes.STRING(240), allowNull: false, defaultValue: "" },
+  descriptionEn: { type: DataTypes.STRING(240), allowNull: false, defaultValue: "" },
+  roles: { type: DataTypes.TEXT, allowNull: false, defaultValue: "[]" },
+  rolloutPercent: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 100 },
+});
+// Site settings (migration 0023): one row per setting, value is JSON text.
+export const SiteSetting = sequelize.define("SiteSetting", {
+  ...common,
+  key: { type: DataTypes.STRING(60), allowNull: false, unique: true },
+  value: { type: DataTypes.TEXT, allowNull: false },
+  updatedBy: { type: DataTypes.UUID, allowNull: true },
 });
 export const CmsEntry = sequelize.define(
   "CmsEntry",
