@@ -1,0 +1,74 @@
+/* USAM design tokens (launch spec section 3). Imported FIRST in src/main.jsx,
+   so every other stylesheet can use them. The full scale, with examples, is
+   in docs/DESIGN_SYSTEM.md. New CSS uses these tokens: stylelint
+   (.stylelintrc.json) refuses raw px in font-size, margin, padding and gap.
+
+   Breakpoints (CSS variables cannot be used inside @media, so these are
+   written as literal widths; use only these four):
+     560px  phone
+     800px  tablet / one-column layouts
+     1150px small laptop (header collapses to the menu below this)
+     1440px wide desktop */
+:root {
+  /* Type scale. */
+  --fs-12: 12px; /* the minimum size for any text (13px in Arabic, below) */
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-18: 18px;
+  --fs-20: 20px;
+  --fs-24: 24px;
+  --fs-30: 30px;
+  --fs-38: 38px;
+  --fs-48: 48px;
+  /* Hero H1 on the landing page and page heroes. */
+  --fs-display: clamp(40px, 4.4vw, 64px);
+  /* The one section H2 size (landing sections, CTA, pathways). */
+  --fs-h2: clamp(30px, 3.4vw, 48px);
+
+  /* Line heights. */
+  --lh-body: 1.6;
+  --lh-heading: 1.3;
+
+  /* Icon sizes. Lucide icons take them through ICON in src/styles/icons.js
+     (size prop) or through width/height in CSS. */
+  --icon-16: 16px;
+  --icon-20: 20px;
+  --icon-24: 24px;
+  --icon-32: 32px;
+  --icon-48: 48px;
+  --icon-stroke: 1.75;
+
+  /* Spacing: 4/8/12/16/24/32/48/64 only. The same values are also declared
+     in style.css (SHC-01); both keep this meaning. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+}
+
+/* Arabic: the minimum text size is 13px, so the smallest step grows by one
+   pixel. Everything that uses --fs-12 follows. */
+:root:lang(ar) {
+  --fs-12: 13px;
+}
+
+/* Line heights: style.css applies --lh-body to paragraphs and
+   --lh-heading to Arabic h1-h4 (html[lang="ar"] rule near the tour CSS). */
+
+/* Arabic letters join: never track or case-transform Arabic headings and
+   eyebrows. :root raises specificity over component rules such as
+   .hero h1 or .feature-no. */
+:root:lang(ar) :is(h1, h2, h3, h4, h5, h6, .eyebrow, .feature-no) {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* One stroke width for every Lucide icon, set once here (no per-icon
+   strokeWidth). */
+svg.lucide {
+  stroke-width: var(--icon-stroke);
+}
