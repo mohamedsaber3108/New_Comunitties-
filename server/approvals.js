@@ -117,7 +117,7 @@ export function registerApprovalRoutes(app, deps) {
   async function loadForDecision(req, res) {
     const r = await ApprovalRequest.findByPk(req.params.id);
     if (!r) return fail(res, 404, "not_found"), null;
-    if (r.action === "activate_subscription" && !hasRole(req.user, "super_admin"))
+    if (["activate_subscription", "comp_plan"].includes(r.action) && !hasRole(req.user, "super_admin"))
       return denyStaff(req, res, "super_admin_required"), null;
     if (r.requestedById === req.user.id) return denyStaff(req, res, "self_approval_forbidden", "another_admin"), null;
     if (r.status !== "pending") return fail(res, 409, "request_not_pending"), null;
@@ -157,6 +157,24 @@ export function registerApprovalRoutes(app, deps) {
       const r = await loadForDecision(req, res);
       if (!r) return;
       const note = text(req.body?.note).slice(0, 500);
+      if (r.action === "comp_plan") {
+        // Grant a paid plan free of charge (server/routes/admin-billing.js).
+        let out;
+        try {
+          await sequelize.transaction(async (t) => {
+            const [n] = await claim(r, "approved", req, note, t);
+            if (!n) throw Object.assign(new Error("request_not_pending"), { status: 409 });
+            out = await deps.compPlanExecute(r, req, t);
+            await audit(req, "approve_request", r.targetType, r.targetId, details(r, req), t);
+            await ApprovalRequest.update({ executedAt: new Date() }, { where: { id: r.id }, transaction: t });
+          });
+        } catch (e) {
+          if (e.status) return fail(res, e.status, e.message);
+          throw e;
+        }
+        await notify(out.userId, "subscription_active", "Your USAM Communities plan was updated", "/billing");
+        return res.json({ id: r.id, status: "approved", subscriptionId: out.subscriptionId, endsAt: out.endsAt });
+      }
       if (r.action === "activate_subscription") {
         let plan, userId, endsAt;
         try {
