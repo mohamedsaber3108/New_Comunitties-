@@ -197,14 +197,18 @@ export function mpgsConfigErrors(m = config.mpgs) {
       const u = new URL(m.gatewayUrl);
       const loopback = ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname);
       // Plain http is allowed only for a loopback mock outside production.
+      // Origin only: API calls and the Checkout.js URL are both built from it.
       ok =
         !u.username &&
         !u.password &&
+        u.pathname === "/" &&
+        !u.search &&
+        !u.hash &&
         (u.protocol === "https:" || (u.protocol === "http:" && loopback && process.env.NODE_ENV !== "production"));
     } catch {
       // not a URL: ok stays false and the error below is reported
     }
-    if (!ok) errors.push("MPGS_GATEWAY_URL must be a valid https URL (for example https://test-gateway.example.com).");
+    if (!ok) errors.push("MPGS_GATEWAY_URL must be a valid https URL with no path, query or hash (for example https://test-gateway.example.com).");
   }
   if (!/^\d{2,3}$/.test(String(m.apiVersion)))
     errors.push("MPGS_API_VERSION must be a number such as 100.");

@@ -97,6 +97,7 @@ import {
   emailLimiter,
   writeLimiter,
   paymentLimiter,
+  paymentReturnLimiter,
   moderationLimiter,
   hubContentLimiter,
   appealLimiter,
@@ -606,6 +607,10 @@ app.use("/api/v1/auth/login", authLimiter);
 app.use("/api/v1/auth/signup", signupIpLimiter, authLimiter);
 app.use("/api/v1/auth/resend-verification", emailLimiter);
 app.use("/api/v1/payments/checkout", paymentLimiter);
+app.use("/api/v1/payments/mpgs/return", paymentReturnLimiter);
+app.use("/api/v1/admin/payments", (req, res, next) =>
+  req.method === "POST" && /^\/[^/]+\/reconcile$/.test(req.path) ? paymentReturnLimiter(req, res, next) : next(),
+);
 // Moderation writes and member appeals (COM-ADM-07b). POST only, so the
 // lists and the member view stay on the general limits.
 const postOnly = (limiter) => (req, res, next) => (req.method === "POST" ? limiter(req, res, next) : next());
@@ -4252,7 +4257,13 @@ app.patch("/api/v1/admin/events/:id", auth, admin, async (req, res, next) => {
         });
         for (const a of attempts) {
           const out = await routeDeps.issueRefund(a, a.amountEgp - (a.refundedAmountEgp || 0), req);
-          refunds.push({ paymentAttemptId: a.id, ok: out.ok, error: out.error || null });
+          refunds.push({
+            paymentAttemptId: a.id,
+            ok: out.ok,
+            error: out.error || null,
+            // Old-provider payment: nothing was refunded; a person must do it by hand.
+            ...(out.manualRefundNeeded ? { manualRefundNeeded: true } : {}),
+          });
         }
         await PaymentAttempt.update(
           { status: "canceled" },

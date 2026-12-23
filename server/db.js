@@ -773,7 +773,7 @@ export const PaymentAttempt = sequelize.define("PaymentAttempt", {
     ),
     defaultValue: "created",
   },
-  // "mpgs" for new rows. Older rows keep "paymob" and still display.
+  // "mpgs" for new rows. Older rows keep the previous provider's name and still display.
   provider: { type: DataTypes.STRING(40), defaultValue: "mpgs" },
   providerReference: { type: DataTypes.STRING(160), unique: true },
   failureCode: DataTypes.STRING(100),

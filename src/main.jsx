@@ -2117,7 +2117,7 @@ function Auth({ mode = "login" }) {
     </div>
   );
 }
-function AppHeading({ eyebrow, title, description, action }) {
+function AppHeading({ eyebrow, title, description, action, headingRef }) {
   return (
     <div className="app-heading">
       <div>
@@ -2125,7 +2125,13 @@ function AppHeading({ eyebrow, title, description, action }) {
           <span className="eyebrow-line" />
           {eyebrow}
         </span>
-        <h1>{title}</h1>
+        {headingRef ? (
+          <h1 ref={headingRef} tabIndex={-1} style={{ outline: "none" }}>
+            {title}
+          </h1>
+        ) : (
+          <h1>{title}</h1>
+        )}
         {description && <p>{description}</p>}
       </div>
       {action}
@@ -7903,7 +7909,7 @@ function AdminPaymentsPanel() {
   const [status, setStatus] = useState("");
   const [refresh, setRefresh] = useState(0);
   const { data, loading, error, stale, updatedAt, reload } = useData(
-    `/admin/payments?page=${page}${status ? `&status=${status}` : ""}`,
+    `/admin/payments?page=${page}${status === "flagged" ? "&flagged=1" : status ? `&status=${status}` : ""}`,
     refresh,
   );
   async function refund(p, reason, amount) {
@@ -7951,6 +7957,7 @@ function AdminPaymentsPanel() {
           {["pending", "paid", "failed", "refunded", "canceled"].map((s) => (
             <option key={s} value={s}>{s}</option>
           ))}
+          <option value="flagged">{L("تحتاج مراجعة", "Needs review")}</option>
         </select>
       </label>
       <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
@@ -7961,6 +7968,11 @@ function AdminPaymentsPanel() {
                 {p.user?.name} · {p.plan?.nameEn} · {formatEgp(p.amountEgp, lang)}
               </strong>
               <p>{p.user?.email}</p>
+              {p.needsReview && (
+                <p role="note" style={{ overflowWrap: "anywhere" }}>
+                  <strong>{L("تحتاج مراجعة: قد يحتفظ البنك بمبلغ لم يُطبَّق. راجع البنك واستردّه عند الحاجة.", "Needs review: the bank may hold money that was not applied. Check the bank and refund if needed.")}</strong>
+                </p>
+              )}
               <small>
                 {p.status}
                 {p.failureCode ? ` · ${p.failureCode}` : ""}
@@ -13818,6 +13830,9 @@ function loadGatewayScript(src) {
 
 // /pay/:attemptId. Creates the gateway session through OUR server, then hands
 // the browser to the bank's secure page (Hosted Checkout).
+// A payment id is always a UUID. Anything else (for example "../../x" in a
+// crafted link) is refused before any API call is made.
+const PAY_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function PayPage() {
   const { attemptId } = useParams(),
     [, L] = useText(),
@@ -13826,9 +13841,13 @@ function PayPage() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
+    if (!PAY_ID_RE.test(String(attemptId || ""))) {
+      setState("not_found");
+      return;
+    }
     (async () => {
       try {
-        const r = await api(`/payments/checkout/${attemptId}`, { method: "POST" });
+        const r = await api(`/payments/checkout/${encodeURIComponent(attemptId)}`, { method: "POST" });
         if (r.configured === false) return setState("not_enabled");
         await loadGatewayScript(r.scriptUrl);
         window.Checkout.configure({
@@ -13883,7 +13902,7 @@ function PayPage() {
         description={L("لا نطلب ولا نخزن بيانات بطاقتك داخل هذا الموقع.", "We never ask for or store your card details on this site.")}
       />
       <div className="billing-card">
-        <div className="billing-alert" role={bad ? "alert" : "status"} aria-live="polite" data-pay-state={state}>
+        <div className="billing-alert" role={bad ? "alert" : "status"} data-pay-state={state}>
           <Info size={19} />
           <p style={{ overflowWrap: "anywhere" }}>{text}</p>
         </div>
@@ -13913,21 +13932,25 @@ function PayPage() {
 function PayReturnPage() {
   const q = new URLSearchParams(useLocation().search),
     attemptId = q.get("attempt") || "",
+    validId = PAY_ID_RE.test(attemptId),
     cancelledHint = q.get("cancelled") === "1",
     [, L] = useText(),
     [res, setRes] = useState(null),
-    [failed, setFailed] = useState(false);
+    [failed, setFailed] = useState(false),
+    headingRef = useRef(null);
   useEffect(() => {
-    if (!attemptId) return;
+    if (!validId) return;
     let stop = false,
       tries = 0,
       timer;
     const run = async () => {
       try {
-        const r = await api(`/payments/mpgs/return/${attemptId}`, { method: "POST" });
+        const r = await api(`/payments/mpgs/return/${encodeURIComponent(attemptId)}`, { method: "POST" });
         if (stop) return;
         setRes(r);
-        if (r.state === "pending" && r.configured !== false && !cancelledHint && ++tries < 10) timer = setTimeout(run, 3000);
+        // The URL (including ?cancelled=1) proves nothing: keep asking the
+        // server while the bank has not given a final answer.
+        if (r.state === "pending" && r.configured !== false && r.status !== "canceled" && ++tries < 10) timer = setTimeout(run, 3000);
       } catch {
         if (!stop) setFailed(true);
       }
@@ -13937,37 +13960,58 @@ function PayReturnPage() {
       stop = true;
       clearTimeout(timer);
     };
-  }, [attemptId, cancelledHint]);
+  }, [attemptId, validId]);
   let kind = "checking";
-  if (!attemptId || failed) kind = "error";
+  if (attemptId && !validId) kind = "not_found";
+  else if (!attemptId || failed) kind = "error";
   else if (res?.configured === false) kind = "not_enabled";
-  else if (res) kind = res.state === "paid" ? "success" : res.state === "failed" ? "failure" : res.state === "mismatch" ? "review" : cancelledHint ? "cancelled" : "pending";
+  else if (res)
+    kind =
+      res.state === "paid"
+        ? "success"
+        : res.state === "mismatch"
+          ? "review"
+          : res.state === "failed" || res.status === "canceled"
+            ? cancelledHint || res.status === "canceled"
+              ? "cancelled"
+              : "failure"
+            : cancelledHint
+              ? "cancel_check"
+              : "pending";
+  // Move focus to the result heading whenever the state changes, so a screen
+  // reader user hears the outcome and keyboard users start from it.
+  useEffect(() => {
+    if (kind !== "checking") headingRef.current?.focus();
+  }, [kind]);
   const copy = {
     checking: [L("نتأكد من الدفع…", "Confirming your payment…"), L("لحظات ونعرض لك النتيجة.", "One moment while we check with the bank.")],
     success: [L("تم الدفع بنجاح", "Payment successful"), L("تم تأكيد الدفع من البنك وتفعيل طلبك.", "The bank confirmed your payment and your request is active.")],
     failure: [L("لم تتم عملية الدفع", "Payment was not completed"), L("رفض البنك العملية ولم يُخصم أي مبلغ. يمكنك المحاولة ببطاقة أخرى.", "The bank declined the payment and nothing was charged. You can try another card.")],
-    cancelled: [L("أُلغيت عملية الدفع", "Payment cancelled"), L("لم يتم خصم أي مبلغ. يمكنك العودة وإكمال الدفع في أي وقت.", "Nothing was charged. You can go back and finish paying any time.")],
+    cancelled: [L("أُلغيت عملية الدفع", "Payment cancelled"), L("أكّد البنك أنه لم يتم خصم أي مبلغ. يمكنك البدء من جديد في أي وقت.", "The bank confirmed that nothing was charged. You can start again any time.")],
+    cancel_check: [L("نتأكد من حالة الدفع", "Checking your payment"), L("غادرتَ صفحة البنك. نتأكد من البنك إن كان قد تم أي خصم، وتتحدّث هذه الصفحة تلقائيًا.", "You left the bank's page. We are checking with the bank whether anything was charged. This page updates by itself.")],
+    not_found: [L("لم نجد طلب الدفع", "Payment request not found"), L("رابط الدفع غير صالح. راجع صفحة الفوترة لمعرفة حالة طلبك.", "This payment link is not valid. Check your billing page for the status of your request.")],
     pending: [L("الدفع قيد التأكيد", "Payment is being confirmed"), L("لم يصلنا تأكيد البنك بعد. ستتفعّل عضويتك تلقائيًا فور وصوله، ولا حاجة لإعادة الدفع.", "We have not received the bank's confirmation yet. Your request activates automatically once it arrives; do not pay again.")],
     review: [L("الدفع تحت المراجعة", "Payment under review"), L("تعذّر التحقق من الدفع تلقائيًا. إن خُصم مبلغ من بطاقتك فتواصل مع الدعم وزوّدنا برقم المرجع أدناه.", "We could not verify this payment automatically. If money left your card, contact support with the reference below.")],
     not_enabled: [L("الدفع غير مفعّل", "Payments are not enabled"), L("الدفع الإلكتروني غير مفعّل حاليًا. لم يتم خصم أي مبلغ.", "Online payment is not active right now. Nothing was charged.")],
     error: [L("تعذّر عرض النتيجة", "Could not show the result"), L("راجع صفحة الفوترة لمعرفة حالة طلبك.", "Check your billing page for the status of your request.")],
   }[kind];
   const done = res?.status === "paid" || res?.status === "refunded";
-  const retryable = ["cancelled", "pending"].includes(kind) && res?.status !== "failed";
+  // Only while we do not know yet whether the member paid and the page does not
+  // say "do not pay again": going back to the bank page is safe (same order).
+  const retryable = kind === "cancel_check" && validId;
   return (
     <div className="billing-page">
-      <AppHeading eyebrow={L("الدفع", "PAYMENT")} title={copy[0]} description={copy[1]} />
+      <AppHeading eyebrow={L("الدفع", "PAYMENT")} title={copy[0]} description={copy[1]} headingRef={headingRef} />
       <div className="billing-card">
         <div
           className="billing-alert"
-          role={["failure", "review", "error"].includes(kind) ? "alert" : "status"}
-          aria-live="polite"
+          role={["failure", "review", "error", "not_found"].includes(kind) ? "alert" : "status"}
           data-pay-result={kind}
         >
           {kind === "success" ? <BadgeCheck size={19} /> : <Info size={19} />}
           <p style={{ overflowWrap: "anywhere" }}>
             {copy[1]}
-            {attemptId && (
+            {validId && (
               <>
                 <br />
                 <small>
@@ -13989,10 +14033,10 @@ function PayReturnPage() {
           )}
           {retryable && (
             <Link className="button button-outline" to={`/pay/${attemptId}`}>
-              {L("إكمال الدفع", "Complete payment")}
+              {L("العودة إلى صفحة الدفع", "Return to the payment page")}
             </Link>
           )}
-          {kind === "failure" && (
+          {(kind === "failure" || kind === "cancelled") && (
             <Link className="button button-outline" to="/pricing">
               {L("حاول مرة أخرى", "Try again")}
             </Link>

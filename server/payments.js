@@ -31,6 +31,16 @@ import { markCouponRedeemed } from "./coupons.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PAID_OR_REFUNDED = ["paid", "refunded"];
+// failureCode values that mean "the bank may hold money we did not apply":
+// shown to admins as needing review and never cleaned up automatically.
+export const REVIEW_CODES = [
+  "captured_unapplied",
+  "captured_late_no_seat",
+  "amount_mismatch",
+  "currency_mismatch",
+  "order_id_mismatch",
+  "refunded_at_gateway",
+];
 
 // In-process queue per payment: calls for the same attempt run one after the
 // other, so a return, a notification and the reconcile job arriving together
@@ -89,6 +99,22 @@ export function registerPaymentRoutes(app, deps) {
       logger.error("payments.audit_failed", { action, error: String(e) });
     }
   }
+
+  // A payment the bank holds money for but we could not apply (wrong amount,
+  // no seat left, activation refused). Logged, audited and every admin gets an
+  // in-app alert. Never throws.
+  async function flagPayment(req, attempt, code, source, extra = {}) {
+    logger.error("payments.needs_review", { attemptId: attempt.id, code, source });
+    await auditSystem(req, "payment_needs_review", "payment_attempt", attempt.id, { code, source, ...extra });
+    try {
+      const staff = await User.findAll({ where: { role: { [Op.in]: ["admin", "super_admin"] } }, attributes: ["id"], limit: 50 });
+      for (const s of staff)
+        await notify(s.id, "payment_attention", `Payment ${attempt.id} needs review (${code}). Check the bank and refund if needed.`, "/admin/payments");
+    } catch (e) {
+      logger.warn("payments.flag_alert_failed", { error: String(e) });
+    }
+  }
+  deps.flagPayment = flagPayment;
 
   // "Initialize" an attempt: stamp the gateway order id (= our payment id) and
   // return the URL of our checkout page. The gateway session itself is created
@@ -160,6 +186,11 @@ export function registerPaymentRoutes(app, deps) {
         ? req.query.status
         : null;
       const where = status ? { status } : {};
+      // ?flagged=1: only payments the bank may hold money for that we did not apply.
+      if (req.query.flagged === "1") {
+        where.failureCode = { [Op.in]: REVIEW_CODES };
+        where.status = { [Op.ne]: "refunded" };
+      }
       const { rows, count } = await PaymentAttempt.findAndCountAll({
         where,
         include: [
@@ -178,6 +209,7 @@ export function registerPaymentRoutes(app, deps) {
           amountEgp: p.amountEgp,
           status: p.status,
           failureCode: p.failureCode,
+          needsReview: REVIEW_CODES.includes(p.failureCode) && p.status !== "refunded",
           refundedAmountEgp: p.refundedAmountEgp,
           providerTransactionId: p.providerTransactionId,
           merchantOrderId: p.merchantOrderId,
@@ -221,7 +253,9 @@ export function registerPaymentRoutes(app, deps) {
     if (!attempt) return { found: false };
     if (attempt.provider !== "mpgs") return { found: true, status: attempt.status, state: "ignored", changed: false };
     if (PAID_OR_REFUNDED.includes(attempt.status))
-      return { found: true, status: attempt.status, state: "paid", changed: false };
+      return attempt.failureCode === "captured_late_no_seat"
+        ? { found: true, status: attempt.status, state: "mismatch", reason: attempt.failureCode, changed: false }
+        : { found: true, status: attempt.status, state: "paid", changed: false };
 
     const order = await mpgs.retrieveOrder(attempt.id);
     const verdict = mpgs.assessOrder(order, {
@@ -247,10 +281,19 @@ export function registerPaymentRoutes(app, deps) {
         logger.error("payments.order_mismatch", { attemptId: attempt.id, reason: verdict.reason });
         await attempt.update({ failureCode: verdict.reason, rawResult: mpgs.summarizeOrder(order) });
         changed = true;
+        await flagPayment(req, attempt, verdict.reason, source || "unknown");
       }
     }
 
     await attempt.reload();
+    // Captured at the bank but nothing was applied (and the attempt is not
+    // paid): keep the status, flag it. Never cancel it.
+    if (verdict.state === "paid" && !changed && !PAID_OR_REFUNDED.includes(attempt.status)) {
+      if (attempt.failureCode !== "captured_unapplied") {
+        await attempt.update({ failureCode: "captured_unapplied", rawResult: mpgs.summarizeOrder(order) });
+        await flagPayment(req, attempt, "captured_unapplied", source || "unknown", { transactionId: verdict.transactionId || null });
+      }
+    }
     if (changed || attempt.status !== before)
       await auditSystem(req, `payment_${verdict.state}`, "payment_attempt", attempt.id, {
         source: source || "unknown",
@@ -261,6 +304,8 @@ export function registerPaymentRoutes(app, deps) {
 
     if (changed && verdict.state === "paid") await notifyPaid(attempt);
     if (changed && verdict.state === "failed") await notifyFailed(attempt);
+    if (verdict.state === "paid" && attempt.failureCode === "captured_late_no_seat")
+      return { found: true, status: attempt.status, state: "mismatch", reason: attempt.failureCode, changed: false };
     return { found: true, status: attempt.status, state: verdict.state, reason: verdict.reason, changed };
   }
   deps.settleAttempt = settleAttempt;
@@ -545,13 +590,22 @@ export function registerPaymentRoutes(app, deps) {
     // (comped, manual, legacy): local bookkeeping only, as before.
     const viaGateway = attempt.provider === "mpgs" && !!attempt.providerTransactionId;
     if (viaGateway && !mpgs.isConfigured()) return { ok: false, error: "payments_not_enabled" };
+    // A payment taken by the previous provider cannot be refunded from here.
+    // Nothing is booked and no "refund issued" email goes out, unless the
+    // approver confirmed the money was already returned outside the system.
+    if (attempt.provider !== "mpgs" && !opts.refundedOutsideSystem)
+      return { ok: false, error: "legacy_provider_attempt", manualRefundNeeded: true };
 
     if (!viaGateway) {
       const fresh = await PaymentAttempt.findByPk(attempt.id);
       if (!fresh || fresh.status !== "paid") return { ok: false, error: "attempt_not_refundable" };
       if (amount > fresh.amountEgp - fresh.refundedAmountEgp) return { ok: false, error: "invalid_refund_amount" };
       const applied = await applyRefund(attempt.id, amount, null);
-      await afterRefund(req, attempt, amount, applied, { providerConfirmed: false, reason });
+      await afterRefund(req, attempt, amount, applied, {
+        providerConfirmed: false,
+        reason,
+        ...(attempt.provider !== "mpgs" ? { refundedOutsideSystem: true, provider: attempt.provider } : {}),
+      });
       return { ok: true, refundedAmountEgp: applied?.refundedTotal ?? attempt.refundedAmountEgp, providerConfirmed: false };
     }
 
@@ -566,7 +620,11 @@ export function registerPaymentRoutes(app, deps) {
           where: { PaymentAttemptId: a.id, status: { [Op.in]: ["pending", "unknown", "succeeded"] } },
           transaction: t,
         });
-        const used = rows.reduce((s, r) => s + r.amountMinor, 0);
+        // Also count amounts booked locally without a refund row.
+        const used = Math.max(
+          rows.reduce((s, r) => s + r.amountMinor, 0),
+          (a.refundedAmountEgp || 0) * 100,
+        );
         if (amount * 100 > a.amountEgp * 100 - used)
           throw Object.assign(new Error("invalid_refund_amount"), { refundError: true });
         return PaymentRefund.create(
@@ -740,9 +798,10 @@ async function activateFromPayment(deps, attempt, txn) {
 // expired is still honoured (the member paid), and logged for the organiser.
 // Returns the registration on a fresh confirmation, else null.
 async function confirmTicketFromPayment(deps, attempt, txn) {
-  const { sequelize, PaymentAttempt, Registration, Event, User, notify } = deps;
+  const { sequelize, PaymentAttempt, Registration, Event, User, notify, Op } = deps;
   if (PAID_OR_REFUNDED.includes(attempt.status)) return null;
   let confirmed = null;
+  let lateNoSeat = false;
   await sequelize.transaction(async (t) => {
     const fresh = await PaymentAttempt.findByPk(attempt.id, { transaction: t, lock: t.LOCK.UPDATE });
     if (!fresh || PAID_OR_REFUNDED.includes(fresh.status)) return;
@@ -751,8 +810,34 @@ async function confirmTicketFromPayment(deps, attempt, txn) {
       lock: t.LOCK.UPDATE,
     });
     if (!reg) return;
-    if (reg.status !== "pending_payment" && reg.status !== "registered")
+    if (reg.status !== "pending_payment" && reg.status !== "registered") {
+      // The hold was released. Honour the payment only when a seat is still
+      // free and the event still runs; otherwise keep the money as a flagged,
+      // refundable payment (status paid, no ticket) and tell the admins.
+      const ev = await Event.findByPk(reg.EventId, { transaction: t });
+      const taken = await Registration.count({
+        where: {
+          EventId: reg.EventId,
+          id: { [Op.ne]: reg.id },
+          [Op.or]: [{ status: "registered" }, { status: "pending_payment", paymentExpiresAt: { [Op.gt]: new Date() } }],
+        },
+        transaction: t,
+      });
+      if (!ev || ev.status === "cancelled" || taken >= ev.capacity) {
+        await fresh.update(
+          {
+            status: "paid",
+            failureCode: "captured_late_no_seat",
+            providerTransactionId: String(txn.id || "").slice(0, 64),
+            rawResult: txn.raw || "{}",
+          },
+          { transaction: t },
+        );
+        lateNoSeat = true;
+        return;
+      }
       logger.warn("events.late_payment_honoured", { registrationId: reg.id, was: reg.status });
+    }
     const ticketCode = reg.ticketCode || crypto.randomBytes(10).toString("hex").toUpperCase();
     await reg.update(
       { status: "registered", ticketCode, paymentExpiresAt: null },
@@ -770,6 +855,7 @@ async function confirmTicketFromPayment(deps, attempt, txn) {
     await markCouponRedeemed(deps, attempt.id, t);
     confirmed = reg;
   });
+  if (lateNoSeat && deps.flagPayment) await deps.flagPayment(null, attempt, "captured_late_no_seat", "late_capture", { registrationId: attempt.RegistrationId });
   if (confirmed) {
     try {
       const [user, event] = await Promise.all([
@@ -814,6 +900,8 @@ export async function runPaymentMaintenance(d) {
         provider: "mpgs",
         status: { [Op.in]: ["created", "pending"] },
         createdAt: { [Op.lt]: new Date(Date.now() - config.mpgs.reconcileAfterMin * 60_000) },
+        // Already flagged for an admin: do not re-check them every run.
+        [Op.or]: [{ failureCode: null }, { failureCode: { [Op.notIn]: REVIEW_CODES } }],
       },
       order: [["createdAt", "ASC"]],
       limit: 20,
@@ -823,8 +911,16 @@ export async function runPaymentMaintenance(d) {
         const out = await d.settleAttempt(attempt.id, { source: "reconcile_job" });
         if (out.changed && out.state === "paid") stats.reconciled++;
         else if (out.changed && out.state === "failed") stats.reconcileFailed++;
-        else if (["created", "pending"].includes(out.status) && Date.now() - new Date(attempt.createdAt).getTime() > 24 * 3600_000) {
-          // Nothing captured after a day: the checkout expired.
+        else if (out.state === "mismatch" || (out.state === "paid" && !out.changed)) {
+          // The bank may hold money for this order. Never cancel it: settleAttempt
+          // already flagged it for the admins (failureCode, audit row, alert).
+          stats.reconcileFlagged = (stats.reconcileFlagged || 0) + 1;
+        } else if (
+          out.state === "pending" &&
+          ["created", "pending"].includes(out.status) &&
+          Date.now() - new Date(attempt.createdAt).getTime() > 24 * 3600_000
+        ) {
+          // Not captured after a day: the checkout expired.
           await PaymentAttempt.update({ status: "canceled" }, { where: { id: attempt.id, status: { [Op.in]: ["created", "pending"] } } });
           stats.reconcileExpired++;
         }
@@ -862,7 +958,14 @@ export async function runPaymentMaintenance(d) {
       await Registration.update({ status: "cancelled" }, { where: { id: { [Op.in]: ids }, status: "pending_payment" } });
       await PaymentAttempt.update(
         { status: "canceled" },
-        { where: { RegistrationId: { [Op.in]: ids }, status: { [Op.in]: ["created", "pending"] } } },
+        {
+          where: {
+            RegistrationId: { [Op.in]: ids },
+            status: { [Op.in]: ["created", "pending"] },
+            // A flagged payment (bank may hold money) is never auto-cancelled.
+            [Op.or]: [{ failureCode: null }, { failureCode: { [Op.notIn]: REVIEW_CODES } }],
+          },
+        },
       );
       stats.releasedHolds = ids.length;
     }
@@ -878,7 +981,13 @@ export async function runPaymentMaintenance(d) {
     await Subscription.update({ status: "expired" }, { where: { id: { [Op.in]: ids } } });
     await PaymentAttempt.update(
       { status: "canceled" },
-      { where: { SubscriptionId: { [Op.in]: ids }, status: { [Op.in]: ["created", "pending", "failed"] } } },
+      {
+        where: {
+          SubscriptionId: { [Op.in]: ids },
+          status: { [Op.in]: ["created", "pending", "failed"] },
+          [Op.or]: [{ failureCode: null }, { failureCode: { [Op.notIn]: REVIEW_CODES } }],
+        },
+      },
     );
     stats.expiredPending = ids.length;
   }

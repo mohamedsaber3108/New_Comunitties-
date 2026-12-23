@@ -155,6 +155,16 @@ export const paymentLimiter = createLimiter({
   key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
 });
 
+// Return page polling and the admin reconcile button: each call makes one
+// gateway lookup. Separate bucket from checkout (the return page polls up to
+// 10 times per payment, so it must not eat the checkout allowance).
+export const paymentReturnLimiter = createLimiter({
+  name: "payment_return",
+  windowMs: 10 * MIN,
+  max: num(process.env.RATE_LIMIT_PAYMENT_RETURN_PER_10MIN, 60),
+  key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
+});
+
 // Staff moderation writes (mute, ban, lift, appeal decision), per staff
 // member. Tighter than the general write limit: each one notifies a member
 // and may email them. Only staff are counted (anyone else is refused by the
@@ -229,4 +239,4 @@ export const eventsLimiter = createLimiter({
   key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
 });
 
-export default { createLimiter, normalizeKey, signupIpLimiter, pollVoteLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, adminUsersLimiter, adminBroadcastReadLimiter, hubContentLimiter, appealLimiter, resetLimiters };
+export default { createLimiter, normalizeKey, signupIpLimiter, pollVoteLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, paymentReturnLimiter, moderationLimiter, adminUsersLimiter, adminBroadcastReadLimiter, hubContentLimiter, appealLimiter, resetLimiters };

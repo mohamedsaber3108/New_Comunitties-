@@ -11,9 +11,33 @@
 // and then opening the return URL, exactly where the bank would send the member.
 import { test, expect } from "@playwright/test";
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { startMockGateway, mockGatewayEnv } from "../server/mpgs-mock.js";
 import { signUp, useEnglish } from "./helpers.js";
+
+const require = createRequire(import.meta.url);
+const axeSource = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
+// Serious or critical axe findings on the current page (our CSP stays on:
+// evaluate() goes through the browser protocol).
+async function axeProblems(page) {
+  // The page fade blends colours while it runs; measure after it ends.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+        .map((a) => a.finished.catch(() => {})),
+    ),
+  );
+  await page.waitForTimeout(500);
+  await page.evaluate(axeSource);
+  return page.evaluate(async () => {
+    const r = await window.axe.run(document, { resultTypes: ["violations"] });
+    return r.violations.filter((v) => ["serious", "critical"].includes(v.impact)).map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+  });
+}
 
 const PORT = Number(process.env.E2E_PORT || 3111) + 1;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -147,22 +171,114 @@ test("failure: a declined card shows a clear message and no membership", async (
   await ctx.close();
 });
 
-test("cancelled: coming back from the bank without paying is not an error and can be resumed", async ({ browser }) => {
+test("cancelled link: ?cancelled=1 alone never says nothing was charged; it keeps checking and follows the server", async ({ browser }) => {
   const { ctx, page } = await member(browser);
   const attemptId = await startCheckout(page);
+  const returnCalls = () => gw.callsTo(/^GET .*\/order\//).length;
+  await page.goto(`/pay/return?attempt=${attemptId}&cancelled=1`);
+  await expect(page.locator("[data-pay-result]")).toHaveAttribute("data-pay-result", "cancel_check");
+  await expect(page.getByRole("heading", { name: "Checking your payment" })).toBeVisible();
+  await expect(page.locator("[data-pay-result]")).not.toContainText(/nothing was charged/i);
+  // It keeps polling while pending: a capture that lands now is picked up without a reload.
+  const calls = returnCalls();
+  gw.pay(attemptId);
+  await expect(page.locator("[data-pay-result]")).toHaveAttribute("data-pay-result", "success", { timeout: 15_000 });
+  expect(returnCalls()).toBeGreaterThan(calls);
+  await ctx.close();
+});
+
+test("cancelled: the bank reports the order cancelled, so the page may say nothing was charged", async ({ browser }) => {
+  const { ctx, page } = await member(browser);
+  const attemptId = await startCheckout(page);
+  gw.decline(attemptId);
   await page.goto(`/pay/return?attempt=${attemptId}&cancelled=1`);
   await expect(page.locator("[data-pay-result]")).toHaveAttribute("data-pay-result", "cancelled");
   await expect(page.getByRole("heading", { name: "Payment cancelled" })).toBeVisible();
-  await page.getByRole("link", { name: "Complete payment" }).click();
-  await page.waitForURL(`**/pay/${attemptId}`);
-  await page.waitForFunction(() => window.__mpgsShown === true);
+  await expect(page.locator("[data-pay-result]")).toContainText(/nothing was charged/i);
   await ctx.close();
+});
+
+test("pending: no 'Complete payment' next to 'do not pay again'; focus moves to the result heading; one live-region role", async ({ browser }) => {
+  const { ctx, page } = await member(browser);
+  const attemptId = await startCheckout(page);
+  await page.goto(`/pay/return?attempt=${attemptId}`);
+  await expect(page.locator("[data-pay-result]")).toHaveAttribute("data-pay-result", "pending");
+  await expect(page.getByRole("heading", { name: "Payment is being confirmed" })).toBeFocused();
+  await expect(page.locator("[data-pay-result]")).toContainText(/do not pay again/i);
+  await expect(page.getByRole("link", { name: /complete payment/i })).toHaveCount(0);
+  await expect(page.locator("[data-pay-result]")).not.toHaveAttribute("aria-live", /.*/);
+  // The state changes from pending to success: focus follows the new heading.
+  gw.pay(attemptId);
+  await page.goto(`/pay/return?attempt=${attemptId}`);
+  await expect(page.getByRole("heading", { name: "Payment successful" })).toBeFocused();
+  await ctx.close();
+});
+
+test("a crafted attempt id never reaches another API route", async ({ browser }) => {
+  const { ctx, page } = await member(browser);
+  const apiCalls = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/api/v1/") && /payments|admin|subscriptions/.test(r.url())) apiCalls.push(`${r.method()} ${r.url()}`);
+  });
+  for (const bad of ["../../admin/payments/x/reconcile", "..%2F..%2Fsubscriptions", "not-a-uuid", "00000000-0000-4000-8000-000000000000/../../x"]) {
+    apiCalls.length = 0;
+    await page.goto(`/pay/return?attempt=${encodeURIComponent(bad)}`);
+    await expect(page.locator("[data-pay-result]")).toHaveAttribute("data-pay-result", "not_found");
+    await page.waitForTimeout(400);
+    expect(apiCalls, bad).toEqual([]);
+  }
+  apiCalls.length = 0;
+  await page.goto("/pay/not-a-uuid");
+  await expect(page.locator("[data-pay-state]")).toHaveAttribute("data-pay-state", "not_found");
+  await page.waitForTimeout(400);
+  expect(apiCalls).toEqual([]);
+  await ctx.close();
+});
+
+test("axe: the pay and return pages (pending, failure, review, not found) have no serious problem, in English and Arabic", async ({ browser }) => {
+  for (const lang of ["en", "ar"]) {
+    const { ctx, page } = await member(browser, lang);
+    const attemptId = await startCheckout(page);
+    expect(await axeProblems(page), `${lang} /pay`).toEqual([]);
+    await page.goto(`/pay/return?attempt=${attemptId}`);
+    await expect(page.locator("[data-pay-result]")).toHaveAttribute("data-pay-result", "pending");
+    expect(await axeProblems(page), `${lang} pending`).toEqual([]);
+    if (lang === "ar") await expect(page.getByRole("heading", { name: "الدفع قيد التأكيد" })).toBeVisible();
+    await page.goto(`/pay/return?attempt=${attemptId}&cancelled=1`);
+    await expect(page.locator("[data-pay-result]")).toHaveAttribute("data-pay-result", "cancel_check");
+    expect(await axeProblems(page), `${lang} cancel_check`).toEqual([]);
+    gw.pay(attemptId, { amount: 100 }); // wrong amount: under review
+    await page.goto(`/pay/return?attempt=${attemptId}`);
+    await expect(page.locator("[data-pay-result]")).toHaveAttribute("data-pay-result", "review");
+    expect(await axeProblems(page), `${lang} review`).toEqual([]);
+    if (lang === "ar") await expect(page.getByRole("heading", { name: "الدفع تحت المراجعة" })).toBeVisible();
+    // A second member whose card is declined.
+    const other = await member(browser, lang);
+    const second = await startCheckout(other.page);
+    gw.decline(second);
+    await other.page.goto(`/pay/return?attempt=${second}`);
+    await expect(other.page.locator("[data-pay-result]")).toHaveAttribute("data-pay-result", "failure");
+    expect(await axeProblems(other.page), `${lang} failure`).toEqual([]);
+    const failPage = other.page;
+    if (lang === "ar") {
+      await expect(failPage.getByRole("heading", { name: "لم تتم عملية الدفع" })).toBeVisible();
+      expect(await failPage.evaluate(() => document.documentElement.dir)).toBe("rtl");
+    }
+    await other.ctx.close();
+    await page.goto("/pay/not-a-uuid");
+    await expect(page.locator("[data-pay-state]")).toHaveAttribute("data-pay-state", "not_found");
+    expect(await axeProblems(page), `${lang} not found`).toEqual([]);
+    await ctx.close();
+  }
 });
 
 test("Arabic: the cancelled and success states read right to left, and nothing overflows at 360px", async ({ browser }) => {
   const { ctx, page } = await member(browser, "ar");
   await page.setViewportSize({ width: 360, height: 740 });
   const attemptId = await startCheckout(page);
+  await page.goto(`/pay/return?attempt=${attemptId}&cancelled=1`);
+  await expect(page.getByRole("heading", { name: "نتأكد من حالة الدفع" })).toBeVisible();
+  gw.decline(attemptId);
   await page.goto(`/pay/return?attempt=${attemptId}&cancelled=1`);
   await expect(page.getByRole("heading", { name: "أُلغيت عملية الدفع" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.dir)).toBe("rtl");

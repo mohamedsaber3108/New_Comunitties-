@@ -111,12 +111,14 @@ Then restart on Hub: `sudo systemctl restart usam-communities # done`. If any of
 
 ### Test on the bank's TEST gateway first
 
-1. Use the bank's **test** merchant id, **test** gateway URL and test cards from the bank. Set `PAYMENTS_ENABLED=true` only on a test deploy (a copy of the site with its own database), never first on the live site.
+1. Use the bank's **test** merchant id, **test** gateway URL and test cards from the bank. Set `PAYMENTS_ENABLED=true` only on a test deploy, never first on the live site.
+   How to create the test deploy: on a second small server (or a second folder and port on Hub), deploy the same release with `DB_DIALECT=sqlite` or an empty test database and its own `/etc/usam-communities/env` (own `APP_ORIGIN`, own `MPGS_*` test values).
+   Never copy the live env file or the live database into it; sign up fresh test members there.
 2. Give the bank this notification URL (Merchant Administration → Webhook Notifications; enable order status notifications and set the secret to the same value as `MPGS_WEBHOOK_SECRET`; the gateway sends it in the `X-Notification-Secret` header):
    `https://communities.usamif.com/api/v1/payments/mpgs/notify`
    (for a test deploy use that deploy's own host). If the bank only offers HMAC signing of notifications, tell us: the code does not verify HMAC today, only the shared-secret header, and the order is always re-read from the gateway before anything changes.
 3. On the test site, as a member: pick the Plus plan, accept the terms, press "Continue to payment". You land on the bank's page. Pay with a bank **approved** test card: you return to "Payment successful" and billing shows **Active**.
-4. Repeat with a bank **declined** test card: "Payment was not completed", billing stays "Payment confirmation pending". Close the bank page without paying: "Payment cancelled", with a "Complete payment" button.
+4. Repeat with a bank **declined** test card: "Payment was not completed", billing stays "Payment confirmation pending". Close the bank page without paying: the page says "Checking your payment" (it never says "nothing was charged" on its own) and offers "Return to the payment page"; it shows "Payment cancelled" only after the bank itself reports the order as cancelled or declined.
 5. As an admin, refund part of that payment (Admin → Payments → Refund, a reason of at least 10 characters), approve it as a second admin, then refund the rest. The bank's merchant portal must show two REFUND transactions. A refund above what is left is refused.
 6. Check the bank's Merchant Administration shows each order id equal to our payment id (the UUID shown as "Reference" on the return page).
 7. Leave a payment unpaid for more than 10 minutes, pay it at the bank, and do not open the return page: the background job (every 15 minutes) activates it. Admin → Payments → Reconcile does the same by hand.
@@ -134,6 +136,7 @@ Expect `"enabled":true,"configured":true,"currency":"EGP"` from the first and `4
 
 - [ ] The full test list above passed on the bank's TEST gateway, with the bank's own test cards.
 - [ ] The bank gave the **live** merchant id, API password and gateway URL, and confirmed the live gateway has Hosted Checkout, refunds and webhook notifications enabled for EGP.
+- [ ] Old-provider payments still waiting are settled by hand first. List them with the admin payments API (`GET /api/v1/admin/payments?status=pending`, signed in as admin; each item has `provider`), or in Admin → Payments filtered to Pending (rows created before the switch). Every row with `provider` = `paymob` and status `pending` or `created` must be checked in the Paymob dashboard. Paid there: activate the membership by hand (Admin → Billing, two-person approval). Not paid: leave it, the member simply pays again on the new gateway. Do this before switching payments on, because the new job does not re-check old-provider rows.
 - [ ] The notification URL and the secret are set in the bank's **live** merchant settings, and the same secret is in `MPGS_WEBHOOK_SECRET`.
 - [ ] `APP_ORIGIN` and `FRONTEND_URL` are exactly `https://communities.usamif.com` (the bank sends members back to this address).
 - [ ] Disk snapshot of Hub taken (AWS console → EC2 → Instances → Hub → Storage → volume → Create snapshot).
@@ -148,6 +151,9 @@ Expect `"enabled":true,"configured":true,"currency":"EGP"` from the first and `4
 
 ### Notes
 
+- **Refunds of old Paymob payments are done in the Paymob dashboard, not here.** Approving such a refund in Admin → Approvals is refused (`legacy_provider_attempt`) and the request stays open: nothing is booked and the member gets no "refund issued" email. After you returned the money in the Paymob dashboard, the approver books it by approving with the explicit confirmation "refunded outside the system" (API field `refundedOutsideSystem: true`). Cancelling a paid event lists such tickets as "manual refund needed" in the answer (`refunds[].manualRefundNeeded`).
+- **Payments that need review.** If the bank captured money we could not apply (wrong amount or currency, a ticket paid after the seat was taken, an activation that failed), the payment is kept, never auto-cancelled, every admin gets an in-app alert, and Admin → Payments → "Needs review" lists it with its code (`amount_mismatch`, `currency_mismatch`, `order_id_mismatch`, `refunded_at_gateway`, `captured_unapplied`, `captured_late_no_seat`). Check the bank's portal, then refund it (two-person approval) or fix it by hand. A payment captured after the seat hold lapsed is honoured if a seat is still free; otherwise it ends as a paid, flagged, refundable payment with no ticket.
+- Checkout, the return page and the admin Reconcile button are rate limited (20 checkouts and 60 return or reconcile calls per 10 minutes per person).
 - Amounts are stored in whole EGP; the bank gets two decimals (`149.00`). Refunds are whole EGP too.
 - Content-Security-Policy: the gateway host is added only while `PAYMENTS_ENABLED=true` and `MPGS_GATEWAY_URL` is a valid https URL. The `form-action` directive stays `'self'`; if the bank's Checkout.js posts a form to its own host and the browser blocks it, the console says so and `form-action` needs the same host (send us the message).
 - Nothing in the code was run against the bank's real gateway. The tests use a local mock that follows the public MPGS REST documentation.

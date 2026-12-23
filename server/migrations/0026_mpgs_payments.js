@@ -1,8 +1,8 @@
 // 0026_mpgs_payments
-// Card payments move from Paymob to MPGS (Bank of Alexandria):
+// Card payments move from the previous provider to MPGS (Bank of Alexandria):
 //   - PaymentAttempts.providerSessionId (last Hosted Checkout session id)
 //   - PaymentRefunds table: one row per gateway refund (own transaction id)
-// Additive only. Old rows with provider 'paymob' are left untouched and keep
+// Additive only. Old rows of the previous provider are left untouched and keep
 // displaying. No-op on a fresh database that the 0001 baseline already created
 // from the current models.
 import { PaymentRefund } from "../db.js";

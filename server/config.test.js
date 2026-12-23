@@ -2,6 +2,8 @@
 // it documents. These are plain unit tests (no server boot, no DB).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 
 // Each case sets env vars, re-imports a FRESH config module (env is read at
 // import time), asserts, then resets process.env for the next case.
@@ -188,6 +190,33 @@ test("MPGS: gateway URL must be https, version numeric, currency ISO; a full set
   assert.equal(mod.config.mpgs.configured, true);
   assert.equal(mod.assertProductionConfig().ok, true);
   reset();
+});
+
+test("MPGS: gateway URL must be an origin only (no path, query or hash)", async () => {
+  for (const url of ["https://gateway.example/api", "https://gateway.example/?x=1", "https://gateway.example/#frag", "https://gateway.example/a/"]) {
+    reset();
+    Object.assign(process.env, PROD_BASE, {
+      PAYMENTS_ENABLED: "true",
+      MPGS_MERCHANT_ID: "TESTUSAM",
+      MPGS_API_PASSWORD: "fake-api-password",
+      MPGS_GATEWAY_URL: url,
+      MPGS_WEBHOOK_SECRET: "fake-webhook-secret",
+    });
+    const mod = await freshConfig();
+    assert.match(mod.mpgsConfigErrors(mod.config.mpgs).join(" | "), /MPGS_GATEWAY_URL must be a valid https URL/, url);
+  }
+  reset();
+});
+
+test("MPGS: the process refuses to start with PAYMENTS_ENABLED=true and a missing MPGS variable", () => {
+  const env = { ...process.env, NODE_ENV: "development", PAYMENTS_ENABLED: "true", MPGS_MERCHANT_ID: "TESTUSAM", MPGS_API_PASSWORD: "fake-api-password", MPGS_GATEWAY_URL: "https://gateway.example", PORT: "0" };
+  delete env.MPGS_WEBHOOK_SECRET;
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL("./index.js", import.meta.url))], { env, encoding: "utf8", timeout: 60_000 });
+  assert.equal(r.status, 1, `exit code (stderr: ${r.stderr})`);
+  const out = `${r.stdout}\n${r.stderr}`;
+  assert.match(out, /MPGS_WEBHOOK_SECRET/);
+  assert.match(out, /invalid_payments_config/);
+  assert.doesNotMatch(out, /fake-api-password/, "the secret is never printed");
 });
 
 test("non-production environments are never blocked", async () => {

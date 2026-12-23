@@ -619,12 +619,29 @@ test("old provider 'paymob' rows still display, print receipts, list for admins 
   assert.equal(adminReceipt.status, 200);
   assert.match(await adminReceipt.text(), /9001/);
   // A refund of such a row never calls the new gateway: booked by hand.
+  // Approving it does NOT book a refund or email the member (nothing moved).
   const calls = gw.calls.length;
-  const out = await refundVia(old.id, { amountEgp: 49 });
-  assert.equal(out.status, 200);
-  assert.equal(out.body.providerConfirmed, false);
+  const refundMails = async () =>
+    (await OutboxMessage.findAll({ where: { kind: "email" } })).map((m) => JSON.parse(m.payload)).filter((p) => p.to === user.email && p.template === "refundIssued").length;
+  const asked = await req(`/admin/payments/${old.id}/refund`, "POST", { reason: "customer asked for money back", amountEgp: 49 }, adminCookie);
+  assert.equal(asked.status, 201);
+  const refused = await req(`/admin/approvals/${asked.body.id}/approve`, "POST", {}, admin2Cookie);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.error, "legacy_provider_attempt");
+  assert.equal((await PaymentAttempt.findByPk(old.id)).refundedAmountEgp, 0);
+  assert.equal((await PaymentAttempt.findByPk(old.id)).status, "paid");
+  assert.equal((await ApprovalRequest.findByPk(asked.body.id)).status, "pending", "the request stays open");
+  assert.equal(await refundMails(), 0, "no 'refund issued' email");
+  assert.equal(gw.calls.length, calls);
+  // Only an explicit "refunded outside the system" confirmation by the approver books it.
+  const confirmed = await req(`/admin/approvals/${asked.body.id}/approve`, "POST", { refundedOutsideSystem: true }, admin2Cookie);
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.body.providerConfirmed, false);
   assert.equal(gw.calls.length, calls);
   assert.equal((await PaymentAttempt.findByPk(old.id)).refundedAmountEgp, 49);
+  assert.equal(await refundMails(), 1);
+  const bookAudit = await AuditLog.findOne({ where: { action: "refund_payment", subjectId: old.id } });
+  assert.equal(JSON.parse(bookAudit.details).refundedOutsideSystem, true);
   // The reconcile button does not touch a legacy row either.
   assert.equal((await req(`/admin/payments/${old.id}/reconcile`, "POST", {}, adminCookie)).status, 409);
   // An unpaid legacy attempt can be paid again: it moves to the new gateway.
@@ -762,4 +779,185 @@ test("cancelling a paid event refunds every ticket through the gateway and notif
 
 test("legacy webhook route is gone", async () => {
   assert.equal((await req("/payments/webhook/paymob", "POST", { obj: {} })).status, 404);
+});
+
+// ---- Review fixes: flagged payments, legacy refunds, caps, limits, disabled paths ----
+const flaggedList = async () => (await req("/admin/payments?flagged=1&pageSize=100", "GET", null, adminCookie)).body.items;
+
+test("reconcile job: a captured order with a wrong amount older than 24h is NEVER cancelled; it is flagged for admins", async () => {
+  const { Notification } = await import("./db.js");
+  const a = await newAttempt("rec-mismatch");
+  gw.pay(a.attemptId, { amount: 100 }); // captured EGP 1, not 149
+  await PaymentAttempt.update({ createdAt: new Date(Date.now() - 26 * 3600_000) }, { where: { id: a.attemptId }, silent: true });
+  await runPaymentMaintenance(routeDeps);
+  const row = await PaymentAttempt.findByPk(a.attemptId);
+  assert.equal(row.status, "pending", "kept, not canceled");
+  assert.equal(row.failureCode, "amount_mismatch");
+  assert.ok(await AuditLog.findOne({ where: { action: "payment_needs_review", subjectId: a.attemptId } }), "audit row");
+  const adminUser = await User.findOne({ where: { email: "payadmin@example.test" } });
+  assert.ok(await Notification.findOne({ where: { UserId: adminUser.id, kind: "payment_attention" } }), "admin alert");
+  const hit = (await flaggedList()).find((p) => p.id === a.attemptId);
+  assert.equal(hit.needsReview, true);
+  // Later runs leave it alone and do not alert again.
+  const alerts = await AuditLog.count({ where: { action: "payment_needs_review", subjectId: a.attemptId } });
+  await runPaymentMaintenance(routeDeps);
+  assert.equal((await PaymentAttempt.findByPk(a.attemptId)).status, "pending");
+  assert.equal(await AuditLog.count({ where: { action: "payment_needs_review", subjectId: a.attemptId } }), alerts);
+  // The subscription stays pending too: the abandoned-checkout sweep skips flagged payments.
+  await Subscription.update({ createdAt: new Date(Date.now() - 30 * 3600_000) }, { where: { id: a.subId }, silent: true });
+  await runPaymentMaintenance(routeDeps);
+  assert.equal((await PaymentAttempt.findByPk(a.attemptId)).status, "pending");
+});
+
+test("reconcile job: paid at the bank but nothing applied is flagged captured_unapplied, not cancelled", async () => {
+  const a = await newAttempt("rec-unapplied");
+  gw.pay(a.attemptId);
+  await Subscription.destroy({ where: { id: a.subId } }); // activation has nothing to activate
+  await PaymentAttempt.update({ createdAt: new Date(Date.now() - 26 * 3600_000) }, { where: { id: a.attemptId }, silent: true });
+  await runPaymentMaintenance(routeDeps);
+  const row = await PaymentAttempt.findByPk(a.attemptId);
+  assert.notEqual(row.status, "canceled");
+  assert.equal(row.status, "pending");
+  assert.equal(row.failureCode, "captured_unapplied");
+  assert.ok(await AuditLog.findOne({ where: { action: "payment_needs_review", subjectId: a.attemptId } }));
+  assert.ok((await flaggedList()).some((p) => p.id === a.attemptId && p.needsReview));
+});
+
+test("reconcile job: an uncaptured order older than 24h is still cancelled", async () => {
+  const a = await newAttempt("rec-uncaptured");
+  await PaymentAttempt.update({ createdAt: new Date(Date.now() - 26 * 3600_000) }, { where: { id: a.attemptId }, silent: true });
+  await runPaymentMaintenance(routeDeps);
+  assert.equal((await PaymentAttempt.findByPk(a.attemptId)).status, "canceled");
+});
+
+test("late capture after the seat hold expired and the seat was taken: paid, flagged, refundable, no ticket", async () => {
+  const { Registration, Notification } = await import("./db.js");
+  const startsAt = new Date(Date.now() + 8 * 86400_000).toISOString();
+  const created = await req("/admin/events", "POST", { title: "Late Gala", startsAt, capacity: 1, community: "launchpad", priceType: "paid", priceEgp: 90 }, adminCookie);
+  const eventId = created.body.id;
+  const late = await signup("late-a@example.test");
+  const rival = await signup("late-b@example.test");
+  const hold = await req(`/events/${eventId}/register`, "POST", undefined, late);
+  const id = hold.body.paymentAttemptId;
+  assert.equal((await session(late, id)).status, 200);
+  await Registration.update({ paymentExpiresAt: new Date(Date.now() - 1000) }, { where: { EventId: eventId, status: "pending_payment" } });
+  await runPaymentMaintenance(routeDeps);
+  assert.equal((await PaymentAttempt.findByPk(id)).status, "canceled");
+  assert.equal((await req(`/events/${eventId}/register`, "POST", undefined, rival)).status, 202, "the seat went to someone else");
+  // The member finishes paying on the bank page anyway.
+  gw.pay(id);
+  const out = await notify(id, { id: "late-1" });
+  assert.equal(out.status, 200);
+  assert.equal(out.body.state, "mismatch");
+  const row = await PaymentAttempt.findByPk(id);
+  assert.equal(row.status, "paid", "money is held: refundable");
+  assert.equal(row.failureCode, "captured_late_no_seat");
+  const lateUser = await User.findOne({ where: { email: "late-a@example.test" } });
+  assert.equal((await Registration.findOne({ where: { EventId: eventId, UserId: lateUser.id } })).status, "cancelled", "no oversell");
+  assert.equal((await req(`/events/${eventId}/ticket`, "GET", undefined, late)).status, 404);
+  assert.equal((await ret(late, id)).body.state, "mismatch", "the member is told it is under review");
+  assert.ok(await AuditLog.findOne({ where: { action: "payment_needs_review", subjectId: id } }));
+  const adminUser = await User.findOne({ where: { email: "payadmin2@example.test" } });
+  assert.ok(await Notification.findOne({ where: { UserId: adminUser.id, kind: "payment_attention" } }));
+  assert.ok((await flaggedList()).some((p) => p.id === id && p.needsReview));
+  assert.equal((await refundVia(id, {})).status, 200, "an admin can refund it");
+  assert.equal((await PaymentAttempt.findByPk(id)).status, "refunded");
+  assert.equal((await flaggedList()).some((p) => p.id === id), false, "refunded rows leave the review list");
+});
+
+test("late capture after the hold expired but the seat is still free: the ticket is honoured", async () => {
+  const { Registration } = await import("./db.js");
+  const startsAt = new Date(Date.now() + 8 * 86400_000).toISOString();
+  const created = await req("/admin/events", "POST", { title: "Late Free Gala", startsAt, capacity: 3, community: "launchpad", priceType: "paid", priceEgp: 90 }, adminCookie);
+  const eventId = created.body.id;
+  const late = await signup("late-c@example.test");
+  const hold = await req(`/events/${eventId}/register`, "POST", undefined, late);
+  const id = hold.body.paymentAttemptId;
+  await session(late, id);
+  await Registration.update({ paymentExpiresAt: new Date(Date.now() - 1000) }, { where: { EventId: eventId, status: "pending_payment" } });
+  await runPaymentMaintenance(routeDeps);
+  gw.pay(id);
+  assert.equal((await ret(late, id)).body.state, "paid");
+  assert.equal((await req(`/events/${eventId}/ticket`, "GET", undefined, late)).status, 200);
+});
+
+test("legacy (old provider) paid tickets: event cancellation reports 'manual refund needed' and books nothing", async () => {
+  const startsAt = new Date(Date.now() + 9 * 86400_000).toISOString();
+  const ev = await req("/admin/events", "POST", { title: "Legacy Gala", startsAt, capacity: 5, community: "launchpad", priceType: "paid", priceEgp: 70 }, adminCookie);
+  const c = await signup("legacy-gala@example.test");
+  const h = await req(`/events/${ev.body.id}/register`, "POST", undefined, c);
+  await session(c, h.body.paymentAttemptId);
+  gw.pay(h.body.paymentAttemptId);
+  assert.equal((await ret(c, h.body.paymentAttemptId)).body.state, "paid");
+  await PaymentAttempt.update({ provider: "paymob" }, { where: { id: h.body.paymentAttemptId } });
+  const putsBefore = refundPuts().length;
+  const r = await req(`/admin/events/${ev.body.id}`, "PATCH", { status: "cancelled" }, adminCookie);
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.refunds.map((x) => [x.ok, x.error, x.manualRefundNeeded]), [[false, "legacy_provider_attempt", true]]);
+  assert.equal(refundPuts().length, putsBefore);
+  const row = await PaymentAttempt.findByPk(h.body.paymentAttemptId);
+  assert.equal(row.status, "paid");
+  assert.equal(row.refundedAmountEgp, 0);
+  const user = await User.findOne({ where: { email: "legacy-gala@example.test" } });
+  const mails = (await OutboxMessage.findAll({ where: { kind: "email" } })).map((m) => JSON.parse(m.payload)).filter((p) => p.to === user.email);
+  assert.ok(!mails.some((m) => m.template === "refundIssued"));
+});
+
+test("refund cap counts amounts booked locally without a refund row", async () => {
+  const a = await paidAttemptFor("cap-local");
+  await PaymentAttempt.update({ refundedAmountEgp: 100 }, { where: { id: a.attemptId } }); // booked by hand, no PaymentRefund row
+  const attempt = await PaymentAttempt.findByPk(a.attemptId);
+  const adminUser = await User.findOne({ where: { email: "payadmin@example.test" } });
+  const before = refundPuts().length;
+  const over = await routeDeps.issueRefund(attempt, 100, { user: adminUser, ip: "127.0.0.1", id: "cap-req" }, { reason: "over the cap" });
+  assert.deepEqual([over.ok, over.error], [false, "invalid_refund_amount"]);
+  assert.equal(refundPuts().length, before, "refused before any gateway call");
+  const fits = await routeDeps.issueRefund(attempt, 49, { user: adminUser, ip: "127.0.0.1", id: "cap-req2" }, { reason: "the rest" });
+  assert.equal(fits.ok, true);
+});
+
+test("payments off: a refund approval on an MPGS row makes no gateway call and the request stays open; admin reconcile answers configured:false", async () => {
+  const a = await paidAttemptFor("off-refund");
+  const asked = await req(`/admin/payments/${a.attemptId}/refund`, "POST", { amountEgp: 20, reason: "member asked for a refund" }, adminCookie);
+  assert.equal(asked.status, 201);
+  const saved = config.mpgs.enabled;
+  config.mpgs.enabled = false;
+  const callsBefore = gw.calls.length;
+  try {
+    const r = await req(`/admin/approvals/${asked.body.id}/approve`, "POST", {}, admin2Cookie);
+    assert.equal(r.status, 502);
+    assert.equal(r.body.error, "payments_not_enabled");
+    assert.equal((await ApprovalRequest.findByPk(asked.body.id)).status, "pending", "request stays open");
+    assert.equal((await PaymentAttempt.findByPk(a.attemptId)).refundedAmountEgp, 0);
+    assert.equal(await PaymentRefund.count({ where: { PaymentAttemptId: a.attemptId } }), 0);
+    const rec = await req(`/admin/payments/${a.attemptId}/reconcile`, "POST", {}, adminCookie);
+    assert.equal(rec.status, 202);
+    assert.equal(rec.body.configured, false);
+  } finally {
+    config.mpgs.enabled = saved;
+  }
+  assert.equal(gw.calls.length, callsBefore, "no gateway call while payments are off");
+  assert.equal((await req(`/admin/approvals/${asked.body.id}/approve`, "POST", {}, admin2Cookie)).status, 200, "works again once payments are on");
+});
+
+test("rate limits: checkout, return and admin reconcile answer 429 after the allowance", async () => {
+  const { resetLimiters } = await import("./ratelimit.js");
+  const nowhere = "00000000-0000-4000-8000-000000000000";
+  const saved = process.env.RATE_LIMIT_DISABLED;
+  process.env.RATE_LIMIT_DISABLED = "false";
+  resetLimiters();
+  try {
+    const hammer = async (path, cookie, max) => {
+      const codes = [];
+      for (let i = 0; i < max + 1; i++) codes.push((await req(path, "POST", {}, cookie)).status);
+      assert.ok(codes.slice(0, max).every((c) => c === 404), `${path}: first ${max} reach the route`);
+      assert.equal(codes[max], 429, `${path}: the next one is limited`);
+    };
+    await hammer(`/payments/checkout/${nowhere}`, memberCookie, 20);
+    await hammer(`/payments/mpgs/return/${nowhere}`, memberCookie, 60);
+    await hammer(`/admin/payments/${nowhere}/reconcile`, adminCookie, 60);
+  } finally {
+    process.env.RATE_LIMIT_DISABLED = saved;
+    resetLimiters();
+  }
 });
