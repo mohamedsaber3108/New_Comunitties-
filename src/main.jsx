@@ -10123,7 +10123,7 @@ function AdminTabContent({ tab, setTab }) {
   return (
     <>
       {dialog}
-      <TabPanel id="admin" value={tab}>
+      <>
       {tab === "health" && isAdminRole && <AdminHealthPanel />}
       {tab === "overview" && isAdminRole && <AdminInboxPanel onOpen={setTab} />}
       {tab === "status" && <AdminStatusPanel />}
@@ -10536,7 +10536,7 @@ function AdminTabContent({ tab, setTab }) {
           )}
         </div>
       )}
-      </TabPanel>
+      </>
     </>
   );
 }

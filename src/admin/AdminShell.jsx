@@ -103,7 +103,11 @@ export function AdminShell({ user, tabKey, children }) {
               <p>{L("بيانات فعلية وإجراءات موثقة، بدون أرقام افتراضية.", "Live operational data and audited actions.")}</p>
             </div>
           </div>
-          {children}
+          {/* The sidebar tabs point at this panel (aria-controls), so it exists
+              from the first paint, before a lazy section has loaded. */}
+          <div role="tabpanel" id="admin-panel" aria-labelledby={`admin-tab-${tabKey}`} className="tab-panel">
+            {children}
+          </div>
         </div>
       </div>
     </div>

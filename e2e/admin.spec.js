@@ -127,6 +127,8 @@ test.describe.serial("admin operations", () => {
   });
 
   test("COM-ADM-01: roles catalogue is read-only, and a refused member shows in the audit log", async ({ browser }) => {
+    // Two sign-ups plus two admin tabs: about 30 s alone, more on a busy CI runner.
+    test.setTimeout(100_000);
     const admin = await person(browser, "Rana", "admin");
     const member = await person(browser, "Murad");
     // A member who opens the admin page is refused, and that is logged.
