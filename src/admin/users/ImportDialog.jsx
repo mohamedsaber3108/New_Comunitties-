@@ -3,7 +3,7 @@
 // (?dryRun=true) and shows one line per row. Step 2 runs the real import with
 // the dryRunId from step 1; the server refuses it if the file changed.
 // eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Dialog } from "../../ui.jsx";
 import { adminDeps } from "../bridge.js";
 import { errMsg, rowErrLabel } from "./text.js";
@@ -21,13 +21,25 @@ export function ImportDialog({ onDone, onClose }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [notUtf8, setNotUtf8] = useState(false);
   const fileRef = useRef(null);
+  const summaryRef = useRef(null);
+  const resultRef = useRef(null);
+  // The file input and the buttons that held focus disappear as the steps change:
+  // move focus to the message that replaces them so it stays inside the dialog.
+  useEffect(() => {
+    if (report) summaryRef.current?.focus();
+  }, [report]);
+  useEffect(() => {
+    if (result) resultRef.current?.focus();
+  }, [result]);
 
   async function choose(e) {
     const f = e.target.files?.[0];
     setReport(null);
     setResult(null);
     setError("");
+    setNotUtf8(false);
     if (!f) {
       setText("");
       setFileName("");
@@ -40,7 +52,10 @@ export function ImportDialog({ onDone, onClose }) {
       return;
     }
     setFileName(f.name);
-    setText(await f.text());
+    const t = await f.text();
+    setText(t);
+    // Excel on Arabic Windows often saves windows-1256; reading that as UTF-8 leaves U+FFFD.
+    setNotUtf8(t.includes("\uFFFD"));
   }
   const send = (qs) => api(`/admin/users/import?${qs}`, { method: "POST", headers: { "Content-Type": "text/csv" }, body: text });
 
@@ -91,6 +106,14 @@ export function ImportDialog({ onDone, onClose }) {
             <input ref={fileRef} type="file" accept=".csv,text/csv" onChange={choose} data-testid="import-file" />
           </label>
         )}
+        {notUtf8 && !result && (
+          <p className="au-notice" role="alert" data-testid="import-encoding" dir="auto">
+            {L(
+              "هذا الملف ليس بترميز UTF-8، فبعض الحروف (مثل الأسماء العربية) ستظهر كعلامة �. في Excel اختر «حفظ باسم» ثم «CSV UTF-8 (محدد بفاصلة)» واختر الملف من جديد.",
+              "This file does not look like UTF-8, so some characters (such as Arabic names) will show as �. In Excel choose Save As, then “CSV UTF-8 (Comma delimited)”, and pick the file again.",
+            )}
+          </p>
+        )}
         {error && (
           <p className="au-notice" role="alert" data-testid="import-error" dir="auto">
             {error}
@@ -98,13 +121,15 @@ export function ImportDialog({ onDone, onClose }) {
         )}
         {report && (
           <div data-testid="import-report">
-            <p role="status" data-testid="import-summary">
+            <p role="status" tabIndex={-1} ref={summaryRef} data-testid="import-summary">
               {L(
                 `فحص تجريبي: ${report.total} صف، ${report.valid} صالح، ${report.invalid} فيه مشكلة. لم يُنشأ شيء بعد.`,
                 `Practice check: ${report.total} rows, ${report.valid} valid, ${report.invalid} with a problem. Nothing has been created yet.`,
               )}
             </p>
-            <div className="au-scroll">
+            {/* A scrollable region must be reachable by keyboard (WCAG 2.1.1). */}
+            {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
+            <div className="au-scroll" tabIndex={0} role="region" aria-label={L("نتيجة الفحص لكل صف (قابلة للتمرير)", "Check result for each row (scrollable)")}>
               <table className="au-table au-report">
                 <caption className="sr-only">{L("نتيجة الفحص لكل صف", "Check result for each row")}</caption>
                 <thead>
@@ -130,7 +155,7 @@ export function ImportDialog({ onDone, onClose }) {
           </div>
         )}
         {result && (
-          <p className="au-notice au-notice-ok" role="status" data-testid="import-result">
+          <p className="au-notice au-notice-ok" role="status" tabIndex={-1} ref={resultRef} data-testid="import-result">
             {L(
               `اكتمل الاستيراد: أُنشئ ${result.created} وتعذّر ${result.failed}.`,
               `Import finished: ${result.created} created, ${result.failed} failed.`,

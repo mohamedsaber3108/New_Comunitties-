@@ -3,7 +3,7 @@
 // server/mfa.js), and optionally a reason. onSubmit({ password, code, reason })
 // throws on failure; the dialog stays open and shows the error.
 // eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Dialog } from "../../ui.jsx";
 import { useLang } from "../billing/shared.jsx";
 import { opsError } from "./ops.js";
@@ -16,6 +16,11 @@ export default function StepUpDialog({ title, intro, submitLabel, askReason, onS
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const first = useRef(null);
+  const errRef = useRef(null);
+  useEffect(() => {
+    if (err) errRef.current?.focus();
+  }, [err]);
+  const errProps = err ? { "aria-invalid": "true", "aria-describedby": "ops-dialog-error" } : {};
   const ok = password.length > 0 && code.trim().length >= 6 && (!askReason || reason.trim().length >= 10);
   return (
     <Dialog className="perk-apply-panel" aria-labelledby="ops-dialog-title" initialFocusRef={first} onClose={onClose}>
@@ -46,14 +51,14 @@ export default function StepUpDialog({ title, intro, submitLabel, askReason, onS
         )}
         <label>
           {L("كلمة المرور", "Password")}
-          <input ref={askReason ? undefined : first} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <input ref={askReason ? undefined : first} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} {...errProps} />
         </label>
         <label>
           {L("رمز التحقق أو رمز الاسترداد", "Verification or recovery code")}
-          <input type="text" inputMode="text" autoComplete="one-time-code" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} />
+          <input type="text" inputMode="text" autoComplete="one-time-code" dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} {...errProps} />
         </label>
         {err && (
-          <p role="alert" className="bill-error">
+          <p role="alert" className="bill-error" id="ops-dialog-error" ref={errRef} tabIndex={-1}>
             {err}
           </p>
         )}

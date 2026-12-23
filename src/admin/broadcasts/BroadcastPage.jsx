@@ -398,7 +398,7 @@ function Composer({ existing, onDone }) {
           </label>
           {dialog === "schedule" && (
             <label>
-              {L("وقت الإرسال", "Send at")}
+              {L("وقت الإرسال · بتوقيتك المحلي", "Send at · your local time")}
               <input type="datetime-local" value={when} onChange={(e) => setWhen(e.target.value)} />
             </label>
           )}
