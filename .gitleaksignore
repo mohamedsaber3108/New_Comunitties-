@@ -25,3 +25,9 @@ ebedac04593f75bc1302db81fce3f0f3031eafb6:server/admin-user-actions.test.js:gener
 dea5218a4e6ab739c74b98eeaaacbde6a5d477fd:server/admin-ops.test.js:jwt:257
 # test fixture: fake token=... string used to test the log redaction in admin-ops.test.js (not a credential)
 dea5218a4e6ab739c74b98eeaaacbde6a5d477fd:server/admin-ops.test.js:generic-api-key:261
+# test fixture: fixed fake MFA key in the e2e server env of payments-mpgs.spec.js (not a secret)
+3cf24a7292a09ffad7fe808c2ad4fee039b85d66:e2e/payments-mpgs.spec.js:generic-api-key:42
+# test fixture: legacy idempotency key string in payments.test.js (not a secret)
+3cf24a7292a09ffad7fe808c2ad4fee039b85d66:server/payments.test.js:generic-api-key:604
+# test fixture: idempotency key string in payments.test.js (not a secret)
+3cf24a7292a09ffad7fe808c2ad4fee039b85d66:server/payments.test.js:generic-api-key:632
