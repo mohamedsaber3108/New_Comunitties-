@@ -20,6 +20,10 @@ const M = {
     "Too many requests in a short time. Wait a little, then try again.",
   ],
   session_ended: ["انتهت جلستك. سجّل الدخول مرة أخرى.", "Your session ended. Sign in again."],
+  impersonation_read_only: [
+    "أنت تشاهد الموقع بصفة عضو في وضع القراءة فقط، فلا يمكن حفظ أي تغيير. اضغط «خروج» في الشريط الأحمر.",
+    "You are viewing the site as a member in read-only mode, so nothing can be saved. Press Exit in the red bar.",
+  ],
   reauthentication_required: ["أكّد كلمة المرور للمتابعة.", "Confirm your password to continue."],
   forbidden: ["ليس لديك صلاحية لهذا الإجراء.", "You do not have access to this action."],
   not_found: ["لم نجد ما تبحث عنه. ربما حُذف.", "We could not find it. It may have been removed."],
