@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
 import express from "express";
 process.env.NODE_ENV = "test";
 process.env.DB_DIALECT = process.env.TEST_DB_DIALECT || "sqlite";
@@ -424,4 +426,114 @@ test("existing flag checks use targeting; untargeted flags behave exactly as bef
   assert.equal((await req("/platform-config", "GET", null, c.adm)).body.flags.saved_searches, true, "admin");
   await flagReq("/saved_searches", "PUT", { enabled: true, roles: [], rolloutPercent: 100 });
   assert.equal((await req("/platform-config")).body.flags.saved_searches, true, "back to everyone");
+});
+
+// ---- review fixes (round 1) ----------------------------------------------------
+test("setting keys are own properties only (constructor, __proto__, toString are unknown)", async () => {
+  for (const k of ["constructor", "toString", "hasOwnProperty", "__proto__"]) {
+    assert.equal((await S.checkValue(k, "x")).error, "unknown_setting", k);
+  }
+  const r = await patch(JSON.parse('{"constructor": null}'));
+  assert.deepEqual([r.status, r.body.error], [400, "unknown_setting"]);
+  assert.equal((await patch(JSON.parse('{"__proto__": "x"}'))).status, 400);
+  await SiteSetting.create({ key: "constructor", value: '"junk"' });
+  const loaded = await S.loadSettings();
+  assert.equal(Object.hasOwn(loaded, "constructor"), false, "stray row is ignored");
+  await SiteSetting.destroy({ where: { key: "constructor" } });
+});
+
+test("audit keeps a sha256 of old and new long text, so an edit past char 120 shows", async () => {
+  const head = "a".repeat(130);
+  assert.equal((await patch({ legalTermsEn: head + "1" })).status, 200);
+  assert.equal((await patch({ legalTermsEn: head + "2" })).status, 200);
+  const rows = await AuditLog.findAll({ where: { action: "update_site_settings" } });
+  const d = rows.map((r) => JSON.parse(r.details).diff?.legalTermsEn).find((x) => x?.from && x.to?.includes("(131 chars)") && x.fromSha && x.fromSha !== x.toSha);
+  assert.equal(d.from, d.to.replace("2", "1"), "shortened text alone cannot tell them apart");
+  const sha = (s) => crypto.createHash("sha256").update(s).digest("hex");
+  assert.deepEqual([d.fromSha, d.toSha], [sha(head + "1"), sha(head + "2")]);
+});
+
+test("logo: png/jpeg/webp only, not attached to a post, uploaded by an admin or the saving admin", async () => {
+  const mk = (UserId, mimeType) => MediaAsset.create({ UserId, storageKey: "k/l", url: "/uploads/l", mimeType, sizeBytes: 10 });
+  const memPng = await mk(id.mem, "image/png");
+  const supSvg = await mk(id.sup, "image/svg+xml");
+  const supPdf = await mk(id.sup, "application/pdf");
+  const admWebp = await mk(id.adm, "image/webp");
+  const supJpeg = await mk(id.sup, "image/jpeg");
+  assert.equal((await patch({ logoAssetId: memPng.id })).body.error, "invalid_logo", "member upload");
+  assert.equal((await patch({ logoAssetId: supSvg.id })).body.error, "invalid_logo", "svg");
+  assert.equal((await patch({ logoAssetId: supPdf.id })).body.error, "invalid_logo", "pdf");
+  assert.equal((await patch({ logoAssetId: admWebp.id })).status, 200, "another admin's upload");
+  assert.equal((await patch({ logoAssetId: supJpeg.id })).status, 200, "own upload");
+  assert.equal(await S.assetExists(memPng.id, id.mem), true, "the uploader may use their own file");
+  assert.equal(await S.assetExists(supJpeg.id, null), true, "uploader is a super admin");
+  await patch({ logoAssetId: null });
+});
+
+test("the clean-up job protects the logo and community covers without models being passed", async () => {
+  const logo = await MediaAsset.create({ UserId: id.sup, storageKey: "k/a", url: "/uploads/a.png", mimeType: "image/png", sizeBytes: 10 });
+  const cover = await MediaAsset.create({ UserId: id.sup, storageKey: "k/b", url: "/uploads/b.png", mimeType: "image/png", sizeBytes: 10 });
+  const stray = await MediaAsset.create({ UserId: id.sup, storageKey: "k/c", url: "/uploads/c.png", mimeType: "image/png", sizeBytes: 10 });
+  assert.equal((await patch({ logoAssetId: logo.id })).status, 200);
+  await sequelize.models.Community.create({ slug: "cover-hub", nameAr: "غلاف", nameEn: "Cover", coverAssetId: cover.id });
+  const old = new Date(Date.now() - 3 * 86400_000);
+  await sequelize.query('UPDATE "MediaAssets" SET "createdAt" = :d WHERE id IN (:ids)', { replacements: { d: old, ids: [logo.id, cover.id, stray.id] } });
+  assert.deepEqual((await S.protectedAssetIds()).sort(), [logo.id, cover.id].sort());
+  await runHousekeeping({
+    Session: sequelize.models.Session,
+    VerificationToken: sequelize.models.VerificationToken,
+    OutboxMessage: sequelize.models.OutboxMessage,
+    WebhookEvent: sequelize.models.WebhookEvent,
+    Notification: sequelize.models.Notification,
+    MediaAsset,
+  });
+  assert.ok(await MediaAsset.findByPk(logo.id), "logo kept");
+  assert.ok(await MediaAsset.findByPk(cover.id), "cover kept");
+  assert.equal(await MediaAsset.findByPk(stray.id), null, "unreferenced orphan removed");
+  await patch({ logoAssetId: null });
+});
+
+test("a flag created without 'enabled' is OFF", async () => {
+  const r = await flagReq("", "POST", { key: "off_by_default" });
+  assert.equal(r.status, 201);
+  assert.equal(r.body.item.enabled, false);
+  assert.equal((await FeatureFlag.findOne({ where: { key: "off_by_default" } })).enabled, false);
+  assert.equal((await req("/platform-config")).body.flags.off_by_default, false);
+  await FeatureFlag.destroy({ where: { key: "off_by_default" } });
+});
+
+test("a legacy flag key that does not match the new pattern can still be toggled; new bad keys cannot be created", async () => {
+  await FeatureFlag.create({ key: "Legacy-Flag", enabled: true, description: "old" });
+  const r = await flagReq("/Legacy-Flag", "PUT", { enabled: false });
+  assert.deepEqual([r.status, r.body.enabled], [200, false]);
+  assert.equal((await FeatureFlag.findOne({ where: { key: "Legacy-Flag" } })).enabled, false);
+  assert.equal((await flagReq("/Brand-New", "PUT", { enabled: true })).body.error, "invalid_key");
+  assert.equal(await FeatureFlag.findOne({ where: { key: "Brand-New" } }), null);
+  await FeatureFlag.destroy({ where: { key: "Legacy-Flag" } });
+});
+
+test("/platform-config is private, never cached and varies by cookie", async () => {
+  for (const cookie of [undefined, c.mem]) {
+    const r = await req("/platform-config", "GET", null, cookie);
+    assert.match(r.headers.get("cache-control"), /private/);
+    assert.match(r.headers.get("cache-control"), /no-store/);
+    assert.match(r.headers.get("vary") || "", /cookie/i);
+  }
+  await FeatureFlag.update({ enabled: true, roles: JSON.stringify(["admin"]) }, { where: { key: "partnership_requests" } });
+  assert.equal((await req("/platform-config", "GET", null, c.adm)).body.flags.partnership_requests, true, "optional auth fills req.user");
+  assert.equal((await req("/platform-config", "GET", null, c.mem)).body.flags.partnership_requests, false);
+  await FeatureFlag.update({ roles: "[]" }, { where: { key: "partnership_requests" } });
+});
+
+test("applySeo works on the REAL index.html (and dist/index.html when built)", () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const files = [path.join(root, "index.html"), path.join(root, "dist", "index.html")].filter((f) => fs.existsSync(f));
+  assert.ok(files.length >= 1);
+  const v = { ...Object.fromEntries(S.SETTING_KEYS.map((k) => [k, null])), siteNameEn: "Site X", seoTitleEn: "Title X", seoDescriptionEn: "Desc X" };
+  for (const f of files) {
+    const html = fs.readFileSync(f, "utf8");
+    const out = applySeo(html, S.publicView(v));
+    for (const re of [/<title>Title X<\/title>/, /og:title" content="Title X"/, /name="description" content="Desc X"/, /og:description" content="Desc X"/, /og:site_name" content="Site X"/])
+      assert.match(out, re, path.basename(path.dirname(f)) + ": " + re);
+  }
 });

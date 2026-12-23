@@ -3854,6 +3854,9 @@ app.get("/api/v1/events/:id/ticket", auth, async (req, res, next) => {
 });
 app.get("/api/v1/platform-config", async (req, res, next) => {
   try {
+    // Flag values differ per viewer (req.user is set by withUser, which runs on every /api route).
+    res.set("Cache-Control", "private, no-store");
+    res.append("Vary", "Cookie");
     const [flags, entries] = await Promise.all([
       FeatureFlag.findAll({ attributes: ["key", "enabled", "roles", "rolloutPercent"] }),
       CmsEntry.findAll({

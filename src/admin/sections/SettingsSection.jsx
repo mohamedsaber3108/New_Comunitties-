@@ -36,7 +36,7 @@ const errorText = (L, code) =>
     invalid_window: L("تاريخ النهاية يجب أن يكون بعد البداية.", "The end must be after the start."),
     banner_text_required: L("اكتب نص الشريط قبل تفعيله.", "Write the banner text before switching it on."),
     super_admin_required: L("هذه الصفحة للمدير العام فقط.", "Only a super admin can change settings."),
-  })[code] || code;
+  })[code] || L("تعذّر حفظ الإعدادات. حاول مرة أخرى.", "The settings could not be saved. Try again.");
 
 // ISO <-> the value of <input type="datetime-local"> (browser local time).
 const toLocalInput = (iso) => {
@@ -58,10 +58,13 @@ function readAsDataUrl(file) {
 }
 
 function Field({ id, label, hint, error, children }) {
+  // The control whose id is the field id points at its hint and its error (only the ids that exist).
+  const describedBy = [hint ? `${id}-hint` : null, error ? `${id}-error` : null].filter(Boolean).join(" ") || undefined;
+  const wire = (c) => (React.isValidElement(c) && c.props.id === id ? React.cloneElement(c, { "aria-describedby": describedBy, "aria-invalid": error ? "true" : undefined }) : c);
   return (
     <div className="settings-field">
       <label htmlFor={id}>{label}</label>
-      {children}
+      {React.Children.map(children, wire)}
       {hint && <small id={`${id}-hint`}>{hint}</small>}
       {error && (
         <small className="field-error" role="alert" id={`${id}-error`}>
@@ -82,7 +85,6 @@ function SettingsForm({ initial, options, logoUrl: initialLogoUrl }) {
   const [logoUrl, setLogoUrl] = useState(initialLogoUrl);
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
   const errFor = (k) => (error?.field === k ? error.text : "");
-  const aria = (k) => ({ "aria-invalid": error?.field === k ? "true" : undefined, "aria-describedby": error?.field === k ? `f-${k}-error` : undefined });
 
   async function save(e) {
     e.preventDefault();
@@ -125,30 +127,35 @@ function SettingsForm({ initial, options, logoUrl: initialLogoUrl }) {
     }
   }
 
-  const dirty = TAB_FIELDS[tab].some((k) => (v[k] ?? "") !== (saved[k] ?? "") && !(k === "bannerActive" && !!v[k] === !!saved[k]));
-  const tabs = [
-    ["general", L("عام", "General")],
-    ["seo", L("محركات البحث", "SEO")],
-    ["social", L("التواصل", "Social")],
-    ["legal", L("قانوني", "Legal")],
-    ["banner", L("الشريط", "Banner")],
-  ];
+  const tabDirty = (t) => TAB_FIELDS[t].some((k) => (v[k] ?? "") !== (saved[k] ?? "") && !(k === "bannerActive" && !!v[k] === !!saved[k]));
+  const dirty = tabDirty(tab);
+  const names = { general: L("عام", "General"), seo: L("محركات البحث", "SEO"), social: L("التواصل", "Social"), legal: L("قانوني", "Legal"), banner: L("الشريط", "Banner") };
+  const unsaved = Object.keys(TAB_FIELDS).filter(tabDirty);
+  const tabs = Object.keys(TAB_FIELDS).map((k) => [k, unsaved.includes(k) ? `${names[k]} ${L("(غير محفوظ)", "(unsaved)")}` : names[k]]);
   const text = (k, label, props = {}) => (
     <Field id={`f-${k}`} label={label} error={errFor(k)} hint={props.hint}>
-      <input id={`f-${k}`} dir="auto" value={v[k] ?? ""} onChange={set(k)} maxLength={props.max} {...aria(k)} {...props.input} />
+      <input id={`f-${k}`} dir="auto" value={v[k] ?? ""} onChange={set(k)} maxLength={props.max} {...props.input} />
     </Field>
   );
   const area = (k, label, rows, max) => (
     <Field id={`f-${k}`} label={label} error={errFor(k)} hint={`${(v[k] || "").length} / ${max}`}>
-      <textarea id={`f-${k}`} dir="auto" rows={rows} value={v[k] ?? ""} onChange={set(k)} maxLength={max} {...aria(k)} />
+      <textarea id={`f-${k}`} dir="auto" rows={rows} value={v[k] ?? ""} onChange={set(k)} maxLength={max} />
     </Field>
   );
 
   return (
     <div className="comm-admin site-settings">
       <Tabs id="site-settings" label={L("أقسام الإعدادات", "Settings sections")} className="admin-tabs" tabs={tabs} value={tab} onChange={(k) => { setTab(k); setError(null); }} />
+      {unsaved.length > 0 && (
+        <p className="settings-hint settings-unsaved" role="status">
+          {L("تغييرات غير محفوظة في: ", "Unsaved changes in: ")}
+          {unsaved.map((k) => names[k]).join(L("، ", ", "))}
+          {". "}
+          {L("زر الحفظ يحفظ القسم المفتوح فقط، وتبقى التعديلات عند التنقل بين الأقسام.", "Save saves the open section only. Your edits stay when you switch sections.")}
+        </p>
+      )}
       <TabPanel id="site-settings" value={tab}>
-        <form className="settings-form comm-form" onSubmit={save} noValidate aria-label={tabs.find(([k]) => k === tab)[1]}>
+        <form className="settings-form comm-form" onSubmit={save} noValidate aria-label={names[tab]}>
           {error && !error.field && (
             <p className="field-error" role="alert">
               {error.text}
@@ -163,7 +170,7 @@ function SettingsForm({ initial, options, logoUrl: initialLogoUrl }) {
               <p className="settings-hint">{L("اتركه فارغًا لاستخدام الاسم الحالي (USAM Communities).", "Leave empty to keep today's name (USAM Communities).")}</p>
               <Field id="f-logoAssetId" label={L("الشعار", "Logo")} error={errFor("logoAssetId")} hint={L("ارفع صورة، أو ألصق رقم صورة مرفوعة سابقًا.", "Upload an image, or paste the id of an image you uploaded before.")}>
                 {v.logoAssetId && logoUrl && <img className="settings-logo-preview" src={logoUrl} alt={L("الشعار الحالي", "Current logo")} />}
-                <input id="f-logoAssetId" type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadLogo} disabled={busy} {...aria("logoAssetId")} />
+                <input id="f-logoAssetId" type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadLogo} disabled={busy} />
                 <input aria-label={L("رقم صورة الشعار", "Logo image id")} dir="ltr" value={v.logoAssetId ?? ""} onChange={(e) => { setLogoUrl(""); set("logoAssetId")(e); }} placeholder="00000000-0000-4000-8000-000000000000" />
                 {v.logoAssetId && (
                   <button type="button" className="button button-outline" onClick={() => setV((x) => ({ ...x, logoAssetId: "" }))}>
@@ -171,15 +178,15 @@ function SettingsForm({ initial, options, logoUrl: initialLogoUrl }) {
                   </button>
                 )}
               </Field>
-              <fieldset className="settings-accents" {...aria("accent")}>
+              <fieldset className="settings-accents">
                 <legend>{L("لون التمييز", "Accent colour")}</legend>
                 <label className="toggle-row accent-option">
-                  <input type="radio" name="accent" checked={!v.accent} onChange={() => setV((x) => ({ ...x, accent: "" }))} />
+                  <input type="radio" name="accent" aria-describedby={errFor("accent") ? "f-accent-error" : undefined} checked={!v.accent} onChange={() => setV((x) => ({ ...x, accent: "" }))} />
                   <span>{L("الافتراضي", "Default")}</span>
                 </label>
                 {options.accents.map((a) => (
                   <label className="toggle-row accent-option" key={a}>
-                    <input type="radio" name="accent" checked={v.accent === a} onChange={() => setV((x) => ({ ...x, accent: a }))} />
+                    <input type="radio" name="accent" aria-describedby={errFor("accent") ? "f-accent-error" : undefined} checked={v.accent === a} onChange={() => setV((x) => ({ ...x, accent: a }))} />
                     <span>
                       <span className="accent-swatch" style={{ backgroundColor: ACCENT_INFO[a]?.[0] }} aria-hidden="true" />
                       {lang === "ar" ? ACCENT_INFO[a]?.[1] : ACCENT_INFO[a]?.[2]}
@@ -229,7 +236,7 @@ function SettingsForm({ initial, options, logoUrl: initialLogoUrl }) {
           {tab === "banner" && (
             <>
               <label className="toggle-row">
-                <input type="checkbox" id="f-bannerActive" checked={!!v.bannerActive} onChange={set("bannerActive")} {...aria("bannerActive")} />
+                <input type="checkbox" id="f-bannerActive" checked={!!v.bannerActive} onChange={set("bannerActive")} />
                 <span>
                   <strong>{L("إظهار الشريط", "Show the banner")}</strong>
                   <small>{L("يظهر أعلى كل صفحة عامة ضمن التواريخ أدناه.", "Shows at the top of every public page, within the dates below.")}</small>
@@ -242,7 +249,7 @@ function SettingsForm({ initial, options, logoUrl: initialLogoUrl }) {
               <div className="form-columns">
                 {text("bannerLink", L("الرابط (اختياري)", "Link (optional)"), { max: 300, hint: L("https أو مسار داخلي مثل /pricing", "https, or a site path such as /pricing"), input: { dir: "ltr" } })}
                 <Field id="f-bannerLevel" label={L("المستوى", "Level")} error={errFor("bannerLevel")}>
-                  <select id="f-bannerLevel" value={v.bannerLevel || "info"} onChange={set("bannerLevel")} {...aria("bannerLevel")}>
+                  <select id="f-bannerLevel" value={v.bannerLevel || "info"} onChange={set("bannerLevel")}>
                     {options.levels.map((l) => (
                       <option key={l} value={l}>
                         {{ info: L("معلومة", "Info"), warning: L("تنبيه", "Warning"), success: L("نجاح", "Success") }[l]}
@@ -253,10 +260,10 @@ function SettingsForm({ initial, options, logoUrl: initialLogoUrl }) {
               </div>
               <div className="form-columns">
                 <Field id="f-bannerStart" label={L("يبدأ (اختياري)", "Starts (optional)")} error={errFor("bannerStart")}>
-                  <input id="f-bannerStart" type="datetime-local" value={toLocalInput(v.bannerStart)} onChange={(e) => setV((x) => ({ ...x, bannerStart: fromLocalInput(e.target.value) }))} {...aria("bannerStart")} />
+                  <input id="f-bannerStart" type="datetime-local" value={toLocalInput(v.bannerStart)} onChange={(e) => setV((x) => ({ ...x, bannerStart: fromLocalInput(e.target.value) }))} />
                 </Field>
                 <Field id="f-bannerEnd" label={L("ينتهي (اختياري)", "Ends (optional)")} error={errFor("bannerEnd")}>
-                  <input id="f-bannerEnd" type="datetime-local" value={toLocalInput(v.bannerEnd)} onChange={(e) => setV((x) => ({ ...x, bannerEnd: fromLocalInput(e.target.value) }))} {...aria("bannerEnd")} />
+                  <input id="f-bannerEnd" type="datetime-local" value={toLocalInput(v.bannerEnd)} onChange={(e) => setV((x) => ({ ...x, bannerEnd: fromLocalInput(e.target.value) }))} />
                 </Field>
               </div>
             </>
