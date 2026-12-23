@@ -126,6 +126,8 @@ export const User = sequelize.define("User", {
   discoverable: { type: DataTypes.BOOLEAN, defaultValue: false },
   messagesEnabled: { type: DataTypes.BOOLEAN, defaultValue: false },
   language: { type: DataTypes.ENUM("ar", "en"), defaultValue: "ar" },
+  // Optional contact number, set by an admin (migration 0019). Masked for non-super_admin.
+  phone: { type: DataTypes.STRING(32) },
   // --- Identity / email verification -----------------------------------
   emailVerified: { type: DataTypes.BOOLEAN, defaultValue: false },
   emailVerifiedAt: { type: DataTypes.DATE },
@@ -579,6 +581,17 @@ export const UserTag = sequelize.define(
   "UserTag",
   { ...common },
   { indexes: [{ unique: true, fields: ["UserId", "TagId"] }, { fields: ["TagId"] }] },
+);
+// Internal staff notes about a member (migration 0019). Never member-facing.
+export const UserNote = sequelize.define(
+  "UserNote",
+  {
+    ...common,
+    UserId: { type: DataTypes.UUID, allowNull: false },
+    authorId: { type: DataTypes.UUID, allowNull: false },
+    body: { type: DataTypes.TEXT, allowNull: false },
+  },
+  { indexes: [{ fields: ["UserId", "createdAt"] }] },
 );
 export const ContactRequest = sequelize.define("ContactRequest", {
   ...common,

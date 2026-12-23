@@ -113,6 +113,7 @@ import paymob from "./paymob.js";
 import { registerMediaRoutes, destroyAssets } from "./media.js";
 import { registerAccountRoutes } from "./account.js";
 import { registerTagRoutes } from "./tags.js";
+import { registerAdminUserRoutes } from "./routes/admin-users.js";
 import { registerStatusRoutes } from "./status.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
 import { notifyMentions } from "./mentions.js";
@@ -573,14 +574,21 @@ async function notify(UserId, kind, text, href) {
     logger.warn("notify.failed", { UserId, kind, error: String(err) });
   }
 }
+// `details` is a string (old callers) or an object. An object is stored as JSON
+// with the caller's IP and request id added; use { diff: { field: {from,to} } }
+// for before/after changes. Never put secrets in it.
 async function audit(req, action, subjectType, subjectId, details = "", transaction) {
+  const text =
+    details && typeof details === "object"
+      ? JSON.stringify({ ...details, ip: req.ip || "", requestId: req.id || "" })
+      : details;
   await AuditLog.create(
     {
       UserId: req.user.id,
       action,
       subjectType,
       subjectId,
-      details,
+      details: text,
     },
     transaction ? { transaction } : undefined,
   );
@@ -4703,6 +4711,7 @@ registerRealtimeRoutes(app, routeDeps);
 registerPaymentRoutes(app, routeDeps);
 registerApprovalRoutes(app, routeDeps);
 registerMediaRoutes(app, routeDeps);
+registerAdminUserRoutes(app, routeDeps); // before account.js: PATCH with no action field is handled here
 registerAccountRoutes(app, routeDeps);
 registerTagRoutes(app, routeDeps);
 registerStatusRoutes(app, routeDeps);

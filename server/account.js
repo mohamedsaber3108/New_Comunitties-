@@ -175,6 +175,10 @@ export function registerAccountRoutes(app, deps) {
             ],
           }
         : {};
+      // Optional exact filters (allow-listed): role, status, emailVerified.
+      if (["member", "moderator", "admin", "super_admin"].includes(req.query.role)) where.role = req.query.role;
+      if (["active", "suspended", "deleted"].includes(req.query.status)) where.status = req.query.status;
+      if (["true", "false"].includes(req.query.emailVerified)) where.emailVerified = req.query.emailVerified === "true";
       // Admin-only tag filter (item 11): tag=<tag id>.
       if (req.query.tag !== undefined && req.query.tag !== "") {
         const tagId = String(req.query.tag);

@@ -170,6 +170,18 @@ export const moderationLimiter = createLimiter({
   countIf: (res) => res.statusCode < 400,
 });
 
+// Admin user management writes (create, edit, verify, reset link, force logout,
+// unlock, notes), per staff member. Several of them send email. Refused or
+// invalid requests (400 or more) are not counted.
+export const adminUsersLimiter = createLimiter({
+  name: "admin_users",
+  windowMs: 10 * MIN,
+  max: num(process.env.RATE_LIMIT_ADMIN_USERS_PER_10MIN, 60),
+  key: (req) => `u:${req.user.id}`,
+  skip: (req) => !req.user || !STAFF.has(req.user.role),
+  countIf: (res) => res.statusCode < 400,
+});
+
 // Hub content writes (save draft, publish, roll back), per staff member
 // (COM-ADM-11). Refused or invalid requests (400 or more) are not counted.
 export const hubContentLimiter = createLimiter({
@@ -207,4 +219,4 @@ export const eventsLimiter = createLimiter({
   key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
 });
 
-export default { createLimiter, normalizeKey, signupIpLimiter, pollVoteLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, hubContentLimiter, appealLimiter, resetLimiters };
+export default { createLimiter, normalizeKey, signupIpLimiter, pollVoteLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, adminUsersLimiter, hubContentLimiter, appealLimiter, resetLimiters };
