@@ -27,6 +27,10 @@ const PAGE = {
   communityForm: lazy(() => import("./communities/CommunityForm.jsx")),
   contentqueue: lazy(() => import("./communities/ContentQueue.jsx")),
   contentrules: lazy(() => import("./communities/ContentRules.jsx")),
+  plans: lazy(() => import("./billing/PlansPage.jsx")),
+  subscriptions: lazy(() => import("./billing/SubscriptionsPage.jsx")),
+  payments: lazy(() => import("./billing/PaymentsPage.jsx")),
+  revenue: lazy(() => import("./billing/RevenuePage.jsx")),
 };
 
 function Fallback() {

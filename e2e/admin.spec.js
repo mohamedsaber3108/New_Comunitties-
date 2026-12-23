@@ -72,14 +72,18 @@ test.describe.serial("admin operations", () => {
 
   test("an admin changes a plan price and the public pricing page shows it", async ({ browser }) => {
     const admin = await person(browser, "Pricing Admin", "admin");
-    await admin.page.goto("/admin");
-    await admin.page.getByRole("tab", { name: "Plans", exact: true }).click();
-    const plus = admin.page.locator(".admin-plan-row", { hasText: "(plus)" });
-    const monthly = plus.getByLabel("Monthly (EGP)");
-    const original = await monthly.inputValue();
-    await monthly.fill("179");
-    await monthly.blur();
-    await expect(admin.page.getByText("Plan updated")).toBeVisible();
+    // The Plans page (src/admin/billing) edits a plan in a dialog.
+    const setPlusPrice = async (price) => {
+      await admin.page.goto("/admin/billing/plans");
+      await admin.page.getByRole("row", { name: /\(plus\)/ }).getByRole("button", { name: "Edit" }).click();
+      const dlg = admin.page.getByRole("dialog");
+      await dlg.getByLabel("Monthly price (EGP)").fill(String(price));
+      await dlg.getByRole("button", { name: "Save" }).click();
+      await expect(admin.page.getByRole("status").filter({ hasText: "Plan saved" })).toBeVisible();
+    };
+    const [before] = await dbAll("SELECT monthlyEgp FROM Plans WHERE code = 'plus'");
+    const original = before.monthlyEgp;
+    await setPlusPrice(179);
     const [p] = await dbAll("SELECT monthlyEgp FROM Plans WHERE code = 'plus'");
     expect(p.monthlyEgp).toBe(179);
     await admin.page.goto("/pricing");
@@ -87,12 +91,7 @@ test.describe.serial("admin operations", () => {
     await admin.page.getByRole("button", { name: "Monthly", exact: true }).click();
     await expect(admin.page.getByText(/179/).first()).toBeVisible();
     // Restore so other suites see the seeded price.
-    await admin.page.goto("/admin");
-    await admin.page.getByRole("tab", { name: "Plans", exact: true }).click();
-    const again = admin.page.locator(".admin-plan-row", { hasText: "(plus)" }).getByLabel("Monthly (EGP)");
-    await again.fill(original);
-    await again.blur();
-    await expect(admin.page.getByText("Plan updated")).toBeVisible();
+    await setPlusPrice(original);
     await admin.ctx.close();
   });
 
