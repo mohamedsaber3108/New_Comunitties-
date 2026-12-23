@@ -112,6 +112,8 @@ test.describe.serial("admin billing", () => {
     await page.goto("/admin/billing");
     await page.getByLabel("Status").selectOption("active");
     await page.getByRole("button", { name: "Apply" }).click();
+    // The list reloads with the filter; wait until the member's Free row is gone.
+    await expect(page.getByRole("row", { name: /billmember.*Free/ })).toHaveCount(0);
     const row = page.getByRole("row", { name: /billmember/ });
     await expect(row).toContainText("Active");
     await row.getByRole("button", { name: "Extend" }).click();
