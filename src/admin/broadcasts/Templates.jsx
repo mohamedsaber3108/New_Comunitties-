@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import { FileText } from "lucide-react";
 import { Empty } from "../../ui.jsx";
-import { useBc, BackLink, ConfirmDialog, BASE } from "./kit.jsx";
+import { useBc, errorText, BackLink, ConfirmDialog, BASE } from "./kit.jsx";
 
 const BLANK = { name: "", subjectAr: "", subjectEn: "", bodyAr: "", bodyEn: "" };
 
@@ -16,19 +16,38 @@ export default function Templates() {
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const [del, setDel] = useState(null);
-  const [error, setError] = useState("");
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
+  // Field errors: { name?, subject?, body? } -> text. Each one is tied to its inputs.
+  const [errors, setErrors] = useState({});
+  const set = (k) => (e) => {
+    setErrors({});
+    setForm((f) => ({ ...f, [k]: e.target.value }));
+  };
+  const FIRST = { name: "tpl-name", subject: "tpl-subject-ar", body: "tpl-body-ar" };
+  const KEY_OF = { name: "tpl_name", subjectAr: "tpl_subject", subjectEn: "tpl_subject", bodyAr: "tpl_body", bodyEn: "tpl_body" };
+  // aria props for an input: invalid and described by its error when it has one.
+  const aria = (field) => {
+    const group = KEY_OF[field];
+    const key = group === "tpl_name" ? "name" : group === "tpl_subject" ? "subject" : "body";
+    return errors[key] ? { "aria-invalid": true, "aria-describedby": `tpl-${key}-err` } : {};
+  };
+  function invalid(next) {
+    setErrors(next);
+    const first = ["name", "subject", "body"].find((k) => next[k]);
+    if (first) setTimeout(() => document.getElementById(FIRST[first])?.focus(), 0);
+  }
 
   function reset() {
     setEditing(null);
     setForm(BLANK);
-    setError("");
+    setErrors({});
   }
   async function save(e) {
     e.preventDefault();
-    if (form.name.trim().length < 2) return setError(L("الاسم من حرفين على الأقل.", "Give a name of at least 2 characters."));
-    if (!form.bodyAr.trim() && !form.bodyEn.trim()) return setError(L("اكتب النص بالعربية أو الإنجليزية.", "Write the body in Arabic or English."));
-    setError("");
+    const next = {};
+    if (form.name.trim().length < 2) next.name = L("الاسم من حرفين على الأقل.", "Give a name of at least 2 characters.");
+    if (!form.bodyAr.trim() && !form.bodyEn.trim()) next.body = L("اكتب النص بالعربية أو الإنجليزية.", "Write the body in Arabic or English.");
+    if (next.name || next.body) return invalid(next);
+    setErrors({});
     setBusy(true);
     try {
       const body = JSON.stringify(form);
@@ -38,6 +57,8 @@ export default function Templates() {
       reset();
       setRefresh((n) => n + 1);
     } catch (err) {
+      const key = { invalid_name: "name", invalid_subject: "subject", invalid_body: "body" }[err?.message];
+      if (key) invalid({ [key]: errorText(L, err.message) });
       fail(err);
     } finally {
       setBusy(false);
@@ -66,30 +87,32 @@ export default function Templates() {
         <p className="bc-note">{L("نص عادي بلا HTML. العنصر النائب الوحيد المسموح: {{name}} (اسم العضو).", "Plain text, no HTML. The only placeholder is {{name}} (the member's name).")}</p>
         <label>
           {L("اسم القالب", "Template name")}
-          <input value={form.name} onChange={set("name")} maxLength={120} dir="auto" />
+          <input id="tpl-name" value={form.name} onChange={set("name")} maxLength={120} dir="auto" {...aria("name")} />
         </label>
         <div className="bc-grid">
           <label>
             {L("العنوان (عربي)", "Subject (Arabic)")}
-            <input value={form.subjectAr} onChange={set("subjectAr")} maxLength={200} dir="rtl" />
+            <input id="tpl-subject-ar" value={form.subjectAr} onChange={set("subjectAr")} maxLength={200} dir="rtl" {...aria("subjectAr")} />
           </label>
           <label>
             {L("العنوان (إنجليزي)", "Subject (English)")}
-            <input value={form.subjectEn} onChange={set("subjectEn")} maxLength={200} dir="ltr" />
+            <input id="tpl-subject-en" value={form.subjectEn} onChange={set("subjectEn")} maxLength={200} dir="ltr" {...aria("subjectEn")} />
           </label>
           <label>
             {L("النص (عربي)", "Body (Arabic)")}
-            <textarea rows={5} value={form.bodyAr} onChange={set("bodyAr")} maxLength={2000} dir="rtl" />
+            <textarea id="tpl-body-ar" rows={5} value={form.bodyAr} onChange={set("bodyAr")} maxLength={2000} dir="rtl" {...aria("bodyAr")} />
           </label>
           <label>
             {L("النص (إنجليزي)", "Body (English)")}
-            <textarea rows={5} value={form.bodyEn} onChange={set("bodyEn")} maxLength={2000} dir="ltr" />
+            <textarea id="tpl-body-en" rows={5} value={form.bodyEn} onChange={set("bodyEn")} maxLength={2000} dir="ltr" {...aria("bodyEn")} />
           </label>
         </div>
-        {error && (
-          <p role="alert" className="bc-error">
-            {error}
-          </p>
+        {["name", "subject", "body"].map((k) =>
+          errors[k] ? (
+            <p key={k} role="alert" id={`tpl-${k}-err`} className="bc-error">
+              {errors[k]}
+            </p>
+          ) : null,
         )}
         <div className="bc-actions">
           <button type="submit" className="button" disabled={busy}>

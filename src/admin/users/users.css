@@ -224,9 +224,9 @@
 }
 .au-selcol input,
 .au-card .au-check input {
-  inline-size: 22px;
-  min-block-size: 22px;
-  block-size: 22px;
+  inline-size: 24px;
+  min-block-size: 24px;
+  block-size: 24px;
 }
 .au-bulkbar {
   display: grid;

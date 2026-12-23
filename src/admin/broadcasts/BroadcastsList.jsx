@@ -80,8 +80,8 @@ export default function BroadcastsList() {
                       <td>
                         <StatusChip status={b.status} />
                       </td>
-                      <td>{b.status === "draft" ? "—" : fmtNum(b.recipientCount, lang)}</td>
-                      <td>{b.status === "draft" ? "—" : fmtNum(b.sentCount, lang)}</td>
+                      <td>{b.status === "draft" ? "—" : fmtNum(b.recipientCount)}</td>
+                      <td>{b.status === "draft" ? "—" : fmtNum(b.sentCount)}</td>
                       <td>{fmtWhen(b.scheduledAt || b.createdAt, lang)}</td>
                     </tr>
                   );

@@ -60,16 +60,20 @@ export function ImpersonationBanner() {
     <div className="imp-banner" role="region" aria-label={L("وضع المعاينة", "Viewing as a member")} data-testid="impersonation-banner">
       <p className="imp-text">
         <strong>{L("وضع المعاينة (قراءة فقط):", "Viewing as a member (read-only):")}</strong>{" "}
-        <span data-testid="imp-who">{user?.name || ""}</span>
+        <bdi data-testid="imp-who">{user?.name || ""}</bdi>
         {impersonation.by?.name ? (
           <>
             {" · "}
-            {L(`بواسطة ${impersonation.by.name}`, `by ${impersonation.by.name}`)}
+            {L("بواسطة ", "by ")}
+            <bdi>{impersonation.by.name}</bdi>
           </>
         ) : null}
         {" · "}
         <span data-testid="imp-left">{left > 0 ? L(`المتبقي ${left} دقيقة`, `${left} min left`) : L("انتهى الوقت", "Time is up")}</span>
       </p>
+      <span className="sr-only" role="status" data-testid="imp-announce">
+        {left === 0 ? L("انتهى الوقت. اضغط خروج للعودة إلى حسابك.", "Time is up. Press Exit to return to your own account.") : left === 1 ? L("المتبقي دقيقة واحدة", "1 minute left") : ""}
+      </span>
       <button type="button" className="imp-exit" onClick={exit} disabled={busy} aria-busy={busy} data-testid="imp-exit">
         {L("خروج", "Exit")}
       </button>

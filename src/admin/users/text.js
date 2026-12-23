@@ -110,6 +110,19 @@ const ROW_ERR = {
 export const rowErrLabel = (code, L) => (Object.hasOwn(ROW_ERR, code) ? L(ROW_ERR[code][0], ROW_ERR[code][1]) : code);
 
 // Two-person approvals live on the billing approvals page.
+// Arabic-Indic (٠-٩) and Persian (۰-۹) digits to ASCII, so a typed count typed on an
+// Arabic keyboard or copied from an Arabic page is read the same as 123.
+export function toAsciiDigits(s) {
+  return String(s ?? "")
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
+}
+// The count to send as confirmCount: a Number when the text is all digits, else the text.
+export function typedCount(s) {
+  const t = toAsciiDigits(s).trim();
+  return /^\d+$/.test(t) ? Number(t) : t;
+}
+
 export const APPROVALS_PATH = "/admin/billing/approvals";
 export function errMsg(code, L, lang) {
   const c = typeof code === "string" ? code : "request_failed";

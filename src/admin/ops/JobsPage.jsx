@@ -6,7 +6,7 @@
 import React, { useEffect, useState } from "react";
 import { adminDeps } from "../bridge.js";
 import { BillingPage, Loadable, Notice, useLang, useLoad } from "../billing/shared.jsx";
-import { everyText, fmtDateTime, opsError, post } from "./ops.js";
+import { everyText, fmtDateTime, opsError, post, ARIA } from "./ops.js";
 import "./ops.css";
 
 const NAMES = {
@@ -36,10 +36,12 @@ export default function JobsPage({ tab, setTab }) {
   async function runNow(name) {
     setBusy(name);
     setError("");
-    setNotice("");
+    const job = items.find((j) => j.name === name);
+    const title = job ? label(job) : name;
+    setNotice(L(`بدأ تشغيل: ${title}`, `Started: ${title}`));
     try {
       await post(`/ops/jobs/${name}/run`, {});
-      setNotice(L("اكتملت المهمة.", "The job finished."));
+      setNotice(L("اكتملت المهمة.", "The job finished.") + " " + title);
     } catch (e) {
       setError(opsError(L, e.message));
     } finally {
@@ -65,35 +67,36 @@ export default function JobsPage({ tab, setTab }) {
           </p>
         )}
         <Loadable state={state} isEmpty={!items.length} empty={{ title: L("لا مهام مجدولة", "No scheduled jobs"), body: L("المهام تُسجَّل عند تشغيل الخادم.", "Jobs register when the server starts.") }}>
-          <table className="bill-table" data-testid="jobs-table">
-            <thead>
-              <tr>
-                <th>{L("المهمة", "Job")}</th>
-                <th>{L("الجدول", "Schedule")}</th>
-                <th>{L("آخر تشغيل", "Last run")}</th>
-                <th>{L("آخر نتيجة", "Last result")}</th>
-                <th>{L("التشغيل القادم", "Next run")}</th>
-                <th>{L("إجراء", "Action")}</th>
+          <table className="bill-table" {...ARIA.table} data-testid="jobs-table">
+            <caption className="sr-only">{L("المهام المجدولة", "Scheduled jobs")}</caption>
+            <thead {...ARIA.rowgroup}>
+              <tr {...ARIA.row}>
+                <th scope="col" {...ARIA.head}>{L("المهمة", "Job")}</th>
+                <th scope="col" {...ARIA.head}>{L("الجدول", "Schedule")}</th>
+                <th scope="col" {...ARIA.head}>{L("آخر تشغيل", "Last run")}</th>
+                <th scope="col" {...ARIA.head}>{L("آخر نتيجة", "Last result")}</th>
+                <th scope="col" {...ARIA.head}>{L("التشغيل القادم", "Next run")}</th>
+                <th scope="col" {...ARIA.head}>{L("إجراء", "Action")}</th>
               </tr>
             </thead>
-            <tbody>
+            <tbody {...ARIA.rowgroup}>
               {items.map((j) => (
-                <tr key={j.name}>
-                  <td data-label={L("المهمة", "Job")}>
+                <tr key={j.name} {...ARIA.row}>
+                  <td {...ARIA.cell} data-label={L("المهمة", "Job")}>
                     <strong>{label(j)}</strong>
                     <div className="ops-meta ops-ltr">{j.name}</div>
                   </td>
-                  <td data-label={L("الجدول", "Schedule")}>{everyText(L, lang, j.intervalMs)}</td>
-                  <td data-label={L("آخر تشغيل", "Last run")}>{fmtDateTime(j.lastFinishedAt || j.lastStartedAt, lang)}</td>
-                  <td data-label={L("آخر نتيجة", "Last result")}>
+                  <td {...ARIA.cell} data-label={L("الجدول", "Schedule")}>{everyText(L, lang, j.intervalMs)}</td>
+                  <td {...ARIA.cell} data-label={L("آخر تشغيل", "Last run")}>{fmtDateTime(j.lastFinishedAt || j.lastStartedAt, lang)}</td>
+                  <td {...ARIA.cell} data-label={L("آخر نتيجة", "Last result")}>
                     <span className={`bill-chip ops-chip-${j.running ? "running" : j.lastStatus || "none"}`}>{status(j)}</span>
                     {j.lastError && <div className="ops-meta ops-ltr">{j.lastError}</div>}
                     {j.lastResult && <div className="ops-meta ops-ltr">{j.lastResult}</div>}
                   </td>
-                  <td data-label={L("التشغيل القادم", "Next run")}>{fmtDateTime(j.nextRunAt, lang)}</td>
-                  <td data-label={L("إجراء", "Action")}>
+                  <td {...ARIA.cell} data-label={L("التشغيل القادم", "Next run")}>{fmtDateTime(j.nextRunAt, lang)}</td>
+                  <td {...ARIA.cell} data-label={L("إجراء", "Action")}>
                     {j.canRunNow && user.role === "super_admin" ? (
-                      <button type="button" className="button button-outline" disabled={j.running || busy === j.name} onClick={() => runNow(j.name)} data-testid={`run-now-${j.name}`}>
+                      <button type="button" className="button button-outline" aria-label={`${L("تشغيل الآن", "Run now")}: ${label(j)}`} disabled={j.running || busy === j.name} onClick={() => runNow(j.name)} data-testid={`run-now-${j.name}`}>
                         {L("تشغيل الآن", "Run now")}
                       </button>
                     ) : (

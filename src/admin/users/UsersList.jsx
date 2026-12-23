@@ -47,6 +47,14 @@ export default function UsersList() {
   const [selected, setSelected] = useState(() => new Map());
   const [dialog, setDialog] = useState(null); // { kind: "bulk"|"tag"|"import"|"export", action?, wait? }
   const [bulkWait, setBulkWait] = useState(loadBulkWait);
+  // A selection made under one filter must not be acted on under another (the admin
+  // would not see who is selected): clear it whenever the filters change. Paging keeps it.
+  const filterKey = FILTER_KEYS.map((k) => params.get(k) || "").join("\u0001");
+  const [seenFilter, setSeenFilter] = useState(filterKey);
+  if (seenFilter !== filterKey) {
+    setSeenFilter(filterKey);
+    setSelected(new Map());
+  }
 
   const qs = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
   for (const k of FILTER_KEYS) if (get(k)) qs.set(k, get(k));
@@ -117,6 +125,8 @@ export default function UsersList() {
       return next;
     });
   const allOnPage = items.length > 0 && items.every((u) => selected.has(u.id));
+  const someOnPage = !allOnPage && items.some((u) => selected.has(u.id));
+  const offPage = selected.size - items.filter((u) => selected.has(u.id)).length;
   const togglePage = (on) =>
     setSelected((m) => {
       const next = new Map(m);
@@ -308,6 +318,7 @@ export default function UsersList() {
       {selected.size > 0 && (
         <BulkBar
           count={selected.size}
+          offPage={offPage}
           tagTooMany={selected.size > TAG_BULK_MAX}
           onClear={() => setSelected(new Map())}
           onChoose={(k) => setDialog(k === "tag" ? { kind: "tag" } : { kind: "bulk", action: k })}
@@ -331,6 +342,9 @@ export default function UsersList() {
                     <input
                       type="checkbox"
                       checked={allOnPage}
+                      ref={(el) => {
+                        if (el) el.indeterminate = someOnPage;
+                      }}
                       aria-label={L("تحديد كل مستخدمي هذه الصفحة", "Select all users on this page")}
                       onChange={(e) => togglePage(e.target.checked)}
                       data-testid="select-page"

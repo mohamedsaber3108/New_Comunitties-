@@ -14,13 +14,19 @@ const threshold = LEVELS[config.logLevel] ?? LEVELS.info;
 // In-memory ring buffer of the last RING_SIZE warn/error entries for the admin
 // log viewer (read-only, lost on restart). Text is redacted when it is stored.
 export const RING_SIZE = 500;
+export const REDACT_INPUT_MAX = 2000;
+export const META_INPUT_MAX = 4000;
 const ring = [];
 let ringSeq = 0;
 function remember(level, message, meta, ts) {
   try {
+    // Cap the input BEFORE redaction so a huge request-controlled string cannot
+    // keep the event loop busy; cut again after (redaction can only shorten or
+    // keep the text, but the stored limits are the contract).
     let extra = "";
     if (meta !== undefined && meta !== null) extra = typeof meta === "string" ? meta : JSON.stringify(meta);
-    ring.push({ id: ++ringSeq, ts, level, msg: redact(message).slice(0, 300), meta: redact(extra).slice(0, 1000) });
+    const msg = String(message ?? "").slice(0, REDACT_INPUT_MAX);
+    ring.push({ id: ++ringSeq, ts, level, msg: redact(msg).slice(0, 300), meta: redact(String(extra ?? "").slice(0, META_INPUT_MAX)).slice(0, 1000) });
     if (ring.length > RING_SIZE) ring.splice(0, ring.length - RING_SIZE);
   } catch {
     /* the logger must never throw */

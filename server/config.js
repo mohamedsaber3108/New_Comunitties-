@@ -159,6 +159,10 @@ export const config = {
     approvalThreshold: 500,
     batchSize: 200,
     batchDelayMs: num(process.env.BROADCAST_BATCH_DELAY_MS, 250),
+    // A row left in "sending" is only recovered after this long (another runner may still own it).
+    recoverAfterMs: 5 * 60_000,
+    // A broadcast may grow this much past the count the approval was given for.
+    growthTolerance: 1.1,
   },
 
   // Background worker

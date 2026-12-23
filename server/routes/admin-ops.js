@@ -1,12 +1,12 @@
 // Admin ops (spec section 7 items 14 and 17; migration 0025_admin_ops). Server only.
 //   GET  /api/v1/admin/ops/backups                       super_admin  files in BACKUP_DIR + recent runs
 //   POST /api/v1/admin/ops/backups/run                   super_admin  "Back up now" (202, one at a time)
-//   POST /api/v1/admin/ops/backups/:backupId/download          super_admin  step-up, audited, streamed
-//   POST /api/v1/admin/ops/backups/:backupId/request-restore   super_admin  step-up, two-person approval ONLY
+//   POST /api/v1/admin/ops/backups/:backupId/download          super_admin  MFA enrolled + step-up + reason, audited, streamed (403 mfa_required without MFA)
+//   POST /api/v1/admin/ops/backups/:backupId/request-restore   super_admin  MFA enrolled + step-up, two-person approval ONLY
 //   GET  /api/v1/admin/ops/jobs                          admin+       scheduled jobs and their last run
 //   POST /api/v1/admin/ops/jobs/:name/run                super_admin  allow-listed housekeeping job, audited
 //   GET  /api/v1/admin/ops/logs                          super_admin  last 500 warn/error entries (redacted)
-//   POST /api/v1/admin/audit/export                      admin+       CSV, reason required, 90 day cap
+//   POST /api/v1/admin/audit/export                      admin+       CSV, reason + step-up (password if no MFA), 90 day cap
 //   GET  /api/v1/admin/ops/events-summary                admin+       product event counts, cells under 5 masked
 //
 // Rules:
@@ -27,7 +27,7 @@ import { pipeline } from "node:stream";
 import { BackupRun } from "../db.js";
 import { createLimiter } from "../ratelimit.js";
 import { listScheduled, runScheduledNow } from "../jobs.js";
-import { recentLogs, RING_SIZE } from "../logger.js";
+import { logger, recentLogs, RING_SIZE } from "../logger.js";
 import { redact } from "../redact.js";
 import { buildSummary } from "../events.js";
 import { maskCount } from "../analytics.js";
@@ -121,11 +121,28 @@ export function auditRange(from, to) {
 }
 
 // ---- Backup runner (replaceable in tests) ------------------------------------
-function execBackup(dir) {
+// The only variables deploy/backup-db.sh (and pg_dump / aws s3 cp) read. The
+// child gets these and nothing else, so app secrets (session keys, payment or
+// mail credentials, MFA key) never reach it.
+const BACKUP_ENV_KEYS = [
+  "PATH", "HOME", "LANG", "LC_ALL", "TZ", "TMPDIR",
+  "BACKUP_KEEP_DAYS", "BACKUP_S3_URI",
+  "DATABASE_URL", "DB_HOST", "DB_PORT", "DB_NAME", "DB_USER", "DB_PASSWORD", "DB_SSL", "DB_SSL_CA",
+  "PGSSLMODE", "PGSSLROOTCERT", "PGCONNECT_TIMEOUT",
+  "AWS_PROFILE", "AWS_REGION", "AWS_DEFAULT_REGION", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN",
+  "AWS_SHARED_CREDENTIALS_FILE", "AWS_CONFIG_FILE", "AWS_ENDPOINT_URL",
+];
+export function backupEnv(dir, source = process.env) {
+  const env = {};
+  for (const k of BACKUP_ENV_KEYS) if (typeof source[k] === "string") env[k] = source[k];
+  env.BACKUP_DIR = dir;
+  return env;
+}
+export function execBackup(dir) {
   return new Promise((resolve, reject) => {
     // Fixed command and arguments, no shell. The folder is the one setting the
     // script reads; it comes from the server environment, not from a request.
-    execFile("bash", [BACKUP_SCRIPT], { env: { ...process.env, BACKUP_DIR: dir }, timeout: BACKUP_TIMEOUT_MS, killSignal: "SIGKILL", maxBuffer: 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+    execFile("bash", [backupHooks.script], { env: backupEnv(dir), timeout: BACKUP_TIMEOUT_MS, killSignal: "SIGKILL", maxBuffer: 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       if (err) return reject(Object.assign(new Error(err.killed ? "backup_timeout" : "backup_failed"), { detail: String(stderr || stdout || err.message) }));
       const m = /OK: (usam-\d{8}T\d{6}Z\.dump) \((\d+) bytes/.exec(String(stdout));
       if (!m) return reject(Object.assign(new Error("backup_failed"), { detail: "no_result_line" }));
@@ -133,7 +150,10 @@ function execBackup(dir) {
     });
   });
 }
-export const backupHooks = { runner: execBackup, pending: null };
+// `script` is replaceable only so a test can run the real execBackup with a stub.
+export const backupHooks = { runner: execBackup, script: BACKUP_SCRIPT, pending: null };
+// Replaceable in tests (the row cap of an audit export).
+export const exportLimits = { maxRows: AUDIT_EXPORT_MAX_ROWS };
 let backupLock = false;
 
 export function registerAdminOpsRoutes(app, deps) {
@@ -144,6 +164,20 @@ export function registerAdminOpsRoutes(app, deps) {
     if (!deps.stepUp) return fail(res, 500, "step_up_unavailable"), false;
     if (!req.body || typeof req.body !== "object") req.body = {};
     return deps.stepUp(req, res);
+  };
+  // A full database dump (or a restore request) is never released on a password
+  // alone: the actor must have two-step verification enrolled.
+  const needMfa = (req, res) => (req.user.mfaEnabledAt ? true : (fail(res, 403, "mfa_required"), false));
+  const reasonOf = (req) => {
+    const r = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+    return r.length >= 10 && r.length <= 400 ? r : "";
+  };
+  // Audit export: step-up when the actor has MFA enrolled, otherwise password re-entry.
+  const exportStepUp = async (req, res) => {
+    if (req.user.mfaEnabledAt) return stepUp(req, res);
+    const pw = typeof req.body?.password === "string" ? req.body.password : "";
+    if (!pw || !deps.bcrypt || !(await deps.bcrypt.compare(pw, req.user.passwordHash))) return fail(res, 401, "invalid_credentials"), false;
+    return true;
   };
   const limiter = (name, windowMs, max) => createLimiter({ name, windowMs, max, key: (req) => `u:${req.user?.id || req.ip}` });
   const runLimit = limiter("ops_backup_run", 10 * 60_000, 3);
@@ -194,11 +228,17 @@ export function registerAdminOpsRoutes(app, deps) {
   app.post("/api/v1/admin/ops/backups/run", auth, admin, runLimit, async (req, res, next) => {
     try {
       if (!needSuper(req, res)) return;
-      await expireStaleRuns();
-      if (backupLock || (await BackupRun.count({ where: { status: "running" } })) > 0) return fail(res, 409, "backup_running");
+      // Claim the lock BEFORE the first await, so two simultaneous requests
+      // cannot both pass the check.
+      if (backupLock) return fail(res, 409, "backup_running");
       backupLock = true;
       let run;
       try {
+        await expireStaleRuns();
+        if ((await BackupRun.count({ where: { status: "running" } })) > 0) {
+          backupLock = false;
+          return fail(res, 409, "backup_running");
+        }
         run = await BackupRun.create({ startedById: req.user.id, status: "running", startedAt: new Date() });
         await audit(req, "backup_run", "backup", run.id, { phase: "start" });
       } catch (e) {
@@ -212,7 +252,8 @@ export function registerAdminOpsRoutes(app, deps) {
           const out = await backupHooks.runner(dir);
           patch = { status: "ok", file: String(out.file).slice(0, 120), sizeBytes: out.sizeBytes ?? null };
         } catch (e) {
-          patch = { status: e.message === "backup_timeout" ? "timeout" : "failed", error: redact(e.detail || e.message).slice(0, 500) };
+          patch = { status: e.message === "backup_timeout" ? "timeout" : "failed", error: redact(String(e.detail || e.message).slice(0, 2000)).slice(0, 500) };
+          logger.warn("backup.failed", { id: run.id, status: patch.status, error: patch.error });
         }
         try {
           await BackupRun.update({ ...patch, finishedAt: new Date() }, { where: { id: run.id } });
@@ -232,11 +273,14 @@ export function registerAdminOpsRoutes(app, deps) {
   app.post("/api/v1/admin/ops/backups/:backupId/download", auth, admin, downloadLimit, async (req, res, next) => {
     try {
       if (!needSuper(req, res)) return;
+      if (!needMfa(req, res)) return;
+      const reason = reasonOf(req);
+      if (!reason) return fail(res, 400, "reason_required");
       if (!(await stepUp(req, res))) return;
       const b = await findBackup(req.params.backupId);
       if (!b) return fail(res, 404, "not_found");
       // Audit first: a download that cannot be recorded does not start.
-      await audit(req, "backup_download", "backup", b.id, { file: b.file, sizeBytes: b.sizeBytes });
+      await audit(req, "backup_download", "backup", b.id, { file: b.file, sizeBytes: b.sizeBytes, reason });
       res.set({
         "Content-Type": "application/octet-stream",
         "Content-Disposition": `attachment; filename="${b.file}"`,
@@ -254,6 +298,7 @@ export function registerAdminOpsRoutes(app, deps) {
   app.post("/api/v1/admin/ops/backups/:backupId/request-restore", auth, admin, requestLimit, async (req, res, next) => {
     try {
       if (!needSuper(req, res)) return;
+      if (!needMfa(req, res)) return;
       if (!(await stepUp(req, res))) return;
       const b = await findBackup(req.params.backupId);
       if (!b) return fail(res, 404, "not_found");
@@ -276,7 +321,7 @@ export function registerAdminOpsRoutes(app, deps) {
         lastFinishedAt: j.lastFinishedAt,
         lastStatus: j.lastStatus,
         lastError: redact(j.lastError),
-        lastResult: j.lastResult,
+        lastResult: j.lastResult === null || j.lastResult === undefined ? j.lastResult : redact(String(j.lastResult).slice(0, 2000)),
         nextRunAt: j.nextRunAt,
         canRunNow: RUN_NOW_JOBS.includes(j.name),
       })),
@@ -298,7 +343,7 @@ export function registerAdminOpsRoutes(app, deps) {
         await audit(req, "job_run_now", "job", name, { status: "failed", error: redact(e.message).slice(0, 200) });
         return fail(res, 500, "job_failed");
       }
-      const summary = JSON.stringify(result ?? null).slice(0, 300);
+      const summary = redact(String(JSON.stringify(result ?? null)).slice(0, 2000)).slice(0, 300);
       await audit(req, "job_run_now", "job", name, { status: "ok", result: summary });
       res.json({ ok: true, result: summary });
     } catch (e) {
@@ -325,14 +370,17 @@ export function registerAdminOpsRoutes(app, deps) {
       const range = auditRange(b.from, b.to);
       if (!range) return fail(res, 400, "invalid_date_range");
       if (range.days > AUDIT_EXPORT_MAX_DAYS) return fail(res, 400, "range_too_long_90");
+      // The audit trail holds other staff's actions, IPs and request ids: the
+      // actor proves themselves again (step-up with MFA, password otherwise).
+      if (!(await exportStepUp(req, res))) return;
       const where = { createdAt: { [Op.gte]: range.from, [Op.lte]: range.to } };
       const count = await AuditLog.count({ where });
-      if (count > AUDIT_EXPORT_MAX_ROWS) return fail(res, 400, "export_too_large");
+      if (count > exportLimits.maxRows) return fail(res, 400, "export_too_large");
       const rows = await AuditLog.findAll({
         where,
         include: [{ model: User, attributes: ["id", "name", "role"] }],
         order: [["createdAt", "ASC"], ["id", "ASC"]],
-        limit: AUDIT_EXPORT_MAX_ROWS,
+        limit: exportLimits.maxRows,
       });
       // Admins get e-mails and tokens inside details removed; a super_admin gets them as stored.
       const detail = (v) => (req.user.role === "super_admin" ? v || "" : redact(v || ""));

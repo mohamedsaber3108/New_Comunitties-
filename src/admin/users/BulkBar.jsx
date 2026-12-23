@@ -12,7 +12,7 @@ import { useToast } from "../../ui.jsx";
 import { ActionDialog } from "./ActionDialog.jsx";
 import { postForFile } from "./download.js";
 import { isPendingApproval } from "./actions.js";
-import { ROLES, STAFF_ROLES, roleLabel, errMsg, APPROVALS_PATH } from "./text.js";
+import { ROLES, STAFF_ROLES, roleLabel, errMsg, typedCount, APPROVALS_PATH } from "./text.js";
 
 export const APPROVAL_OVER = 50;
 export const TAG_BULK_MAX = 100;
@@ -70,12 +70,13 @@ const ACTION_TEXT = {
   },
 };
 
-export function BulkBar({ count, onClear, onChoose, tagTooMany }) {
+export function BulkBar({ count, offPage = 0, onClear, onChoose, tagTooMany }) {
   const [, L] = adminDeps().useText();
   return (
     <section className="au-bulkbar" aria-label={L("إجراءات جماعية", "Bulk actions")} data-testid="bulk-bar">
       <strong data-testid="bulk-count" role="status">
         {L(`${count} محدَّد`, `${count} selected`)}
+        {offPage > 0 && L(` (${offPage} ليسوا في هذه الصفحة)`, ` (${offPage} not on this page)`)}
       </strong>
       <div className="au-actions">
         {["suspend", "role", "plan", "export"].map((k) => (
@@ -142,7 +143,7 @@ export function BulkDialog({ action, ids, plans, wait, onPending, onDone, onClos
     const body = {
       action,
       ids,
-      confirmCount: /^\d+$/.test(x.typed) ? Number(x.typed) : x.typed,
+      confirmCount: typedCount(x.typed),
       reason: x.reason,
       ...params,
       ...(x.password ? { password: x.password, code: x.code } : {}),
@@ -189,7 +190,15 @@ export function BulkDialog({ action, ids, plans, wait, onPending, onDone, onClos
             : L(`أكثر من ${APPROVAL_OVER} مستخدمًا: يحتاج موافقة مدير عام ثانٍ. سيُرسل طلب الموافقة الآن.`, `More than ${APPROVAL_OVER} users: a second super admin must approve first. The approval request is sent now.`)
           : null
       }
-      countLabel={L(`اكتب العدد ${n} للتأكيد`, `Type the number ${n} to confirm`)}
+      countLabel={
+        <>
+          {L("اكتب العدد ", "Type the number ")}
+          <bdi dir="ltr" data-testid="count-to-type">
+            {n}
+          </bdi>
+          {L(" للتأكيد", " to confirm")}
+        </>
+      }
       confirmLabel={needsApproval && !wait?.id ? L("إرسال طلب الموافقة", "Send approval request") : L(t.ar, t.en)}
       onConfirm={run}
       onClose={onClose}

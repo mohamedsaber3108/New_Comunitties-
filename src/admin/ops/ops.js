@@ -26,10 +26,18 @@ export function everyText(L, lang, ms) {
   return L(`كل ${n(h)} ساعة`, `Every ${n(h)} h`);
 }
 
+// Explicit table roles, applied by spreading. The mobile card layout (display: block)
+// makes browsers drop the native table semantics; these roles put them back.
+export const ARIA = { table: { role: "table" }, rowgroup: { role: "rowgroup" }, row: { role: "row" }, head: { role: "columnheader" }, cell: { role: "cell" } };
+
 export function opsError(L, code) {
   const map = {
     invalid_credentials: L("كلمة المرور غير صحيحة.", "The password is not correct."),
     invalid_mfa_code: L("رمز التحقق غير صحيح.", "The verification code is not correct."),
+    mfa_required: L(
+      "هذا الإجراء يتطلب تفعيل التحقق بخطوتين في حسابك. كلمة المرور وحدها لا تكفي لتنزيل نسخة من قاعدة البيانات أو طلب استعادتها. فعّله من إعدادات الحساب ثم أعد المحاولة.",
+      "This action needs two-step verification turned on for your account. A password alone is not enough to download a database backup or request a restore. Turn it on in your account settings, then try again.",
+    ),
     mfa_not_enabled: L("فعّل التحقق بخطوتين في حسابك أولًا.", "Turn on two-step verification on your account first."),
     super_admin_required: L("هذا الإجراء للمدير العام فقط.", "Only a super admin can do this."),
     backup_running: L("نسخة احتياطية قيد التنفيذ الآن. انتظر انتهاءها.", "A backup is already running. Wait for it to finish."),
