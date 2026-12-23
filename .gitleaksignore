@@ -19,3 +19,5 @@ f7bc609f065d6b9d9420ae9323a2f711da02bdd7:server/robustness.test.js:generic-api-k
 f7bc609f065d6b9d9420ae9323a2f711da02bdd7:server/robustness.test.js:generic-api-key:100
 # test fixture: Idempotency-Key
 f7bc609f065d6b9d9420ae9323a2f711da02bdd7:server/robustness.test.js:generic-api-key:118
+# test fixture: MFA key set inside admin-user-actions.test.js (fixed test value, not a secret)
+ebedac04593f75bc1302db81fce3f0f3031eafb6:server/admin-user-actions.test.js:generic-api-key:18
