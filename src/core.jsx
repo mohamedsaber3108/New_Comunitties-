@@ -342,11 +342,18 @@ function AppState({ lang, setLang, children }) {
       try {
         data = JSON.parse(e.data);
       } catch {}
-      setLiveTick((x) => x + 1);
+      if (kind !== "typing") setLiveTick((x) => x + 1); // typing is ephemeral: no badge refresh
       for (const fn of liveListeners) fn(kind, data);
     };
-    for (const kind of ["notification", "message", "read"])
+    for (const kind of ["notification", "message", "read", "typing", "request"])
       es.addEventListener(kind, relay(kind));
+    // "ready" arrives on every (re)connect; the 2nd and later ones are reconnects.
+    let opened = 0;
+    es.addEventListener("ready", () => {
+      const reconnect = opened++ > 0;
+      if (reconnect) setLiveTick((x) => x + 1);
+      for (const fn of liveListeners) fn("ready", { reconnect });
+    });
     return () => es.close();
   }, [user?.id]);
   const onLive = (fn) => {

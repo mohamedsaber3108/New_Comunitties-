@@ -11,6 +11,7 @@
 //   POST   /messages/:id/report                 report the conversation / one message
 //   POST   /messages/:id/images                 upload one DM image (png/jpeg/webp, 5 MB)
 //   GET    /messages/:id/images/:imageId        participants only
+//   DELETE /messages/:id/images/:imageId        remove my unsent upload
 //   GET    /admin/message-reports               moderator
 //   GET    /admin/messages/held                 moderator: first messages held by a content rule
 //   POST   /admin/messages/held/:id/release     moderator
@@ -409,7 +410,13 @@ export function registerMessagingRoutes(app, deps) {
           { ConversationId: c.id, SenderId: me.id, body, clientId, ...(ruleHit ? { flaggedRuleId: ruleHit.rule.id } : {}) },
           { transaction: t },
         );
-        for (const [i, a] of assets.entries()) await a.update({ MessageId: created.id, position: i }, { transaction: t });
+        // Optional descriptions for screen readers: { [imageId]: text }, own keys only.
+        const alts = req.body.imageAlts && typeof req.body.imageAlts === "object" ? req.body.imageAlts : {};
+        for (const [i, a] of assets.entries()) {
+          const patch = { MessageId: created.id, position: i };
+          if (Object.hasOwn(alts, a.id) && typeof alts[a.id] === "string") patch.alt = clean(alts[a.id], 300);
+          await a.update(patch, { transaction: t });
+        }
         const patch = { status, requestedAt, updatedAt: new Date() };
         if (!c.initiatorId) patch.initiatorId = me.id;
         await c.update(patch, { transaction: t });
@@ -586,6 +593,22 @@ export function registerMessagingRoutes(app, deps) {
         "Cache-Control": "private, max-age=3600",
       });
       res.send(buf);
+    } catch (e) {
+      next(e);
+    }
+  });
+
+  // Remove an upload that was not sent yet (the composer's "remove" button).
+  app.delete("/api/v1/messages/:id/images/:imageId", auth, async (req, res, next) => {
+    try {
+      if (!UUID_RE.test(String(req.params.imageId))) return fail(res, 404, "not_found");
+      const c = await loadConversation(req, res);
+      if (!c) return;
+      const img = await MessageImage.findOne({ where: { id: req.params.imageId, ConversationId: c.id, UserId: req.user.id, MessageId: null } });
+      if (!img) return fail(res, 404, "not_found");
+      await img.destroy();
+      storage.deleteObject(img.storageKey).catch(() => {});
+      res.json({ ok: true });
     } catch (e) {
       next(e);
     }

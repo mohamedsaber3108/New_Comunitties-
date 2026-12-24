@@ -20,7 +20,7 @@ process.env.MEDIA_ROOT = path.join(temp, "media");
 process.env.STORAGE_LOCAL_DIR = path.join(temp, "media");
 
 const db = await import("./db.js");
-const { initDb, sequelize, User, Message, Conversation, Follow, Block, Session, ModerationAction, ContentRule, AuditLog, MessageImage, MessageReport, Notification } = db;
+const { initDb, sequelize, User, Message, Conversation, Follow, Session, ModerationAction, ContentRule, AuditLog, MessageImage, MessageReport, Notification } = db;
 const { default: app } = await import("./index.js");
 const { messagingReplay, resetTypingLimiter, visibleConversationIds, TYPING_TTL_MS } = await import("./routes/messaging.js");
 const { makePng, makeJpegWithExif, dataUrl } = await import("./test-images.js");
@@ -616,6 +616,11 @@ test("DM images: upload checks, up to 4 per message, EXIF stripped, participants
   // Not yet attached: only the uploader can fetch it.
   assert.equal((await raw(one.body.url, a.cookie)).status, 200);
   assert.equal((await raw(one.body.url, b.cookie)).status, 404);
+  // An unsent upload can be removed by its uploader only.
+  const tmp = await up(a.cookie, png);
+  assert.equal((await req(`/messages/${s.body.id}/images/${tmp.body.id}`, "DELETE", undefined, b.cookie)).status, 404);
+  assert.equal((await req(`/messages/${s.body.id}/images/${tmp.body.id}`, "DELETE", undefined, a.cookie)).status, 200);
+  assert.equal((await raw(tmp.body.url, a.cookie)).status, 404);
   // Attach rules: max 4, foreign ids refused.
   const more = [];
   for (let i = 0; i < 3; i++) more.push((await up(a.cookie, png)).body.id);
