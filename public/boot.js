@@ -64,6 +64,25 @@
         l.href = list[i];
         document.head.appendChild(l);
       }
+      // Page files for this address (build metadata, src/pages/routes.json).
+      try {
+        var rm = document.querySelector('meta[name="usam-routes"]');
+        var tab = rm && rm.content ? JSON.parse(rm.content) : { f: [], r: [] };
+        var rows = tab.r;
+        for (var r = 0; r < rows.length; r++) {
+          if (!new RegExp(rows[r][0]).test(location.pathname)) continue;
+          for (var k = 0; k < rows[r][1].length; k++) {
+            var pl = document.createElement("link");
+            pl.rel = "modulepreload";
+            pl.crossOrigin = "";
+            pl.href = tab.f[rows[r][1][k]];
+            document.head.appendChild(pl);
+          }
+          break;
+        }
+      } catch {
+        /* no route list: the app loads the page itself */
+      }
       var s = document.createElement("script");
       s.type = "module";
       s.crossOrigin = "";
