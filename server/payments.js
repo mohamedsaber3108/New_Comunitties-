@@ -109,7 +109,7 @@ export function registerPaymentRoutes(app, deps) {
     try {
       const staff = await User.findAll({ where: { role: { [Op.in]: ["admin", "super_admin"] } }, attributes: ["id"], limit: 50 });
       for (const s of staff)
-        await notify(s.id, "payment_attention", `Payment ${attempt.id} needs review (${code}). Check the bank and refund if needed.`, "/admin/payments");
+        await notify(s.id, "payment_attention", { t: "payment_review", id: attempt.id, code }, "/admin/payments");
     } catch (e) {
       logger.warn("payments.flag_alert_failed", { error: String(e) });
     }
@@ -344,7 +344,7 @@ export function registerPaymentRoutes(app, deps) {
           planName: sub?.Plan?.nameEn || "membership",
           endsAt: sub?.endsAt,
         });
-      if (user) await notify(user.id, "subscription_active", "Your USAM membership is active", "/billing");
+      if (user) await notify(user.id, "subscription_active", { t: "membership_active" }, "/billing");
     } catch (notifyErr) {
       logger.warn("payments.notify_failed", { error: String(notifyErr) });
     }
@@ -892,7 +892,7 @@ async function confirmTicketFromPayment(deps, attempt, txn) {
           eventId: event.id,
           ticketCode: confirmed.ticketCode,
         });
-        await notify(user.id, "event_ticket", `Your ticket for ${event.title} is confirmed`, `/events/${event.id}`);
+        await notify(user.id, "event_ticket", { t: "event_ticket", title: event.title }, `/events/${event.id}`);
       }
     } catch (err) {
       logger.warn("events.ticket_notify_failed", { error: String(err) });
@@ -1028,7 +1028,7 @@ export async function runPaymentMaintenance(d) {
         name: sub.User.name,
         planName: sub.Plan?.nameEn || "membership",
       });
-      await notify(sub.User.id, "subscription_expired", "Your USAM membership has ended", "/pricing");
+      await notify(sub.User.id, "subscription_expired", { t: "membership_ended" }, "/pricing");
     }
   }
 
@@ -1050,7 +1050,7 @@ export async function runPaymentMaintenance(d) {
         planName: sub.Plan?.nameEn || "membership",
         endsAt: sub.endsAt,
       });
-      await notify(sub.User.id, "subscription_renewal", "Your USAM membership ends soon", "/billing");
+      await notify(sub.User.id, "subscription_renewal", { t: "membership_ending" }, "/billing");
     }
   }
   return stats;

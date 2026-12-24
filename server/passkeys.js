@@ -182,7 +182,7 @@ export function registerPasskeyRoutes(app, deps) {
       }
       await refreshCount(u);
       await audit(req, "passkey_added", "passkey", row.id, { name: row.name, deviceType: row.deviceType });
-      await notify(u.id, "security", "A passkey was added to your account", "/settings/security");
+      await notify(u.id, "security", { t: "passkey_added" }, "/settings/security");
       res.status(201).json({ item: view(row) });
     } catch (e) {
       next(e);
@@ -219,7 +219,7 @@ export function registerPasskeyRoutes(app, deps) {
       await row.destroy();
       await refreshCount(u);
       await audit(req, "passkey_deleted", "passkey", row.id, { name: row.name });
-      await notify(u.id, "security", "A passkey was removed from your account", "/settings/security");
+      await notify(u.id, "security", { t: "passkey_removed" }, "/settings/security");
       res.json({ ok: true });
     } catch (e) {
       next(e);

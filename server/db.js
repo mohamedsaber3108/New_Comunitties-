@@ -624,6 +624,8 @@ export const Notification = sequelize.define("Notification", {
   ...common,
   kind: DataTypes.STRING(60),
   text: DataTypes.STRING(240),
+  // Migration 0032: { t: template, ...values } as JSON (server/notification-texts.js).
+  data: DataTypes.TEXT,
   href: DataTypes.STRING(200),
   readAt: DataTypes.DATE,
 });

@@ -168,7 +168,7 @@ export function registerAdminBillingRoutes(app, deps) {
         await auditDiff(req, "comp_plan", "subscription", s.id, null, subSnap(s), { reason, memberId: member.id, planCode: plan.code }, t);
         return s;
       });
-      await notify(member.id, "subscription_active", "Your USAM Communities plan was updated", "/billing");
+      await notify(member.id, "subscription_active", { t: "plan_updated" }, "/billing");
       res.status(201).json({ id: sub.id, status: sub.status, planCode: plan.code });
     } catch (e) {
       next(e);
@@ -212,7 +212,7 @@ export function registerAdminBillingRoutes(app, deps) {
         await sub.update({ endsAt, status: "active", canceledAt: null, renewalReminderSentAt: null }, { transaction: t });
         await auditDiff(req, "extend_subscription", "subscription", sub.id, before, subSnap(sub), { reason, days, memberId: sub.UserId }, t);
       });
-      await notify(sub.UserId, "subscription_active", "Your USAM Communities plan was extended", "/billing");
+      await notify(sub.UserId, "subscription_active", { t: "plan_extended" }, "/billing");
       res.json({ id: sub.id, status: sub.status, endsAt: sub.endsAt });
     } catch (e) {
       next(e);
@@ -240,7 +240,7 @@ export function registerAdminBillingRoutes(app, deps) {
           );
         await auditDiff(req, "cancel_subscription", "subscription", sub.id, before, subSnap(sub), { reason, immediate, memberId: sub.UserId }, t);
       });
-      await notify(sub.UserId, "subscription_expired", "Your USAM Communities plan was canceled", "/billing");
+      await notify(sub.UserId, "subscription_expired", { t: "plan_canceled" }, "/billing");
       res.json({ id: sub.id, status: sub.status, canceledAt: sub.canceledAt, endsAt: sub.endsAt });
     } catch (e) {
       next(e);

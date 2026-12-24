@@ -77,7 +77,7 @@ export function Notifications() {
                     <Bell size={19} />
                   </span>
                   <span>
-                    <strong dir="auto">{n.text}</strong>
+                    <strong dir="auto">{L(n.textAr || n.text, n.textEn || n.text)}</strong>
                     <small>{new Date(n.createdAt).toLocaleString()}</small>
                   </span>
                   <ArrowUpLeft size={18} />

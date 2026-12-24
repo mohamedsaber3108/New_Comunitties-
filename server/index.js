@@ -160,6 +160,7 @@ import { makeIsFlagOn, evaluateFlag } from "./flags.js";
 import { registerAdminFlagRoutes } from "./routes/admin-flags.js";
 import { registerSiteSettingRoutes } from "./routes/site-settings.js";
 import { setPwaHeaders } from "./pwa.js";
+import { render, rowFields, rowTexts } from "./notification-texts.js";
 import { migrateUp } from "./migrate.js";
 import { isAppRoute } from "../src/routePaths.js";
 
@@ -595,17 +596,22 @@ async function paidAccess(UserId) {
 //   email=true & digest!=off -> batched into the periodic digest instead
 // Notification delivery must never break the business action that triggered
 // it, so failures are logged and swallowed.
-async function notify(UserId, kind, text, href) {
+// `note` is { t: template, ...values } (server/notification-texts.js), or a
+// plain string for words a person wrote.
+async function notify(UserId, kind, note, href) {
   try {
+    const { text, data, ar, en } = render(note);
     const prefs = await NotificationPreference.findOne({ where: { UserId } });
     const allow = prefs ? JSON.parse(prefs.kinds || "[]") : [];
     if (allow.length && !allow.includes(kind)) return;
     if (!prefs || prefs.inApp !== false) {
-      const n = await Notification.create({ UserId, kind, text, href });
+      const n = await Notification.create({ UserId, kind, text, data, href });
       publish(UserId, "notification", {
         id: n.id,
         kind,
         text,
+        textAr: ar,
+        textEn: en,
         href,
         createdAt: n.createdAt,
       });
@@ -614,12 +620,13 @@ async function notify(UserId, kind, text, href) {
     await queuePush(UserId, kind, href).catch((err) => logger.warn("push.queue_failed", { UserId, error: String(err) }));
     if (prefs?.email && prefs.digest === "off") {
       const member = await User.findByPk(UserId, {
-        attributes: ["email", "name", "isDeleted", "status"],
+        attributes: ["email", "name", "isDeleted", "status", "language"],
       });
       if (member && !member.isDeleted && member.status === "active")
         await enqueueEmail(member.email, "notification", {
           name: member.name,
-          text,
+          text: member.language === "en" ? en : ar,
+          lang: member.language,
           href: typeof href === "string" && href.startsWith("/") ? href : "/notifications",
         });
     }
@@ -1171,7 +1178,7 @@ app.post("/api/v1/subscriptions", auth, requireVerified, async (req, res, next) 
         return { subscription, code: q.coupon.code };
       });
       await audit(req, "activate_subscription_with_coupon", "subscription", out.subscription.id, `${plan.code}:${cycle}:${out.code}`);
-      await notify(req.user.id, "subscription_active", "Your USAM membership is active", "/billing");
+      await notify(req.user.id, "subscription_active", { t: "membership_active" }, "/billing");
       return res.status(201).json({
         subscriptionId: out.subscription.id,
         status: "active",
@@ -1449,7 +1456,7 @@ app.post("/api/v1/perks/:id/apply", auth, requireVerified, async (req, res, next
     await notify(
       req.user.id,
       "perk_application",
-      `Your ${perk.provider} perk application was received`,
+      { t: "perk_received", provider: perk.provider },
       "/perks",
     );
     await audit(req, "apply_perk", "perk_application", item.id, perk.slug);
@@ -2045,14 +2052,14 @@ app.post("/api/v1/posts/:id/comments", auth, requireVerified, async (req, res, n
     // not get a second "commented" alert when they are the same person.
     const skip = [p.UserId];
     if (target && target.UserId !== req.user.id) {
-      await notify(target.UserId, "comment", `${req.user.name} replied to your comment`, `/posts/${p.id}`);
+      await notify(target.UserId, "comment", { t: "reply", name: req.user.name }, `/posts/${p.id}`);
       skip.push(target.UserId);
     }
     if (p.UserId !== req.user.id && !(target && target.UserId === p.UserId))
       await notify(
         p.UserId,
         "comment",
-        `${req.user.name} commented on your post`,
+        { t: "comment", name: req.user.name },
         `/posts/${p.id}`,
       );
     track("comment_create", req.user, { postId: p.id });
@@ -2319,7 +2326,7 @@ async function registerPaid(req, res, next) {
         eventId: outcome.event.id,
         ticketCode: outcome.registration.ticketCode,
       });
-      await notify(req.user.id, "event_ticket", `Your ticket for ${outcome.event.title} is confirmed`, `/events/${outcome.event.id}`);
+      await notify(req.user.id, "event_ticket", { t: "event_ticket", title: outcome.event.title }, `/events/${outcome.event.id}`);
       return res.json({ status: "registered", amountEgp: 0 });
     }
     if (outcome.status === "registered") return res.json({ status: "registered" });
@@ -2445,7 +2452,7 @@ app.delete("/api/v1/events/:id/register", auth, async (req, res, next) => {
             {
               UserId: next.UserId,
               kind: "event_waitlist",
-              text: "A place is now available for your event",
+              ...rowFields({ t: "event_place" }),
               href: `/events/${event.id}`,
             },
             { transaction: t },
@@ -2574,7 +2581,7 @@ app.post("/api/v1/mentors/:id/request", auth, requireVerified, async (req, res, 
     await notify(
       mentor.UserId,
       "mentor_request",
-      `${req.user.name} requested mentorship`,
+      { t: "mentor_request", name: req.user.name },
       "/mentorship",
     );
     res.status(201).json({ id: r.id, status: r.status });
@@ -2635,7 +2642,7 @@ app.patch("/api/v1/mentorship/:id", auth, async (req, res, next) => {
     await notify(
       r.UserId,
       "mentor_response",
-      `Your mentorship request was ${r.status}`,
+      { t: "mentor_response", status: r.status },
       "/mentorship",
     );
     res.json({ status: r.status });
@@ -2725,7 +2732,7 @@ app.put("/api/v1/members/:id/follow", auth, requireVerified, async (req, res, ne
       await notify(
         target.id,
         "follow",
-        `${req.user.name} followed your profile`,
+        { t: "follow", name: req.user.name },
         `/members/${req.user.username}`,
       );
     res.json({ following: true });
@@ -2870,7 +2877,7 @@ app.patch("/api/v1/admin/mentors/:id", auth, admin, async (req, res, next) => {
     await notify(
       m.UserId,
       "mentor_review",
-      "Your mentor profile is now published",
+      { t: "mentor_published" },
       "/mentorship",
     );
     res.json({ ok: true });
@@ -2939,7 +2946,7 @@ app.patch(
       await notify(
         s.UserId,
         "submission_review",
-        "Your challenge submission was reviewed",
+        { t: "submission_reviewed" },
         "/my-submissions",
       );
       res.json({ ok: true });
@@ -3153,7 +3160,10 @@ app.get("/api/v1/notifications", auth, async (req, res, next) => {
       Notification.count({ where: { UserId: req.user.id, readAt: null } }),
     ]);
     const hasMore = rows.length > PAGE;
-    const items = rows.slice(0, PAGE);
+    const items = rows.slice(0, PAGE).map((n) => {
+      const { data: _data, ...row } = n.toJSON();
+      return { ...row, ...rowTexts(n) };
+    });
     res.json({
       items,
       unreadCount,
@@ -3709,7 +3719,7 @@ app.post("/api/v1/organizations/:id/team", auth, requireVerified, async (req, re
     await notify(
       member.id,
       "organization_team",
-      `You were added to ${org.name}`,
+      { t: "org_added", name: org.name },
       "/participation",
     );
     await audit(
@@ -3761,7 +3771,7 @@ app.patch(
         item.UserId,
       );
       if (!self)
-        await notify(item.UserId, "organization_team", `You were removed from ${org.name}`, "/participation");
+        await notify(item.UserId, "organization_team", { t: "org_removed", name: org.name }, "/participation");
       res.json({ ok: true });
     } catch (e) {
       next(e);
@@ -3906,7 +3916,7 @@ app.patch(
       await notify(
         item.UserId,
         "group_review",
-        `Your group request was ${item.status}`,
+        { t: "group_status", status: item.status },
         "/participation",
       );
       await audit(
@@ -3994,7 +4004,7 @@ app.patch(
       await notify(
         item.UserId,
         "room_review",
-        `Your room application was ${item.status}`,
+        { t: "room_status", status: item.status },
         "/participation",
       );
       await audit(
@@ -4055,7 +4065,7 @@ app.patch(
       await notify(
         item.UserId,
         "partnership_review",
-        `Partnership status: ${item.status}`,
+        { t: "partnership_status", status: item.status },
         "/participation",
       );
       await audit(
@@ -4197,7 +4207,7 @@ app.patch("/api/v1/admin/events/:id", auth, admin, async (req, res, next) => {
         where: { EventId: e.id, status: { [Op.in]: ["registered", "waitlisted", "pending_payment"] } },
       });
       for (const r of regs) {
-        await notify(r.UserId, "event_cancelled", `${e.title} was cancelled`, `/events/${e.id}`);
+        await notify(r.UserId, "event_cancelled", { t: "event_cancelled", title: e.title }, `/events/${e.id}`);
       }
       if (e.priceType === "paid") {
         const attempts = await PaymentAttempt.findAll({
@@ -4390,7 +4400,7 @@ app.patch(
       await notify(
         item.UserId,
         "perk_review",
-        `${item.Perk?.provider || "Perk"} application: ${status}`,
+        { t: "perk_status", provider: item.Perk?.provider || "", status },
         "/perks",
       );
       await audit(req, "review_perk_application", "perk_application", item.id, status);
@@ -4551,7 +4561,7 @@ app.patch(
       await notify(
         o.OwnerId,
         "organization_review",
-        `Organization ${o.name}: ${o.status}`,
+        { t: "org_status", name: o.name, status: o.status },
         "/organizations",
       );
       res.json({ ok: true });

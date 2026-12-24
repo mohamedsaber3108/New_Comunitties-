@@ -110,7 +110,7 @@ export async function settleReferral(refereeId, { notify } = {}) {
   const [n] = await Referral.update({ status: "rewarded", rewardedAt: new Date() }, { where: { id: ref.id, status: "pending" } });
   if (!n) return null;
   // Counts only: the notification never names the new member.
-  if (notify) await notify(referrer.id, "referral", "A new member joined with your invite link", "/invite");
+  if (notify) await notify(referrer.id, "referral", { t: "referral" }, "/invite");
   return "rewarded";
 }
 

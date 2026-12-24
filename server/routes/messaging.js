@@ -440,7 +440,7 @@ export function registerMessagingRoutes(app, deps) {
       publish(me.id, "message", live, frameId); // the sender's other tabs
       if (!silent && status === "accepted") {
         publish(recipientId, "message", live, frameId);
-        await notify(recipientId, "message", `New message from ${me.name}`, `/messages/${c.id}`);
+        await notify(recipientId, "message", { t: "message", name: me.name }, `/messages/${c.id}`);
       } else if (!silent && status === "request") {
         // Only a request count changes; no notification, no unread badge.
         publish(recipientId, "request", { conversationId: c.id });
