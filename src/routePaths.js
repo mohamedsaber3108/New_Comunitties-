@@ -7,6 +7,7 @@ import { ADMIN_PATHS } from "./admin/access.js";
 export const ROUTE_PATHS = [
   "/",
   "/403",
+  "/500",
   "/about",
   "/accessibility",
   "/activity",
@@ -64,9 +65,12 @@ export const ROUTE_PATHS = [
   "/saved",
   "/search",
   "/settings",
+  "/settings/:section",
   "/signup",
+  "/status",
   "/terms",
   "/verify-email",
+  "/welcome",
 ];
 
 const MATCHERS = ROUTE_PATHS.map(

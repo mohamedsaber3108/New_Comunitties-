@@ -28,6 +28,7 @@ export const PUBLIC_PATHS = [
   "/refund-policy",
   "/accessibility",
   "/events",
+  "/status",
 ];
 
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
