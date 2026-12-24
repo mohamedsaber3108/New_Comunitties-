@@ -14,7 +14,7 @@ test("live messaging between two members, with unread badges and previews", asyn
     // Opt in to the directory + messages and join a shared community, through
     // the same API the Settings and community pages call.
     for (const [url, method, data] of [
-      ["/api/v1/me", "PATCH", { messagesEnabled: true, discoverable: true }],
+      ["/api/v1/me", "PATCH", { messagesEnabled: true, discoverable: true, dmPolicy: "everyone" }],
       ["/api/v1/communities/launchpad/join", "POST", undefined],
     ]) {
       const r = await page.request.fetch(url, { method, data, headers: { Origin: new URL(page.url()).origin } });

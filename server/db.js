@@ -126,6 +126,9 @@ export const User = sequelize.define("User", {
   avatarUrl: { type: DataTypes.STRING(500), defaultValue: "" },
   discoverable: { type: DataTypes.BOOLEAN, defaultValue: false },
   messagesEnabled: { type: DataTypes.BOOLEAN, defaultValue: false },
+  // Migration 0029: who may start a DM, and whether "Seen" is shared.
+  dmPolicy: { type: DataTypes.STRING(24), allowNull: false, defaultValue: "followed-or-requests" },
+  readReceiptsEnabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
   language: { type: DataTypes.ENUM("ar", "en"), defaultValue: "ar" },
   // Optional contact number, set by an admin (migration 0019). Masked for non-super_admin.
   phone: { type: DataTypes.STRING(32) },
@@ -435,11 +438,53 @@ export const MentorRequest = sequelize.define("MentorRequest", {
 export const Conversation = sequelize.define("Conversation", {
   ...common,
   pairKey: { type: DataTypes.STRING(75), allowNull: false, unique: true },
+  // Migration 0029. request = waiting for the recipient; accepted = inbox;
+  // declined = silent to the sender; held = first message held by a content rule.
+  status: { type: DataTypes.STRING(12), allowNull: false, defaultValue: "accepted" },
+  initiatorId: { type: DataTypes.UUID, allowNull: true },
+  requestedAt: DataTypes.DATE,
+  declinedAt: DataTypes.DATE,
 });
-export const Message = sequelize.define("Message", {
+export const Message = sequelize.define(
+  "Message",
+  {
+    ...common,
+    body: { type: DataTypes.TEXT, allowNull: false },
+    readAt: DataTypes.DATE,
+    // Migration 0029: client-generated id so a retried send never duplicates.
+    clientId: { type: DataTypes.STRING(64), allowNull: true },
+    flaggedRuleId: { type: DataTypes.UUID, allowNull: true },
+  },
+  { indexes: [{ unique: true, fields: ["SenderId", "clientId"] }] },
+);
+// Images attached to a DM. Stored under a private key prefix and served only
+// through GET /messages/:id/images/:imageId (participant check).
+export const MessageImage = sequelize.define(
+  "MessageImage",
+  {
+    ...common,
+    ConversationId: { type: DataTypes.UUID, allowNull: false },
+    MessageId: { type: DataTypes.UUID, allowNull: true },
+    UserId: { type: DataTypes.UUID, allowNull: false },
+    storageKey: { type: DataTypes.STRING(300), allowNull: false },
+    mimeType: { type: DataTypes.STRING(60), allowNull: false },
+    sizeBytes: { type: DataTypes.INTEGER, allowNull: false },
+    width: DataTypes.INTEGER,
+    height: DataTypes.INTEGER,
+    position: { type: DataTypes.INTEGER, defaultValue: 0 },
+    alt: { type: DataTypes.STRING(300), defaultValue: "" },
+  },
+  { indexes: [{ fields: ["MessageId"] }, { fields: ["ConversationId"] }] },
+);
+// A report about a DM (the post Report table needs a PostId, so DMs have their own).
+export const MessageReport = sequelize.define("MessageReport", {
   ...common,
-  body: { type: DataTypes.TEXT, allowNull: false },
-  readAt: DataTypes.DATE,
+  ConversationId: { type: DataTypes.UUID, allowNull: false },
+  MessageId: { type: DataTypes.UUID, allowNull: true },
+  UserId: { type: DataTypes.UUID, allowNull: false },
+  reportedUserId: { type: DataTypes.UUID, allowNull: false },
+  reason: DataTypes.STRING(400),
+  status: { type: DataTypes.STRING(12), allowNull: false, defaultValue: "open" },
 });
 export const Follow = sequelize.define(
   "Follow",
@@ -1253,6 +1298,7 @@ Conversation.belongsTo(User, { as: "first", foreignKey: "FirstUserId" });
 Conversation.belongsTo(User, { as: "second", foreignKey: "SecondUserId" });
 Conversation.hasMany(Message);
 Message.belongsTo(Conversation);
+Message.hasMany(MessageImage);
 Message.belongsTo(User, { as: "sender", foreignKey: "SenderId" });
 Block.belongsTo(User);
 Block.belongsTo(User, { as: "blocked", foreignKey: "BlockedUserId" });
@@ -1355,6 +1401,7 @@ export const PERFORMANCE_INDEXES = [
   [Notification, ["UserId", "createdAt"]],
   [Notification, ["UserId", "readAt"]],
   [Message, ["ConversationId", "createdAt"]],
+  [Conversation, ["initiatorId", "createdAt"]],
   [Conversation, ["FirstUserId"]],
   [Conversation, ["SecondUserId"]],
   [Session, ["UserId"]],

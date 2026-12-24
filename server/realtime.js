@@ -5,8 +5,15 @@
 //
 // Events pushed to a member's open tabs:
 //   event: notification   data: { id, kind, text, href, createdAt }
-//   event: message        data: { conversationId, messageId, senderId }
+//   event: message        data: { conversationId, messageId, senderId, createdAt }
+//                         (frame id = the message's ISO createdAt, for Last-Event-ID)
 //   event: read           data: { conversationId }
+//   event: typing         data: { conversationId, userId, expiresAt }  (never stored)
+//   event: request        data: { conversationId }  (a DM request arrived / changed)
+//
+// Reconnect: the browser sends Last-Event-ID; the server replays the message
+// events newer than it (see messagingReplay in routes/messaging.js), so a
+// dropped stream loses nothing. The client de-duplicates by message id.
 //
 // Why SSE and not WebSockets: delivery is server -> browser only (sends still
 // go through the normal authenticated, rate-limited, CSRF-checked POST
@@ -17,8 +24,11 @@
 // could not already read.
 //
 // Scope: in-process fan-out, correct for the single-node EC2 target (same as
-// the rate limiter). Running more than one app instance needs a shared bus
-// (e.g. PostgreSQL LISTEN/NOTIFY or Redis pub/sub) in publish().
+// the rate limiter). There is NO PostgreSQL LISTEN/NOTIFY path today: with more
+// than one app instance an event published on node A never reaches a stream
+// held by node B. (Missed messages still arrive through the Last-Event-ID
+// replay and the since-cursor fetch, but not instantly.) A shared bus (LISTEN/
+// NOTIFY or Redis pub/sub) would go inside publish().
 // -------------------------------------------------------------------------
 import { logger } from "./logger.js";
 
@@ -26,10 +36,10 @@ const clients = new Map(); // userId -> Set<res>
 const MAX_STREAMS_PER_USER = 6;
 const HEARTBEAT_MS = 25_000;
 
-export function publish(userId, event, data) {
+export function publish(userId, event, data, id) {
   const set = clients.get(userId);
   if (!set) return 0;
-  const frame = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const frame = (id ? `id: ${id}\n` : "") + `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
   for (const res of set) {
     try {
       res.write(frame);
@@ -43,8 +53,8 @@ export function publish(userId, event, data) {
 export const connectedCount = () =>
   [...clients.values()].reduce((n, s) => n + s.size, 0);
 
-export function registerRealtimeRoutes(app, { auth }) {
-  app.get("/api/v1/stream", auth, (req, res) => {
+export function registerRealtimeRoutes(app, { auth, replay }) {
+  app.get("/api/v1/stream", auth, async (req, res) => {
     const uid = req.user.id;
     let set = clients.get(uid);
     if (!set) clients.set(uid, (set = new Set()));
@@ -78,6 +88,16 @@ export function registerRealtimeRoutes(app, { auth }) {
     };
     req.on("close", close);
     res.on("error", close);
+    // Reconnect: replay what this member missed since the last event id.
+    const last = String(req.headers["last-event-id"] || "").slice(0, 40);
+    if (last && replay) {
+      try {
+        for (const f of await replay(uid, last))
+          res.write(`id: ${f.id}\nevent: ${f.event}\ndata: ${JSON.stringify(f.data)}\n\n`);
+      } catch (err) {
+        logger.warn("realtime.replay_failed", { error: String(err) });
+      }
+    }
   });
 }
 

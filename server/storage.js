@@ -183,7 +183,7 @@ async function getS3() {
 }
 
 // Store a buffer. Returns { key, url }.
-export async function storeObject({ buffer, mimeType, prefix = "uploads", ext }) {
+export async function storeObject({ buffer, mimeType, prefix = "uploads", ext, privateObject = false }) {
   const key = generateKey(prefix, ext);
   if (config.storage.driver === "s3") {
     const { PutObjectCommand } = await import("@aws-sdk/client-s3");
@@ -194,7 +194,7 @@ export async function storeObject({ buffer, mimeType, prefix = "uploads", ext })
         Key: key,
         Body: buffer,
         ContentType: mimeType,
-        CacheControl: "public, max-age=31536000, immutable",
+        CacheControl: privateObject ? "private, max-age=3600" : "public, max-age=31536000, immutable",
       }),
     );
     const base =
@@ -208,6 +208,30 @@ export async function storeObject({ buffer, mimeType, prefix = "uploads", ext })
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, buffer);
   return { key, url: `${config.storage.localPublicPath}/${key}` };
+}
+
+// Read a stored object back (used for private DM images, which are never
+// served from a public URL). Returns a Buffer, or null when missing.
+export async function readObject(key) {
+  if (!key || key.includes("..")) return null;
+  if (config.storage.driver === "s3") {
+    const { GetObjectCommand } = await import("@aws-sdk/client-s3");
+    const client = await getS3();
+    try {
+      const out = await client.send(new GetObjectCommand({ Bucket: config.storage.s3Bucket, Key: key }));
+      return Buffer.from(await out.Body.transformToByteArray());
+    } catch {
+      return null;
+    }
+  }
+  const root = path.resolve(config.storage.localDir);
+  const abs = path.resolve(root, key);
+  if (!abs.startsWith(root + path.sep)) return null;
+  try {
+    return fs.readFileSync(abs);
+  } catch {
+    return null;
+  }
 }
 
 export async function deleteObject(key) {
@@ -236,4 +260,4 @@ export function keyFromUrl(url) {
   return m ? m[1] : null;
 }
 
-export default { sniffImageType, validateImage, storeObject, deleteObject, stripMetadata, imageSize, keyFromUrl };
+export default { sniffImageType, validateImage, storeObject, readObject, deleteObject, stripMetadata, imageSize, keyFromUrl };
