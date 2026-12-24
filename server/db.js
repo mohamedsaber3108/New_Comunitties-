@@ -1155,7 +1155,7 @@ const cmsColumns = () => ({
   published: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
   publishedAt: { type: DataTypes.DATE, allowNull: true },
 });
-const cmsIndexes = [{ fields: ["published", "sortOrder"] }];
+const cmsIndexes = () => [{ fields: ["published", "sortOrder"] }]; // a fresh array per model (Sequelize names the index in place)
 export const CmsProgram = sequelize.define(
   "CmsProgram",
   {
@@ -1166,7 +1166,7 @@ export const CmsProgram = sequelize.define(
     startsAt: { type: DataTypes.DATE, allowNull: true },
     endsAt: { type: DataTypes.DATE, allowNull: true },
   },
-  { indexes: cmsIndexes },
+  { indexes: cmsIndexes() },
 );
 export const CmsRoom = sequelize.define(
   "CmsRoom",
@@ -1176,12 +1176,12 @@ export const CmsRoom = sequelize.define(
     formatEn: { type: DataTypes.STRING(80), allowNull: false, defaultValue: "" },
     startsAt: { type: DataTypes.DATE, allowNull: true },
   },
-  { indexes: cmsIndexes },
+  { indexes: cmsIndexes() },
 );
 export const CmsPartner = sequelize.define(
   "CmsPartner",
   { ...cmsColumns(), websiteUrl: { type: DataTypes.STRING(300), allowNull: false, defaultValue: "" } },
-  { indexes: cmsIndexes },
+  { indexes: cmsIndexes() },
 );
 export const PerkApplication = sequelize.define(
   "PerkApplication",
