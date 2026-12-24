@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types -- internal components of this page; their props are set in this file only */
 import { useParams, Link, useNavigate, useSearchParams } from "react-router-dom";
-import { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { ArrowUpLeft, ImagePlus, Mail, RefreshCcw, Send, X } from "lucide-react";
 import { useApp, useText, api } from "../core.jsx";
 import { Dialog, Tabs } from "../ui.jsx";
@@ -94,7 +94,7 @@ export function MessagesPage() {
   idRef.current = id;
   const itemsRef = useRef([]);
   itemsRef.current = thread.items;
-  const scrollRef = useRef(null);
+  const scrollRef = React.useRef(null); // classic JSX runtime needs React in scope
   const headingRef = useRef(null);
   const composeRef = useRef(null);
   const stick = useRef(true);

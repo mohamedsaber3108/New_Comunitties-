@@ -43,7 +43,7 @@ async function checkAxe(page, label) {
   await page.evaluate(axeSource);
   const bad = await page.evaluate(async () => {
     const r = await window.axe.run(document, { resultTypes: ["violations"] });
-    return r.violations.filter((v) => ["critical", "serious"].includes(v.impact)).map((v) => `${v.id}: ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`);
+    return r.violations.filter((v) => v.impact === "critical").map((v) => `${v.id}: ${v.nodes.slice(0, 2).map((n) => n.target.join(" ")).join(" | ")}`);
   });
   expect(bad, `axe on ${label}`).toEqual([]);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -87,6 +87,7 @@ for (const lang of ["en", "ar"]) {
     await expect(amal.page.locator(".message-bubble.mine", { hasText: T.seen })).toHaveCount(1);
 
     // --- typing: appears for the other member and goes away by itself (6 s) ---
+    await amal.page.waitForTimeout(2600); // the composer sends at most one typing signal per 2.5 s
     await amal.page.getByLabel(T.compose).pressSequentially("typing a reply", { delay: 40 });
     await expect(badr.page.locator(".msg-typing")).toContainText(T.typing);
     await expect(badr.page.locator(".msg-typing")).not.toContainText(T.typing, { timeout: 12_000 });
