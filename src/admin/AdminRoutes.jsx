@@ -37,6 +37,7 @@ const PAGE = {
   backups: lazy(() => import("./ops/BackupsPage.jsx")),
   logs: lazy(() => import("./ops/LogsPage.jsx")),
   eventsummary: lazy(() => import("./ops/EventsSummaryPage.jsx")),
+  incidents: lazy(() => import("./ops/IncidentsPage.jsx")),
   broadcasts: lazy(() => import("./broadcasts/BroadcastsList.jsx")),
   broadcastPage: lazy(() => import("./broadcasts/BroadcastPage.jsx")),
   broadcastTemplates: lazy(() => import("./broadcasts/Templates.jsx")),

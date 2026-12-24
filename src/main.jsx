@@ -12,12 +12,13 @@ import React, { useEffect } from "react";
 import { setAdminDeps } from "./admin/bridge.js";
 import { useApp, useText, api } from "./core.jsx";
 import { preloadRoute } from "./pages/routePreload.js";
+import { SettingsRedirect, SettingsSection } from "./pages/settingsRoute.jsx";
 import { createRoot } from "react-dom/client";
 import { ImpersonationBanner } from "./admin/users/ImpersonationBanner.jsx";
 import { AppErrorBoundary } from "./ErrorBoundary.jsx";
 import { CursorLayer } from "./motion/CursorLayer.jsx";
 import { RouteMeta, PublicLayout, Home, RouteFrame, Forbidden, Protected, ToMeActivity, NotFound, PREVIEW_MODE, AppProvider } from "./core.jsx";
-import { Communities, CommunityDetail, Auth, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage, InfoPage, HelpPage, FAQPage, ContactPage, Explore, ExperienceCatalog, ResourcesPage, ResourceDetail, PricingPage, CheckoutPage, PayPage, PayReturnPage, BillingPage, Dashboard, Feed, PostDetail, Directory, MemberProfile, MeAlias, EventDetail, MeActivityPage, SettingsPage, Notifications, SearchPage, OrganizationNew, Opportunities, PerksPage, MessagesPage, ChallengesPage, ChallengeDetail, MentorshipPage, HubPreviewPage, AdminRoutes } from "./pages/lazyPages.jsx";
+import { Communities, CommunityDetail, Auth, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage, InfoPage, HelpPage, FAQPage, ContactPage, Explore, ExperienceCatalog, ResourcesPage, ResourceDetail, PricingPage, CheckoutPage, PayPage, PayReturnPage, BillingPage, Dashboard, Feed, PostDetail, Directory, MemberProfile, MeAlias, EventDetail, MeActivityPage, WelcomePage, StatusPage, ServerErrorPage, Notifications, SearchPage, OrganizationNew, Opportunities, PerksPage, MessagesPage, ChallengesPage, ChallengeDetail, MentorshipPage, HubPreviewPage, AdminRoutes } from "./pages/lazyPages.jsx";
 
 function RouteApp() {
   const location = useLocation(),
@@ -364,12 +365,37 @@ function RouteApp() {
           </Protected>
         }
       />
+      <Route path="/settings" element={<Protected><SettingsRedirect /></Protected>} />
       <Route
-        path="/settings"
+        path="/settings/:section"
         element={
           <Protected>
-            <SettingsPage />
+            <SettingsSection />
           </Protected>
+        }
+      />
+      <Route
+        path="/welcome"
+        element={
+          <Protected>
+            <WelcomePage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/status"
+        element={
+          <RouteFrame>
+            <StatusPage />
+          </RouteFrame>
+        }
+      />
+      <Route
+        path="/500"
+        element={
+          <PublicLayout>
+            <ServerErrorPage />
+          </PublicLayout>
         }
       />
       <Route

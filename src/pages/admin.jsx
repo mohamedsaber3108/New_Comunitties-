@@ -3054,6 +3054,7 @@ function adminNavGroups(L, t) {
         ["backups", L("النسخ الاحتياطية", "Backups")],
         ["logs", L("سجل الأخطاء", "Error log")],
         ["eventsummary", L("أحداث المنتج", "Product events")],
+        ["incidents", L("حوادث صفحة الحالة", "Status incidents")],
       ],
     ],
     [L("الإعدادات", "Settings"), [["settings", L("إعدادات الموقع", "Site settings")]]],

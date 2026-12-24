@@ -28,7 +28,15 @@ export const MemberProfile = lazyPage(() => import("./profile.jsx"), "MemberProf
 export const MeAlias = lazyPage(() => import("./profile.jsx"), "MeAlias");
 export const EventDetail = lazyPage(() => import("./events.jsx"), "EventDetail");
 export const MeActivityPage = lazyPage(() => import("./activity.jsx"), "MeActivityPage");
-export const SettingsPage = lazyPage(() => import("./settings.jsx"), "SettingsPage");
+export const SettingsProfile = lazyPage(() => import("./settings-profile.jsx"), "SettingsProfile");
+export const SettingsAccount = lazyPage(() => import("./settings-account.jsx"), "SettingsAccount");
+export const SettingsSecurity = lazyPage(() => import("./settings-security.jsx"), "SettingsSecurity");
+export const SettingsNotifications = lazyPage(() => import("./settings-notifications.jsx"), "SettingsNotifications");
+export const SettingsPrivacy = lazyPage(() => import("./settings-privacy.jsx"), "SettingsPrivacy");
+export const SettingsBilling = lazyPage(() => import("./settings-billing.jsx"), "SettingsBilling");
+export const WelcomePage = lazyPage(() => import("./welcome.jsx"), "WelcomePage");
+export const StatusPage = lazyPage(() => import("./status.jsx"), "StatusPage");
+export const ServerErrorPage = lazyPage(() => import("./server-error.jsx"), "ServerErrorPage");
 export const Notifications = lazyPage(() => import("./notifications.jsx"), "Notifications");
 export const SearchPage = lazyPage(() => import("./search.jsx"), "SearchPage");
 export const OrganizationNew = lazyPage(() => import("./organizations.jsx"), "OrganizationNew");

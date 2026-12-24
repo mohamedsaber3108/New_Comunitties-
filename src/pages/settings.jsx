@@ -2,34 +2,10 @@ import React, { useState, useEffect } from "react";
 import { CheckCircle2, Mail, LockKeyhole, ShieldCheck, LogOut, ArrowUpLeft, AlertCircle } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useText, PREVIEW_MODE, useApp, api, endSession, tooManyText } from "../core.jsx";
-import { AppHeading, ProfileEditForm, AvatarCard, useData, Loadable, stateOf, moderationWhere, useMorePages, loadMoreRow } from "./common.jsx";
+import { useData, Loadable, stateOf, moderationWhere, useMorePages, loadMoreRow } from "./common.jsx";
 
-export function SettingsPage() {
-  const [t, L] = useText();
-  return (
-    <>
-      <AppHeading
-        eyebrow={L("حسابك", "YOUR ACCOUNT")}
-        title={t.settings}
-        description={L(
-          "تحكم في معلوماتك وظهور ملفك الشخصي.",
-          "Control your information and profile visibility.",
-        )}
-      />
-      <ProfileEditForm />
-      {!PREVIEW_MODE && <AvatarCard />}
-      {!PREVIEW_MODE && <EmailVerificationCard />}
-      {!PREVIEW_MODE && <ChangePasswordCard />}
-      {!PREVIEW_MODE && <MfaCard />}
-      {!PREVIEW_MODE && <SessionsCard />}
-      {!PREVIEW_MODE && <MyModerationCard />}
-      {!PREVIEW_MODE && <BlockedMembersCard />}
-      {!PREVIEW_MODE && <DataPrivacyCard />}
-    </>
-  );
-}
 // --- Settings: email verification status + resend ------------------------
-function EmailVerificationCard() {
+export function EmailVerificationCard() {
   const { user, setToast } = useApp();
   const [, L] = useText();
   const [sent, setSent] = useState(false);
@@ -76,7 +52,7 @@ function EmailVerificationCard() {
   );
 }
 // --- Settings: change password -------------------------------------------
-function ChangePasswordCard() {
+export function ChangePasswordCard() {
   const { setToast, user } = useApp();
   const [, L] = useText();
   const [form, setForm] = useState({ currentPassword: "", newPassword: "", confirm: "" });
@@ -165,7 +141,7 @@ function ChangePasswordCard() {
   );
 }
 // --- Settings: two-factor authentication (TOTP) --------------------------
-function MfaCard() {
+export function MfaCard() {
   const { setToast, user, setUser } = useApp();
   const [, L] = useText();
   const [refresh, setRefresh] = useState(0);
@@ -335,7 +311,7 @@ function MfaCard() {
   );
 }
 // --- Settings: active sessions / devices ---------------------------------
-function SessionsCard() {
+export function SessionsCard() {
   const [, L] = useText();
   const { setToast } = useApp();
   const [refresh, setRefresh] = useState(0);
@@ -389,7 +365,7 @@ function SessionsCard() {
     </div>
   );
 }
-function MyModerationCard() {
+export function MyModerationCard() {
   const [, L] = useText();
   const { lang, setToast } = useApp();
   const [refresh, setRefresh] = useState(0);
@@ -513,7 +489,7 @@ function MyModerationCard() {
     </section>
   );
 }
-function BlockedMembersCard() {
+export function BlockedMembersCard() {
   const [, L] = useText();
   const { setToast } = useApp();
   const [refresh, setRefresh] = useState(0);
@@ -560,7 +536,7 @@ function BlockedMembersCard() {
   );
 }
 // --- Settings: data export + account deletion ----------------------------
-function DataPrivacyCard() {
+export function DataPrivacyCard() {
   const { setToast } = useApp();
   const navigate = useNavigate();
   const [, L] = useText();

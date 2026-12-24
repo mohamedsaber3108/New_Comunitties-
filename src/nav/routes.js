@@ -57,7 +57,7 @@ const BASE = [
   r("/notifications", HOME, "الإشعارات", "Notifications"),
   r("/search", HOME, "بحث", "Search"),
   r("/settings", HOME, "الإعدادات", "Settings"),
-  r("/settings/:section", "/settings", "الإعدادات", "Settings"),
+  r("/settings/:section", HOME, "الإعدادات", "Settings"),
   r("/welcome", HOME, "ابدأ هنا", "Welcome"),
   r("/status", HOME, "حالة الخدمة", "Status"),
   r("/500", HOME, "خطأ في الخادم", "Server error"),

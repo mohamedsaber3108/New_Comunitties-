@@ -48,6 +48,7 @@ export const ADMIN_SECTIONS = [
   { key: "backups", path: "/admin/ops/backups", group: "security", min: "super_admin" },
   { key: "logs", path: "/admin/ops/logs", group: "security", min: "super_admin" },
   { key: "eventsummary", path: "/admin/ops/events", group: "security", min: "admin" },
+  { key: "incidents", path: "/admin/ops/incidents", group: "security", min: "admin" },
   { key: "settings", path: "/admin/settings", group: "settings", min: "super_admin" },
 ];
 
