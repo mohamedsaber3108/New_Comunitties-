@@ -2,6 +2,7 @@
 // signed-in areas). robots.txt is a static file in /public.
 
 import { config } from "./config.js";
+import { sendHtmlBody, sendPrecompressedFile } from "./static-compress.js";
 
 export const PUBLIC_PATHS = [
   "/",
@@ -89,7 +90,7 @@ export function applySeo(html, pub) {
 let htmlCache = { file: "", mtime: 0, html: "" };
 // Sends the app shell. When no title, description or name is saved it is the
 // file itself (as before); otherwise the same file with those tags replaced.
-export async function sendIndexHtml(res, file) {
+export async function sendIndexHtml(res, file, req = res.req) {
   try {
     const { getPublicSettings } = await import("./site-settings.js");
     const pub = await getPublicSettings();
@@ -97,10 +98,15 @@ export async function sendIndexHtml(res, file) {
       const fs = await import("node:fs/promises");
       const stat = await fs.stat(file);
       if (htmlCache.file !== file || htmlCache.mtime !== stat.mtimeMs) htmlCache = { file, mtime: stat.mtimeMs, html: await fs.readFile(file, "utf8") };
-      return res.type("html").send(applySeo(htmlCache.html, pub));
+      return sendHtmlBody(req, res, applySeo(htmlCache.html, pub));
     }
   } catch {
     // Settings unreadable or no built file: fall back to the plain file below.
+  }
+  try {
+    if (await sendPrecompressedFile(req, res, file)) return;
+  } catch {
+    // fall through to the plain file
   }
   return res.sendFile(file, { dotfiles: "allow" }); // the build folder's own path is trusted
 }

@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 import { readFileSync } from 'node:fs';
 import { renderLandingShell } from './scripts/landing-shell.mjs';
+import { precompressDir } from './scripts/precompress.mjs';
+import path from 'node:path';
 
 // First paint without the app script: a tiny boot script sets the language
 // and theme, and a static copy of the landing hero sits in #root until React
@@ -65,6 +67,25 @@ function deferAppScript() {
     },
   };
 }
+// After the build: .br and .gz copies of every compressible file in dist,
+// served by server/static-compress.js. Only for real builds (not dev).
+function precompress() {
+  let outDir = 'dist';
+  return {
+    name: 'usam-precompress',
+    apply: 'build',
+    configResolved(c) {
+      outDir = path.resolve(c.root, c.build.outDir);
+    },
+    closeBundle: {
+      order: 'post',
+      handler() {
+        const r = precompressDir(outDir);
+        console.log(`precompress: ${r.files} files, ${r.br} .br, ${r.gz} .gz`);
+      },
+    },
+  };
+}
 function landingShell() {
   return {
     name: 'usam-landing-shell',
@@ -86,7 +107,7 @@ export default defineConfig(({ mode }) => {
   const sitePreview =
     process.env.VITE_SITE_PREVIEW === 'true' || mode === 'preview';
   return {
-    plugins: [landingShell(), deferAppScript()],
+    plugins: [landingShell(), deferAppScript(), precompress()],
     define: {
       'import.meta.env.VITE_SITE_PREVIEW': JSON.stringify(
         sitePreview ? 'true' : 'false',

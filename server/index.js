@@ -134,6 +134,7 @@ import { registerExportRoutes } from "./exports.js";
 import { registerPollRoutes, parsePoll, createPoll, pollViews } from "./polls.js";
 import { registerEventRoutes, track, unlinkUserEvents } from "./events.js";
 import { registerSeoRoutes, sendIndexHtml } from "./seo.js";
+import { precompressedStatic, originalPath } from "./static-compress.js";
 import { makeIsFlagOn, evaluateFlag } from "./flags.js";
 import { registerAdminFlagRoutes } from "./routes/admin-flags.js";
 import { registerSiteSettingRoutes } from "./routes/site-settings.js";
@@ -4767,10 +4768,12 @@ const dist = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
   "../dist",
 );
+app.use(precompressedStatic(dist));
 app.use(
   express.static(dist, {
     index: false,
     setHeaders(res, filePath) {
+      filePath = originalPath(filePath);
       if (setPwaHeaders(res, filePath)) return;
       // Vite fingerprints everything under /assets, so it can be cached
       // forever; HTML must always revalidate so a deploy takes effect at once.
@@ -4786,7 +4789,7 @@ app.use(
 app.get("/{*path}", (req, res) => {
   res.set("Cache-Control", "no-cache");
   if (!isAppRoute(req.path)) res.status(404);
-  sendIndexHtml(res, path.join(dist, "index.html"));
+  sendIndexHtml(res, path.join(dist, "index.html"), req);
 });
 app.use((err, req, res, next) => {
   // Body-parser errors carry raw parser text ("Unexpected token 'n' in JSON…")
