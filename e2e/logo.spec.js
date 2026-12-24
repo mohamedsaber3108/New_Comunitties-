@@ -15,7 +15,7 @@ for (const theme of ["light", "dark"]) {
       await page.goto(url);
       const logo = page.locator("img.usam-logo[alt=\"USAM\"]").first();
       await expect(logo).toBeVisible();
-      await expect(logo).toHaveAttribute("src", /^\/brand\/usam-(navigation-)?logo\.png$/);
+      await expect(logo).toHaveAttribute("src", /^\/brand\/usam-(navigation-)?logo\.webp$/);
       await expect(logo).toHaveAttribute("width", /\d+/);
       await expect(logo).toHaveAttribute("height", /\d+/);
       // The file really loaded (not a broken image).

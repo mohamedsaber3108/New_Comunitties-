@@ -49,6 +49,29 @@ for (const lang of ["ar", "en"]) {
   });
 }
 
+// Only the first-paint fonts of the saved language are preloaded.
+const PRELOADS = {
+  ar: { "/": [/tajawal-arabic-400/, /tajawal-arabic-800/], "/login": [/tajawal-arabic-400/, /tajawal-arabic-800/] },
+  en: { "/": [/dmsans-latin-[^e]/, /manrope-latin-[^e]/], "/login": [/dmsans-latin-[^e]/] },
+};
+for (const lang of ["ar", "en"]) {
+  for (const route of ["/", "/login"]) {
+    test(`preloads only the first-paint fonts (${lang} ${route})`, async ({ browser }) => {
+      const ctx = await browser.newContext();
+      await ctx.addInitScript((l) => localStorage.setItem("usam-lang", l), lang);
+      const page = await ctx.newPage();
+      await page.goto(route);
+      const hrefs = await page.evaluate(() =>
+        [...document.querySelectorAll('link[rel="preload"][as="font"]')].map((l) => l.getAttribute("href")),
+      );
+      const want = PRELOADS[lang][route];
+      expect(hrefs.length).toBe(want.length);
+      for (const re of want) expect(hrefs.some((h) => re.test(h)), `${re} in ${hrefs}`).toBe(true);
+      await ctx.close();
+    });
+  }
+}
+
 test("the font licences are served", async ({ request }) => {
   for (const f of ["dmsans", "manrope", "tajawal"]) {
     const r = await request.get(`/fonts/LICENSES/${f}-OFL.txt`);

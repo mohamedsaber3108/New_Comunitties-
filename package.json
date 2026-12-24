@@ -18,6 +18,7 @@
     "test:e2e": "playwright test",
     "test:all": "npm test && npm run test:e2e",
     "check": "npm run build:ec2 && npm test",
+    "check:size": "node scripts/check-size-budget.mjs",
     "db:bootstrap": "node server/bootstrap.js",
     "db:migrate": "node server/migrate.js up",
     "db:migrate:status": "node server/migrate.js status",

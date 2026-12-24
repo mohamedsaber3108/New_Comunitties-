@@ -29,7 +29,7 @@ function threadPath([x, y]) {
 const words = (t) => String(t).split(/\s+/).filter(Boolean);
 
 // The header logo, with a small copy for the 76px slot.
-export const LOGO_SRCSET = "/brand/usam-navigation-logo-240.png 240w, /brand/usam-navigation-logo.png 1000w";
+export const LOGO_SRCSET = "/brand/usam-navigation-logo-240.webp 240w, /brand/usam-navigation-logo.webp 1000w";
 export const LOGO_SIZES = "76px";
 
 function header(lang) {
@@ -40,7 +40,7 @@ function header(lang) {
     `<div class="nav-more"><span class="nav-more-btn" aria-hidden="true">${esc(MORE_LABEL[lang])}<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></span></div>`;
   return (
     `<header class="site-header"><div class="site-header-inner">` +
-    `<a href="/" class="brand" aria-label="USAM Communities"><img class="usam-logo brand-logo" src="/brand/usam-navigation-logo.png" srcset="${LOGO_SRCSET}" sizes="${LOGO_SIZES}" width="1000" height="559" alt="USAM" decoding="async"><span class="brand-type"><span>COMMUNITIES</span></span></a>` +
+    `<a href="/" class="brand" aria-label="USAM Communities"><img class="usam-logo brand-logo" src="/brand/usam-navigation-logo.webp" srcset="${LOGO_SRCSET}" sizes="${LOGO_SIZES}" width="1000" height="559" alt="USAM" decoding="async"><span class="brand-type"><span>COMMUNITIES</span></span></a>` +
     `<nav class="desktop-nav" aria-label="${lang === "ar" ? "التنقل الرئيسي" : "Main navigation"}">${nav}</nav>` +
     // Look-alike controls (not buttons): they hold their place in the
     // header until React puts the working ones there.
@@ -87,7 +87,7 @@ function hero(lang) {
     `<div class="hero-foot hero-in hero-after-words" style="--d:2"><span class="asterisk" aria-hidden="true">✳</span><span>${esc(c.foot[lang])}</span></div>` +
     `</div><div class="hero-stage">` +
     `<svg class="hero-threads" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">${threads}</svg>` +
-    `<div class="hero-core" aria-hidden="true"><span class="core-ring"></span><span class="core-ring core-ring-2"></span><div class="core-disc"><img class="usam-logo visual-logo on-dark" src="/brand/usam-logo.png" srcset="/brand/usam-logo-320.png 320w, /brand/usam-logo.png 900w" sizes="108px" width="900" height="491" alt="" decoding="async"><strong>COMMUNITIES</strong></div></div>` +
+    `<div class="hero-core" aria-hidden="true"><span class="core-ring"></span><span class="core-ring core-ring-2"></span><div class="core-disc"><img class="usam-logo visual-logo on-dark" src="/brand/usam-logo.webp" srcset="/brand/usam-logo-320.webp 320w, /brand/usam-logo.webp 900w" sizes="108px" width="900" height="491" alt="" decoding="async"><strong>COMMUNITIES</strong></div></div>` +
     `<ul class="hero-cards" aria-label="${esc(c.cardsLabel[lang])}">${cards}</ul>` +
     `</div></div></section>`
   );

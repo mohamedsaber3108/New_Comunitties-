@@ -20,6 +20,22 @@
     var hash = location.hash;
     var home = location.pathname === "/" && (!hash || hash === "#" || hash === "#/" || hash.charAt(1) !== "/");
     if (home) d.className += (d.className ? " " : "") + "boot-home";
+    // Preload the first-paint fonts of the saved language (table made by
+    // vite.config.js from the real file names).
+    var fm = document.querySelector('meta[name="usam-fonts"]');
+    var ft = fm && fm.content ? JSON.parse(fm.content) : null;
+    if (ft) {
+      var fl = (ft[lang] || []).concat(lang === "en" && home ? ft.enHome || [] : []);
+      for (var f = 0; f < fl.length; f++) {
+        var fk = document.createElement("link");
+        fk.rel = "preload";
+        fk.as = "font";
+        fk.type = "font/woff2";
+        fk.crossOrigin = "";
+        fk.href = fl[f];
+        document.head.appendChild(fk);
+      }
+    }
   } catch {
     /* storage blocked: the app sets everything when it starts */
   }

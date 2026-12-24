@@ -1107,7 +1107,6 @@ function ExperienceCatalog({ type, preview = false }) {
       </nav>
     </div>
   );
-  if (!preview && hub.loading) return <div className="wrap" aria-busy="true" data-testid="hub-loading" />;
   if (preview && (hub.loading || hub.error))
     return (
       <div className="wrap">
@@ -1160,6 +1159,19 @@ function ExperienceCatalog({ type, preview = false }) {
     },
   }[type];
   const Icon = config.icon;
+  // The hero text is built in (not part of the published content), so it
+  // paints at once; only the cards wait for the request. The reserved
+  // height keeps the footer below the first screen (no layout shift).
+  if (!preview && hub.loading)
+    return (
+      // Same child order as the full page below, so React keeps the hero
+      // (no remount and no second, later paint of the heading).
+      <>
+        {previewBanner}
+        <PageHero eyebrow={config.eyebrow} title={config.title} body={config.body} icon={Icon} />
+        <div className="wrap page-pending hub-pending" aria-busy="true" data-testid="hub-loading" />
+      </>
+    );
   return (
     <>
       {previewBanner}

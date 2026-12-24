@@ -56,7 +56,7 @@ for (const lang of ["ar", "en"]) {
     // The header logo uses the small copy.
     await expect
       .poll(() => shell.locator("img.brand-logo").evaluate((img) => img.currentSrc))
-      .toMatch(/usam-navigation-logo-240\.png$/);
+      .toMatch(/usam-navigation-logo-240\.webp$/);
     release();
     // React puts the same header items there (same text, working More button).
     await expect(page.locator(".boot-shell")).toHaveCount(0);
