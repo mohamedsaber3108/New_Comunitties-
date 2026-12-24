@@ -99,6 +99,35 @@ export async function deleteOldEvents(days = config.events.retentionDays) {
   return ProductEvent.destroy({ where: { createdAt: { [Op.lt]: new Date(Date.now() - days * DAY) } } });
 }
 
+// Counts per event per day (raw numbers). Shared by the summary route and the
+// masked admin ops page (server/routes/admin-ops.js).
+export async function buildSummary(days) {
+  if (!config.events.enabled)
+    return { enabled: false, message: "Event logging is off", schemaVersion: SCHEMA_VERSION, periodDays: days, items: [] };
+  const since = new Date(Date.now() - days * DAY);
+  const dayKeys = [];
+  for (let i = days - 1; i >= 0; i--) dayKeys.push(new Date(Date.now() - i * DAY).toISOString().slice(0, 10));
+  const rows = await ProductEvent.findAll({ where: { createdAt: { [Op.gte]: since } }, attributes: ["name", "createdAt"], raw: true });
+  const per = new Map(Object.keys(EVENTS).map((n) => [n, new Map(dayKeys.map((k) => [k, 0]))]));
+  for (const r of rows) {
+    const m = per.get(r.name);
+    const k = new Date(r.createdAt).toISOString().slice(0, 10);
+    if (m && m.has(k)) m.set(k, m.get(k) + 1);
+  }
+  return {
+    enabled: true,
+    message: "",
+    schemaVersion: SCHEMA_VERSION,
+    periodDays: days,
+    since: since.toISOString(),
+    items: [...per].map(([name, m]) => ({
+      name,
+      total: [...m.values()].reduce((a, b) => a + b, 0),
+      byDay: dayKeys.map((day) => ({ day, count: m.get(day) })),
+    })),
+  };
+}
+
 export function registerEventRoutes(app, deps) {
   const { auth, admin, fail } = deps;
 
@@ -110,30 +139,7 @@ export function registerEventRoutes(app, deps) {
     try {
       const days = Number.parseInt(req.query.days, 10);
       if (![7, 30].includes(days)) return fail(res, 400, "invalid_period");
-      if (!config.events.enabled)
-        return res.json({ enabled: false, message: "Event logging is off", schemaVersion: SCHEMA_VERSION, periodDays: days, items: [] });
-      const since = new Date(Date.now() - days * DAY);
-      const dayKeys = [];
-      for (let i = days - 1; i >= 0; i--) dayKeys.push(new Date(Date.now() - i * DAY).toISOString().slice(0, 10));
-      const rows = await ProductEvent.findAll({ where: { createdAt: { [Op.gte]: since } }, attributes: ["name", "createdAt"], raw: true });
-      const per = new Map(Object.keys(EVENTS).map((n) => [n, new Map(dayKeys.map((k) => [k, 0]))]));
-      for (const r of rows) {
-        const m = per.get(r.name);
-        const k = new Date(r.createdAt).toISOString().slice(0, 10);
-        if (m && m.has(k)) m.set(k, m.get(k) + 1);
-      }
-      res.json({
-        enabled: true,
-        message: "",
-        schemaVersion: SCHEMA_VERSION,
-        periodDays: days,
-        since: since.toISOString(),
-        items: [...per].map(([name, m]) => ({
-          name,
-          total: [...m.values()].reduce((a, b) => a + b, 0),
-          byDay: dayKeys.map((day) => ({ day, count: m.get(day) })),
-        })),
-      });
+      res.json(await buildSummary(days));
     } catch (e) {
       next(e);
     }
