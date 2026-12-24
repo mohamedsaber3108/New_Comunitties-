@@ -62,8 +62,8 @@ before(async () => {
   A = await Community.findByPk(A.id);
   B = await Community.findByPk(B.id);
   for (const k of ["ali", "bea", "cam"]) {
-    await req("/communities/alpha-hub/join", "POST", {}, c[k]);
-    await req("/communities/beta-hub/join", "POST", {}, c[k]);
+    await req("/communities/alpha-hub/join", "POST", { acceptRules: true }, c[k]);
+    await req("/communities/beta-hub/join", "POST", { acceptRules: true }, c[k]);
   }
 });
 after(async () => {
@@ -138,7 +138,7 @@ test("edit: partial update, slug is fixed, before/after audited", async () => {
 
 test("archive: hidden from public lists and feeds, data kept, join and posting blocked, restore works", async () => {
   const gone = (await newCommunity("arch-hub")).body.item;
-  await req("/communities/arch-hub/join", "POST", {}, c.ali);
+  await req("/communities/arch-hub/join", "POST", { acceptRules: true }, c.ali);
   const arch = await Community.findByPk(gone.id);
   const p = await mkPost(arch, "ali", "post inside archived hub");
   const cm = await mkComment(p, "bea");
@@ -168,7 +168,7 @@ test("archive: hidden from public lists and feeds, data kept, join and posting b
 test("private communities are not listed to non-members", async () => {
   const slug = "gamma-hub";
   assert.ok(!(await req("/communities", "GET")).body.items.some((x) => x.slug === slug));
-  await req(`/communities/${slug}/join`, "POST", {}, c.ali);
+  await req(`/communities/${slug}/join`, "POST", { acceptRules: true }, c.ali);
   assert.ok((await req("/communities", "GET", undefined, c.ali)).body.items.some((x) => x.slug === slug));
 });
 
@@ -458,7 +458,7 @@ test("rules at creation: hold keeps a post and comment out of public views, flag
   // Site staff are never held.
   const staff = await req("/posts", "POST", { community: "alpha-hub", body: "إعلان من المشرف" }, c.mod);
   assert.equal(staff.status, 403); // not a member of alpha-hub: unrelated to rules
-  await req("/communities/alpha-hub/join", "POST", {}, c.mod);
+  await req("/communities/alpha-hub/join", "POST", { acceptRules: true }, c.mod);
   const staff2 = await req("/posts", "POST", { community: "alpha-hub", body: "إعلان من المشرف" }, c.mod);
   assert.equal((await Post.findByPk(staff2.body.id)).status, "published");
 });

@@ -164,7 +164,7 @@ test("impersonation: red banner on member pages, writes refused in words, Exit r
   expect(me.impersonation).toMatchObject({ active: true, readOnly: true });
 
   // The banner follows the member to other pages. A save is refused with a sentence.
-  await page.goto("/settings");
+  await page.goto("/settings/profile");
   await expect(banner).toBeVisible();
   await page.getByLabel("Name", { exact: true }).fill("Changed While Viewing");
   await page.getByLabel("Name", { exact: true }).press("Enter");

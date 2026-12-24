@@ -111,7 +111,7 @@ test("mute from Admin > Moderation, member sees why, appeals, another moderator 
 
 test("Settings hides the section when a member has no mute or ban; a plain member cannot open Admin > Moderation", async ({ browser }) => {
   const m = await person(browser, "Plain");
-  await m.page.goto("/settings");
+  await m.page.goto("/settings/privacy");
   await expect(m.page.getByRole("heading", { name: "Blocked members" })).toBeVisible();
   await expect(m.page.locator("#moderation")).toHaveCount(0);
   await m.page.goto("/admin?tab=moderation");
