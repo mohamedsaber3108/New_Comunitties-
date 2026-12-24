@@ -12,7 +12,7 @@ import { PollCard } from "../PollCard.jsx";
 import { programs, rooms, partners } from "../hub-content.js";
 import { useApp, useText, api, PREVIEW_MODE, personaData, AvatarImage } from "../core.jsx";
 import { ask } from "../ask.jsx";
-import { day, eventTime } from "../dates.js";
+import { dateTime, day, eventTime } from "../dates.js";
 
 export // FE-01b: a page tab kept in the address (?tab=), so browser Back and
 // Forward move between tabs. Only a key in `allowed` is used; anything else
@@ -341,6 +341,7 @@ export function PostList({ posts, onChange, stagger }) {
               <div className="post-meta">
                 {p.community?.nameEn} <span>·</span>{" "}
                 {day(p.createdAt, L)}
+                {p.editedAt && <> <span>·</span> <span title={dateTime(p.editedAt, L)}>{L("معدّل", "Edited")}</span></>}
                 {p.pinned && (
                   <span className="pinned-badge">
                     <Pin size={12} aria-hidden="true" /> {L("مثبّت", "Pinned")}

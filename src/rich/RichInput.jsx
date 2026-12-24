@@ -11,7 +11,7 @@ const RichEditor = React.lazy(() => import("./RichEditor.jsx"));
 //   text, rich       current plain text and rich document (null while plain)
 //   onChange(text, rich)   rich is the clean document once the editor is open
 //   resetKey         change it to clear the field (after publishing)
-//   multiline        a taller box (posts); false = a one-line box (comments)
+//   multiline        a taller box (posts); false = starts at one line and grows (comments)
 //   inputRef         ref of the plain field (for the emoji picker)
 //   editorApiRef     receives { insertText, focus } while the rich editor is open
 // Until the member focuses the field it is a plain textarea, exactly as before.
