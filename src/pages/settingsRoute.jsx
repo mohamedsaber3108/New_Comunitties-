@@ -4,9 +4,9 @@
 import React from "react";
 import { Navigate, useLocation, useParams } from "react-router-dom";
 import { NotFound } from "../core.jsx";
+import { sectionForTab } from "./settingsSections.js";
 import { SettingsProfile, SettingsAccount, SettingsSecurity, SettingsNotifications, SettingsPrivacy, SettingsBilling } from "./lazyPages.jsx";
 
-export const SETTINGS_SECTION_KEYS = ["profile", "account", "security", "notifications", "privacy", "billing"];
 const PAGES = {
   profile: SettingsProfile,
   account: SettingsAccount,
@@ -15,28 +15,6 @@ const PAGES = {
   privacy: SettingsPrivacy,
   billing: SettingsBilling,
 };
-
-// Old deep links: /settings?tab=<old value> lands on the section that holds it.
-export const LEGACY_TAB = {
-  moderation: "account",
-  email: "account",
-  verify: "account",
-  data: "account",
-  mfa: "security",
-  security: "security",
-  password: "security",
-  sessions: "security",
-  notifications: "notifications",
-  preferences: "notifications",
-  privacy: "privacy",
-  blocked: "privacy",
-  billing: "billing",
-  profile: "profile",
-};
-
-export function sectionForTab(tab) {
-  return LEGACY_TAB[String(tab || "").toLowerCase()] || "profile";
-}
 
 // /settings -> /settings/profile (or the section the old ?tab= names). The
 // query string stays, so /settings?tab=moderation still opens the appeal card.
