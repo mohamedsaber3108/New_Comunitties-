@@ -72,6 +72,9 @@ import {
   publicUser,
   seedReferenceData,
   isPostgres,
+  CmsProgram,
+  CmsRoom,
+  CmsPartner,
 } from "./db.js";
 import { searchTokens, MAX_QUERY_LENGTH } from "./search-text.js";
 import { searchWhere, rankRows, mergeResults, SEARCH_LIMIT, MIN_QUERY_LENGTH } from "./search.js";
@@ -134,7 +137,9 @@ import { registerHubContentRoutes } from "./hub-content.js";
 import { registerExportRoutes } from "./exports.js";
 import { registerPollRoutes, parsePoll, createPoll, pollViews } from "./polls.js";
 import { registerEventRoutes, track, unlinkUserEvents } from "./events.js";
-import { registerSeoRoutes, sendIndexHtml } from "./seo.js";
+import { registerSeoRoutes, sendIndexHtml, entityMeta } from "./seo.js";
+import { registerAdminCmsRoutes } from "./routes/admin-cms.js";
+import { registerPublicPageRoutes } from "./routes/public-pages.js";
 import { precompressedStatic, originalPath } from "./static-compress.js";
 import { makeIsFlagOn, evaluateFlag } from "./flags.js";
 import { registerAdminFlagRoutes } from "./routes/admin-flags.js";
@@ -4767,7 +4772,10 @@ registerHubContentRoutes(app, routeDeps);
 registerExportRoutes(app, { ...routeDeps, superAdmin });
 registerPollRoutes(app, { ...routeDeps, Poll, PollOption, PollVote, Post, blocked, restriction, restrictedBody });
 registerEventRoutes(app, routeDeps);
-registerSeoRoutes(app, routeDeps);
+const cmsDeps = { ...routeDeps, CmsProgram, CmsRoom, CmsPartner, Offer, Claim, Perk, PerkApplication, moderationLimiter };
+registerAdminCmsRoutes(app, cmsDeps);
+registerPublicPageRoutes(app, cmsDeps);
+registerSeoRoutes(app, cmsDeps);
 registerAdminFlagRoutes(app, routeDeps);
 registerSiteSettingRoutes(app, { ...routeDeps, superAdmin });
 
@@ -4794,10 +4802,13 @@ app.use(
 );
 // Unknown page URLs still get the app (it shows "page not found"), but with
 // HTTP 404, so search engines and link checkers see a missing page.
-app.get("/{*path}", (req, res) => {
+app.get("/{*path}", async (req, res) => {
   res.set("Cache-Control", "no-cache");
   if (!isAppRoute(req.path)) res.status(404);
-  sendIndexHtml(res, path.join(dist, "index.html"), req);
+  // Detail pages: a missing or unpublished item answers 404, a public one gets its own title and description.
+  const entity = res.statusCode === 404 ? null : await entityMeta(req.path, cmsDeps);
+  if (entity?.missing) res.status(404);
+  sendIndexHtml(res, path.join(dist, "index.html"), req, entity?.missing ? null : entity);
 });
 app.use((err, req, res, next) => {
   // Body-parser errors carry raw parser text ("Unexpected token 'n' in JSON…")

@@ -1,0 +1,119 @@
+/* Public detail pages (programs, rooms, partners, organizations, mentors, offers).
+   Logical properties only, so the layout mirrors in Arabic (RTL). Long text wraps
+   inside its box; nothing is pushed past the page edge at 360px. */
+.detail-page {
+  display: grid;
+  gap: var(--space-6);
+  padding-block: var(--space-5) var(--space-8);
+  min-width: 0;
+}
+.detail-main {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+@media (max-width: 800px) {
+  .detail-main {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.detail-body {
+  display: grid;
+  gap: var(--space-5);
+  min-width: 0;
+}
+.detail-body p {
+  margin: 0;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.detail-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.detail-card {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  min-width: 0;
+}
+.detail-card h2,
+.detail-body h2 {
+  margin: 0;
+  font-size: var(--fs-20);
+  letter-spacing: 0;
+}
+.detail-facts {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+}
+.detail-facts div {
+  display: grid;
+  gap: var(--space-1);
+}
+.detail-facts dt {
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 700;
+}
+.detail-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.detail-related {
+  display: grid;
+  gap: var(--space-4);
+}
+.detail-related-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--space-4);
+}
+.detail-related-card {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.detail-related-card:hover,
+.detail-related-card:focus-visible {
+  border-color: var(--accent, currentColor);
+}
+.detail-related-card strong {
+  font-size: var(--fs-16);
+}
+.detail-related-card span {
+  color: var(--muted);
+  font-size: var(--fs-14);
+}
+.detail-form {
+  display: grid;
+  gap: var(--space-3);
+}
+.detail-form textarea {
+  min-height: 96px;
+}
+.detail-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--fs-14);
+}

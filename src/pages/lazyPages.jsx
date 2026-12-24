@@ -41,3 +41,9 @@ export const MentorshipPage = lazyPage(() => import("./mentorship.jsx"), "Mentor
 export const HubPreviewPage = lazyPage(() => import("./admin.jsx"), "HubPreviewPage");
 export const AdminRoutes = lazyPage(() => import("./admin.jsx"), "AdminRoutes");
 export const AppShell = lazyPage(() => import("./shell.jsx"), "AppShell");
+export const ProgramDetail = lazyPage(() => import("./detail.jsx"), "ProgramDetail");
+export const RoomDetail = lazyPage(() => import("./detail.jsx"), "RoomDetail");
+export const PartnerDetail = lazyPage(() => import("./detail.jsx"), "PartnerDetail");
+export const OrganizationDetail = lazyPage(() => import("./detail.jsx"), "OrganizationDetail");
+export const MentorDetail = lazyPage(() => import("./detail.jsx"), "MentorDetail");
+export const OfferDetail = lazyPage(() => import("./detail.jsx"), "OfferDetail");
