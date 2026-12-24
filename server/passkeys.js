@@ -99,7 +99,7 @@ export function registerPasskeyRoutes(app, deps) {
     return true;
   }
 
-  app.get(base, auth, async (req, res, next) => {
+  app.get("/api/v1/auth/passkeys", auth, async (req, res, next) => {
     try {
       const rows = await Passkey.findAll({ where: { UserId: req.user.id }, order: [["createdAt", "ASC"]] });
       res.json({
@@ -115,7 +115,7 @@ export function registerPasskeyRoutes(app, deps) {
     }
   });
 
-  app.post(`${base}/register/options`, auth, async (req, res, next) => {
+  app.post("/api/v1/auth/passkeys/register/options", auth, async (req, res, next) => {
     try {
       const u = req.user;
       if ((u.passkeyCount || 0) >= MAX_PASSKEYS) return fail(res, 409, "passkey_limit");
@@ -138,7 +138,7 @@ export function registerPasskeyRoutes(app, deps) {
     }
   });
 
-  app.post(`${base}/register/verify`, auth, async (req, res, next) => {
+  app.post("/api/v1/auth/passkeys/register/verify", auth, async (req, res, next) => {
     try {
       const u = req.user;
       const { challengeId, response } = req.body || {};
@@ -189,7 +189,7 @@ export function registerPasskeyRoutes(app, deps) {
     }
   });
 
-  app.patch(`${base}/:id`, auth, async (req, res, next) => {
+  app.patch("/api/v1/auth/passkeys/:id", auth, async (req, res, next) => {
     try {
       const row = await Passkey.findOne({ where: { id: String(req.params.id).slice(0, 64), UserId: req.user.id } });
       if (!row) return fail(res, 404, "not_found");
@@ -204,7 +204,7 @@ export function registerPasskeyRoutes(app, deps) {
     }
   });
 
-  app.delete(`${base}/:id`, auth, async (req, res, next) => {
+  app.delete("/api/v1/auth/passkeys/:id", auth, async (req, res, next) => {
     try {
       const u = req.user;
       const row = await Passkey.findOne({ where: { id: String(req.params.id).slice(0, 64), UserId: u.id } });
@@ -226,7 +226,7 @@ export function registerPasskeyRoutes(app, deps) {
     }
   });
 
-  app.post(`${base}/assert/options`, auth, async (req, res, next) => {
+  app.post("/api/v1/auth/passkeys/assert/options", auth, async (req, res, next) => {
     try {
       if (!(req.user.passkeyCount > 0)) return fail(res, 409, "no_passkeys");
       res.json(await stepUpOptions(req.user));
