@@ -61,10 +61,10 @@
 }
 .status-incident-meta {
   color: var(--muted);
-  margin-block: 4px !important;
+  margin-block: var(--space-1, 4px) !important;
 }
 .status-tag {
-  padding: 2px 10px;
+  padding: var(--space-1, 2px) var(--space-3, 10px);
   border: 1px solid var(--line);
   border-radius: 999px;
   white-space: nowrap;
