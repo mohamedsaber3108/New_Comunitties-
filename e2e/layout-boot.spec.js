@@ -38,9 +38,10 @@ for (const path of ["/communities/launchpad"]) {
       new PerformanceObserver((list) => {
         for (const e of list.getEntries()) if (!e.hadRecentInput) window.__cls += e.value;
       }).observe({ type: "layout-shift", buffered: true });
-      // Any time the public header or footer appears for a member, count it.
+      // Any time the public header or footer is drawn for a member, count it
+      // (the hidden static landing shell inside .boot-shell does not count).
       new MutationObserver(() => {
-        if (document.querySelector(".site-header, .site-footer")) window.__publicSeen++;
+        if (document.querySelector("#root > :not(.boot-shell) .site-header, #root > :not(.boot-shell) .site-footer, #root > .site-header")) window.__publicSeen++;
       }).observe(document, { childList: true, subtree: true });
     });
     const hits = { detail: 0, posts: 0 };
@@ -57,8 +58,7 @@ for (const path of ["/communities/launchpad"]) {
       document.querySelector("h1").dataset.mark = "first";
       document.querySelector("main").dataset.mark = "first";
     });
-    await page.waitForLoadState("networkidle").catch(() => {});
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(1500);
     await expect(page.locator("h1")).toHaveAttribute("data-mark", "first");
     await expect(page.locator("main")).toHaveAttribute("data-mark", "first");
     expect(hits).toEqual({ detail: 1, posts: 1 });

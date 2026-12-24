@@ -171,6 +171,8 @@ test.describe("emoji picker accessibility", () => {
       const { ctx, page } = await openPage(browser, lang, { role: null, signedIn: true });
       try {
         await page.goto("/communities/launchpad");
+        // The page draws once /me has answered: wait for its button first.
+        await page.locator(".join-button").waitFor();
         const join = page.getByRole("button", { name: /Join community|انضم/ });
         if (await join.count()) await join.first().click();
         await page.goto("/feed?community=launchpad");
