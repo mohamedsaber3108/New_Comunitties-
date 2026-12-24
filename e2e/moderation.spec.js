@@ -2,7 +2,7 @@
 // Moderation; the member sees why when posting is refused, appeals from
 // Settings; a second moderator accepts the appeal and the member can post.
 import { test, expect } from "@playwright/test";
-import { uniqueEmail, signUp, verifyEmail, makeAdmin, dbAll } from "./helpers.js";
+import { uniqueEmail, signUp, verifyEmail, makeAdmin, dbAll, fillRich } from "./helpers.js";
 
 async function person(browser, name, role) {
   const ctx = await browser.newContext();
@@ -53,7 +53,7 @@ test("mute from Admin > Moderation, member sees why, appeals, another moderator 
   // The member tries to post: the notice says what, until when and why.
   await member.page.goto("/feed");
   await member.page.getByRole("button", { name: "LaunchPad", exact: true }).click();
-  await member.page.locator("form.compose textarea").fill("Buy my course now");
+  await fillRich(member.page.locator("form.compose"), "Buy my course now");
   await member.page.getByRole("button", { name: /publish/i }).first().click();
   const notice = member.page.locator(".toast-restricted");
   await expect(notice).toHaveAttribute("role", "alert");
@@ -103,7 +103,7 @@ test("mute from Admin > Moderation, member sees why, appeals, another moderator 
   await expect(member.page.locator("#moderation")).toContainText("Appeal accepted");
   await member.page.goto("/feed");
   await member.page.getByRole("button", { name: "LaunchPad", exact: true }).click();
-  await member.page.locator("form.compose textarea").fill("Thanks, back to normal posts");
+  await fillRich(member.page.locator("form.compose"), "Thanks, back to normal posts");
   await member.page.getByRole("button", { name: /publish/i }).first().click();
   await expect(member.page.locator(".toast.toast-success")).toContainText("Your post is published");
   for (const p of [member, mod, other]) await p.ctx.close();
@@ -142,7 +142,7 @@ test("Arabic: the notice reads in Arabic with an Arabic date; a 403 that is not 
   await member.ctx.addInitScript(() => localStorage.setItem("usam-lang", "ar"));
   await member.page.goto("/feed");
   await member.page.getByRole("button", { name: "LaunchPad", exact: true }).click();
-  await member.page.locator("form.compose textarea").fill("منشور تجريبي");
+  await fillRich(member.page.locator("form.compose"), "منشور تجريبي");
   await member.page.locator("form.compose").evaluate((f) => f.requestSubmit());
   const notice = member.page.locator(".toast-restricted");
   await expect(notice).toContainText("حسابك مكتوم مؤقتًا");

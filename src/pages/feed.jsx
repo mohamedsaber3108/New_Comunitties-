@@ -275,7 +275,11 @@ function EmojiPicker({ inputRef, value, onChange, maxLength, editorApiRef }) {
   }
   function close(refocus) {
     setOpen(false);
-    if (refocus) (editorApiRef?.current || inputRef.current)?.focus();
+    if (!refocus) return;
+    const back = () => (editorApiRef?.current || inputRef.current)?.focus();
+    // The sheet's own focus return runs on unmount: focus the box after it.
+    if (mobile) setTimeout(back, 30);
+    else back();
   }
   function remember(c) {
     try {
@@ -668,6 +672,8 @@ function Feed({ savedOnly = false }) {
                     {p.name}
                   </button>
                 ))}
+              </div>
+              <div className="feed-tools">
                 <RefreshButton ptr={ptr} />
               </div>
               {user && community && joined && (

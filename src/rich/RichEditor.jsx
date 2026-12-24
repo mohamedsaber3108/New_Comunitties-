@@ -435,11 +435,11 @@ export default function RichEditor({ initialDoc = null, resetKey = 0, onChange, 
         ))}
       </div>
       {linkOpen && (
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Esc closes the link box; the keys come from the field inside
-        <form className="rich-link-row" onSubmit={applyLink} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setLinkOpen(false), restore())}>
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Esc and Enter come from the field inside; a form cannot be used here (it sits inside the composer form)
+        <div className="rich-link-row" role="group" aria-label={L("إضافة رابط", "Add a link")} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setLinkOpen(false), restore())}>
           <label htmlFor={`${uid}-url`}>{L("عنوان الرابط (https فقط)", "Link address (https only)")}</label>
-          <input id={`${uid}-url`} ref={linkRef} type="url" dir="ltr" value={linkUrl} aria-invalid={linkErr} aria-describedby={linkErr ? `${uid}-err` : undefined} onChange={(e) => setLinkUrl(e.target.value)} />
-          <button type="submit" className="button button-outline">
+          <input id={`${uid}-url`} ref={linkRef} type="url" dir="ltr" value={linkUrl} aria-invalid={linkErr} aria-describedby={linkErr ? `${uid}-err` : undefined} onChange={(e) => setLinkUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applyLink(e)} />
+          <button type="button" className="button button-outline" onClick={applyLink}>
             {L("إضافة", "Add")}
           </button>
           <button type="button" className="button button-outline" onClick={() => (setLinkOpen(false), restore())}>
@@ -450,7 +450,7 @@ export default function RichEditor({ initialDoc = null, resetKey = 0, onChange, 
               {L("أدخل رابطًا يبدأ بـ https://", "Enter a link that starts with https://")}
             </p>
           )}
-        </form>
+        </div>
       )}
       <div
         id={`${uid}-area`}

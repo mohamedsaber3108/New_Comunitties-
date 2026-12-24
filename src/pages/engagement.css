@@ -98,3 +98,8 @@
 .emoji-sheet .emoji-search {
   width: 100%;
 }
+.feed-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 12px;
+}

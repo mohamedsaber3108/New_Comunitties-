@@ -55,7 +55,7 @@ export function useDialogFocus(isOpen, boxRef, firstRef, setClosed) {
         return;
       }
       if (e.key !== "Tab" || !boxRef.current) return;
-      const items = [...boxRef.current.querySelectorAll(FOCUSABLE)];
+      const items = [...boxRef.current.querySelectorAll(FOCUSABLE)].filter((el) => el.tabIndex >= 0);
       if (!items.length) return;
       const first = items[0];
       const last = items[items.length - 1];

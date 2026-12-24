@@ -5,7 +5,7 @@
 // keeps every result and drops the motion.
 /* global getComputedStyle, document */ // only inside evaluate() callbacks
 import { test, expect } from "@playwright/test";
-import { uniqueEmail, signUp, verifyEmail } from "./helpers.js";
+import { uniqueEmail, signUp, verifyEmail, fillRich } from "./helpers.js";
 
 async function member(browser, opts = {}) {
   const ctx = await browser.newContext(opts);
@@ -35,7 +35,7 @@ test("join morphs to a check with confetti; like pops with sparks; new post slid
   // A new post arrives at the top of the feed with a highlight.
   await page.goto("/feed");
   await page.getByRole("button", { name: "StudentZone", exact: true }).click();
-  await page.locator("form.compose textarea").fill("Micro interactions test post");
+  await fillRich(page.locator("form.compose"), "Micro interactions test post");
   await page.getByRole("button", { name: /publish/i }).first().click();
   const first = page.locator(".post-card").first();
   await expect(first).toContainText("Micro interactions test post");

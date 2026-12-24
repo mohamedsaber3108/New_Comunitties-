@@ -119,7 +119,7 @@ function CommentNode({ c, depth, level, ctl }) {
                 type="button"
                 className={`comment-like${c.liked ? " selected" : ""}`}
                 aria-pressed={c.liked}
-                aria-label={L("إعجاب بالتعليق", "Like comment")}
+                aria-label={`${L("إعجاب بالتعليق", "Like comment")} ${c.reactionsCount}`}
                 onClick={() => ctl.like(c, level)}
               >
                 <Heart size={15} fill={c.liked ? "currentColor" : "none"} aria-hidden="true" />
