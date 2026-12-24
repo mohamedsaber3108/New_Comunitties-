@@ -30,7 +30,7 @@ const errorText = (L, code) =>
 
 // Which input an error belongs to, so it can be marked and focused.
 const ERROR_FIELD = { invalid_key: "flag-key", flag_exists: "flag-key", invalid_percent: "flag-percent", invalid_description: "flag-desc-ar" };
-const KEY_RE = /^[a-z][a-z0-9_]{1,63}$/;
+const KEY_RE = /^(?=.{2,64}$)[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$/;
 
 function FlagDialog({ flag, onClose, onSaved }) {
   const { L, lang, api } = useKit();

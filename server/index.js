@@ -113,7 +113,8 @@ import {
   appealLimiter,
 } from "./ratelimit.js";
 import { registerIdentityRoutes } from "./identity.js";
-import { registerMfaRoutes, checkSecondFactor } from "./mfa.js";
+import { registerMfaRoutes, checkSecondFactor, hasStrongFactor } from "./mfa.js";
+import { registerPasskeyRoutes } from "./passkeys.js";
 import { registerRealtimeRoutes, publish, closeAllStreams } from "./realtime.js";
 import { registerMessagingRoutes, DM_POLICIES, DM_IMAGE_PATH_RE, messagingReplay, visibleConversationIds } from "./routes/messaging.js";
 import { registerGoogleRoutes } from "./google.js";
@@ -161,6 +162,7 @@ const selfUser = (u) =>
   u && {
     ...publicUser(u),
     mfaEnabled: !!u.mfaEnabledAt,
+    passkeyCount: u.passkeyCount || 0,
     authProvider: u.authProvider,
     googleLinked: !!u.googleId,
     analyticsConsent: !!u.analyticsConsent,
@@ -492,7 +494,7 @@ const atLeast = (role) => (req, res, next) => {
   }
   // Privileged staff must have enrolled in two-factor auth when the
   // deployment requires it (REQUIRE_ADMIN_MFA=true).
-  if (config.mfa.requireForAdmins && !req.user.mfaEnabledAt) {
+  if (config.mfa.requireForAdmins && !hasStrongFactor(req.user)) {
     logDenied(req, "access_denied_mfa", "mfa");
     return fail(res, 403, "mfa_setup_required");
   }
@@ -512,7 +514,7 @@ const hasRole = (user, role) => {
   if (!user || !(ROLE_RANK[user.role] >= ROLE_RANK[role])) return false;
   if (
     config.mfa.requireForAdmins &&
-    !user.mfaEnabledAt &&
+    !hasStrongFactor(user) &&
     ROLE_RANK[role] >= ROLE_RANK.moderator
   )
     return false;
@@ -977,6 +979,9 @@ app.post("/api/v1/auth/login", async (req, res, next) => {
       return fail(res, 403, "account_deleted");
     if (user.status === "suspended")
       return fail(res, 403, "account_suspended");
+    // Staff whose only second factor is a passkey must sign in with the passkey.
+    if (user.role !== "member" && !user.mfaEnabledAt && (user.passkeyCount || 0) > 0)
+      return res.status(401).json({ error: "passkey_required", passkeyRequired: true });
     // Second factor (only for accounts that enrolled). The client resubmits
     // email + password + mfaCode; no half-authenticated state is stored.
     if (user.mfaEnabledAt) {
@@ -1008,6 +1013,16 @@ app.post("/api/v1/auth/login", async (req, res, next) => {
     next(e);
   }
 });
+// Sign-in finished by another route (passkey): same session and reply as the password login.
+async function finishLogin(req, res, user, method) {
+  await user.update({ failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() });
+  const token = await issueSession(Session, user.id, req);
+  track("login", user, { method });
+  res.cookie(SESSION_COOKIE, token, cookieOptions()).json({
+    user: selfUser(user),
+    onboarding: await onboardingState(user),
+  });
+}
 app.post("/api/v1/auth/logout", auth, async (req, res, next) => {
   try {
     if (req.session) await req.session.destroy();
@@ -4571,9 +4586,11 @@ const routeDeps = {
   bcrypt,
   tokenHash,
   contains,
+  finishLogin,
 };
 registerIdentityRoutes(app, routeDeps);
 registerMfaRoutes(app, routeDeps);
+registerPasskeyRoutes(app, routeDeps);
 registerGoogleRoutes(app, routeDeps);
 registerCouponRoutes(app, routeDeps);
 registerAnalyticsRoutes(app, routeDeps);

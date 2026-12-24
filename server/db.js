@@ -131,6 +131,8 @@ export const User = sequelize.define("User", {
   // Migration 0029: who may start a DM, and whether "Seen" is shared.
   dmPolicy: { type: DataTypes.STRING(24), allowNull: false, defaultValue: "followed-or-requests" },
   readReceiptsEnabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+  // Migration 0031: how many passkeys the member has (kept in step by server/passkeys.js).
+  passkeyCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
   language: { type: DataTypes.ENUM("ar", "en"), defaultValue: "ar" },
   // Optional contact number, set by an admin (migration 0019). Masked for non-super_admin.
   phone: { type: DataTypes.STRING(32) },
@@ -488,6 +490,77 @@ export const MessageReport = sequelize.define("MessageReport", {
   reason: DataTypes.STRING(400),
   status: { type: DataTypes.STRING(12), allowNull: false, defaultValue: "open" },
 });
+// ---- Account growth (migration 0031): passkeys, referrals, web push --------
+// One row per registered passkey. publicKey is the base64url COSE key; the
+// signature counter and attestation are checked by @simplewebauthn/server.
+export const Passkey = sequelize.define(
+  "Passkey",
+  {
+    ...common,
+    UserId: { type: DataTypes.UUID, allowNull: false },
+    credentialId: { type: DataTypes.STRING(512), allowNull: false },
+    publicKey: { type: DataTypes.TEXT, allowNull: false },
+    counter: { type: DataTypes.BIGINT, allowNull: false, defaultValue: 0 },
+    transports: { type: DataTypes.TEXT, defaultValue: "[]" },
+    deviceType: { type: DataTypes.STRING(24), defaultValue: "" },
+    backedUp: { type: DataTypes.BOOLEAN, defaultValue: false },
+    name: { type: DataTypes.STRING(60), allowNull: false, defaultValue: "" },
+    lastUsedAt: DataTypes.DATE,
+  },
+  { indexes: [{ unique: true, fields: ["credentialId"] }, { fields: ["UserId"] }] },
+);
+// Short-lived, single-use challenge for a passkey ceremony.
+export const WebAuthnChallenge = sequelize.define(
+  "WebAuthnChallenge",
+  {
+    ...common,
+    challenge: { type: DataTypes.STRING(256), allowNull: false },
+    purpose: { type: DataTypes.STRING(16), allowNull: false },
+    UserId: { type: DataTypes.UUID, allowNull: true },
+    expiresAt: { type: DataTypes.DATE, allowNull: false },
+  },
+  { indexes: [{ fields: ["expiresAt"] }] },
+);
+export const ReferralCode = sequelize.define(
+  "ReferralCode",
+  {
+    ...common,
+    UserId: { type: DataTypes.UUID, allowNull: false },
+    code: { type: DataTypes.STRING(24), allowNull: false },
+    revokedAt: DataTypes.DATE,
+  },
+  { indexes: [{ unique: true, fields: ["code"] }, { fields: ["UserId"] }] },
+);
+export const Referral = sequelize.define(
+  "Referral",
+  {
+    ...common,
+    referrerId: { type: DataTypes.UUID, allowNull: false },
+    refereeId: { type: DataTypes.UUID, allowNull: false },
+    status: { type: DataTypes.STRING(12), allowNull: false, defaultValue: "pending" },
+    reason: { type: DataTypes.STRING(40), defaultValue: "" },
+    ipHash: { type: DataTypes.STRING(64), defaultValue: "" },
+    uaHash: { type: DataTypes.STRING(64), defaultValue: "" },
+    nameVisible: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    rewardedAt: DataTypes.DATE,
+  },
+  { indexes: [{ unique: true, fields: ["refereeId"] }, { fields: ["referrerId", "status"] }] },
+);
+export const PushSubscription = sequelize.define(
+  "PushSubscription",
+  {
+    ...common,
+    UserId: { type: DataTypes.UUID, allowNull: false },
+    endpointHash: { type: DataTypes.STRING(64), allowNull: false },
+    endpoint: { type: DataTypes.TEXT, allowNull: false },
+    p256dh: { type: DataTypes.STRING(200), allowNull: false },
+    authKey: { type: DataTypes.STRING(100), allowNull: false },
+    userAgent: { type: DataTypes.STRING(200), defaultValue: "" },
+    failureCount: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    lastSuccessAt: DataTypes.DATE,
+  },
+  { indexes: [{ unique: true, fields: ["endpointHash"] }, { fields: ["UserId"] }] },
+);
 export const Follow = sequelize.define(
   "Follow",
   { ...common },
@@ -1127,6 +1200,8 @@ export const NotificationPreference = sequelize.define(
       defaultValue: "weekly",
     },
     kinds: { type: DataTypes.TEXT, defaultValue: "[]" },
+    // Migration 0031: send web push to the member's subscribed devices.
+    push: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     lastDigestAt: { type: DataTypes.DATE },
   },
 );
@@ -1810,6 +1885,9 @@ export async function seedReferenceData() {
         description: "Partnership request workflow",
         enabled: true,
       },
+      // Migration 0031. Invite links are ON; web push is OFF until the owner sets VAPID keys.
+      { key: "referrals.enabled", description: "Member invite links and the Invited members counter", descriptionEn: "Member invite links and the Invited members counter", enabled: true },
+      { key: "push.enabled", description: "Web push notifications (also needs the VAPID keys)", descriptionEn: "Web push notifications (also needs the VAPID keys)", enabled: false },
     ])
       await FeatureFlag.findOrCreate({
         where: { key: item.key },
