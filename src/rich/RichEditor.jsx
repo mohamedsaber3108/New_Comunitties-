@@ -435,7 +435,7 @@ export default function RichEditor({ initialDoc = null, resetKey = 0, onChange, 
         ))}
       </div>
       {linkOpen && (
-        // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Esc and Enter come from the field inside; a form cannot be used here (it sits inside the composer form)
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Esc and Enter come from the field inside; a form cannot be used here (it sits inside the composer form)
         <div className="rich-link-row" role="group" aria-label={L("إضافة رابط", "Add a link")} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setLinkOpen(false), restore())}>
           <label htmlFor={`${uid}-url`}>{L("عنوان الرابط (https فقط)", "Link address (https only)")}</label>
           <input id={`${uid}-url`} ref={linkRef} type="url" dir="ltr" value={linkUrl} aria-invalid={linkErr} aria-describedby={linkErr ? `${uid}-err` : undefined} onChange={(e) => setLinkUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && applyLink(e)} />

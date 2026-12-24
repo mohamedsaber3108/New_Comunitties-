@@ -41,6 +41,7 @@ const cleanText = (v) => (typeof v === "string" ? v.replace(STRIP, "") : "");
 export function safeHref(v) {
   if (typeof v !== "string") return null;
   const s = v.trim();
+  // eslint-disable-next-line no-control-regex -- control characters are exactly what is refused here
   if (!s || s.length > MAX_HREF || /[\u0000-\u0020\u007f-\u009f"'<>\\`]/.test(s)) return null;
   if (!/^https:\/\/[^/?#]/i.test(s)) return null;
   let u;
