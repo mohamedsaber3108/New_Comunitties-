@@ -85,8 +85,10 @@ export function MemberProfile() {
                   } catch (e) {
                     setToast(
                       e.message === "request_exists"
-                        ? L("لديك طلب سابق بالفعل", "You already have a request")
-                        : e.message,
+                        ? L("طلبك السابق لم يُرد عليه بعد", "Your earlier request is still waiting for an answer")
+                        : e.message === "request_cooldown"
+                          ? L("يمكنك الطلب مرة أخرى بعد 30 يومًا من الرد الأخير", "You can ask again 30 days after the last answer")
+                          : e.message,
                     );
                   }
                 }}
