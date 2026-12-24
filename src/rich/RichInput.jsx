@@ -34,7 +34,6 @@ export function RichInput({ text, rich, onChange, resetKey = 0, multiline = true
         ref={inputRef}
         rows={multiline ? 4 : 1}
         className={multiline ? "" : "rich-plain-line"}
-        minLength={2}
         maxLength={maxLength}
         value={text}
         aria-label={label}
@@ -90,11 +89,14 @@ export function useDraft(context, value, onRestore) {
   const [status, setStatus] = useState("");
   const key = user && context ? `usam-draft:${user.id}:${context}` : "";
   const ready = useRef("");
+  const { text: vText, rich: vRich } = value;
   const timers = useRef({});
   const latest = useRef(value);
-  latest.current = value;
   const restore = useRef(onRestore);
-  restore.current = onRestore;
+  useEffect(() => {
+    latest.current = value;
+    restore.current = onRestore;
+  });
 
   // Restore once per context: the newer of the local and the server copy.
   useEffect(() => {
@@ -129,7 +131,7 @@ export function useDraft(context, value, onRestore) {
   // Save on every change (after the restore has run, so an empty field never erases a draft).
   useEffect(() => {
     if (!key || ready.current !== key) return undefined;
-    const { text, rich } = value;
+    const { text, rich } = { text: vText, rich: vRich };
     clearTimeout(timers.current.local);
     clearTimeout(timers.current.server);
     if (!text.trim()) {
@@ -159,7 +161,7 @@ export function useDraft(context, value, onRestore) {
       api("/drafts", { method: "PUT", body: JSON.stringify({ context, body }) }).catch(() => {});
     }, SAVE_SERVER_MS);
     return undefined;
-  }, [key, context, value.text, value.rich]);
+  }, [key, context, vText, vRich]);
   useEffect(
     () => () => {
       // Leaving the page keeps what was typed (the local copy is written now).

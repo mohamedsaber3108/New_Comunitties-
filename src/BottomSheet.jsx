@@ -1,4 +1,4 @@
-/* eslint-disable react/prop-types -- props documented above each component; the app has no PropTypes dependency. */
+// eslint-disable-next-line no-unused-vars -- the build uses the classic JSX transform, which needs React in scope
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";

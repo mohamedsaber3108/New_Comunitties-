@@ -1,4 +1,5 @@
 /* eslint-disable react/prop-types -- props documented above RichEditor; the app has no PropTypes dependency. */
+// eslint-disable-next-line no-unused-vars -- the build uses the classic JSX transform, which needs React in scope
 import React, { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Bold, Italic, Link2, List, ListOrdered, Quote, Code } from "lucide-react";
 import { activeMention } from "../mentions.js";
@@ -434,6 +435,7 @@ export default function RichEditor({ initialDoc = null, resetKey = 0, onChange, 
         ))}
       </div>
       {linkOpen && (
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Esc closes the link box; the keys come from the field inside
         <form className="rich-link-row" onSubmit={applyLink} onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setLinkOpen(false), restore())}>
           <label htmlFor={`${uid}-url`}>{L("عنوان الرابط (https فقط)", "Link address (https only)")}</label>
           <input id={`${uid}-url`} ref={linkRef} type="url" dir="ltr" value={linkUrl} aria-invalid={linkErr} aria-describedby={linkErr ? `${uid}-err` : undefined} onChange={(e) => setLinkUrl(e.target.value)} />
@@ -462,11 +464,11 @@ export default function RichEditor({ initialDoc = null, resetKey = 0, onChange, 
         aria-placeholder={placeholder}
         aria-autocomplete="list"
         aria-controls={`${uid}-list`}
-        aria-expanded={listOpen}
         aria-activedescendant={listOpen ? `${uid}-m${active}` : undefined}
         aria-invalid={tooLong || undefined}
         data-empty={empty ? "true" : "false"}
         data-placeholder={placeholder}
+        tabIndex={0}
         dir="auto"
         spellCheck
         onInput={emit}

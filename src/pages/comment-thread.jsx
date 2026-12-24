@@ -1,9 +1,11 @@
 /* eslint-disable react/prop-types -- internal components; props documented above each one */
+// eslint-disable-next-line no-unused-vars -- the build uses the classic JSX transform, which needs React in scope
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Heart, MessageCircle, Send, X, ChevronDown, ChevronUp } from "lucide-react";
 import { SignInLink } from "../auth/AuthParts.jsx";
 import { api, useApp, useText } from "../core.jsx";
 import { RichBody } from "../RichText.jsx";
+import "./engagement.css";
 import { RichInput, useDraft, DraftNote } from "../rich/RichInput.jsx";
 
 // Threaded comments (feature 2). The server decides what is visible (hidden
@@ -17,7 +19,7 @@ const REPLY_PAGE = 10;
 const STAFF = ["moderator", "admin", "super_admin"];
 
 // One composer (top level or a reply). `context` keys the auto-saved draft.
-function CommentComposer({ postId, parent, prefill = "", context, Emoji, search, autoFocus, onDone, onCancel }) {
+function CommentComposer({ postId, parent, prefill = "", context, Emoji, search, focusOnMount, onDone, onCancel }) {
   const [, L] = useText();
   const { setToast } = useApp();
   const [text, setText] = useState(prefill);
@@ -32,8 +34,8 @@ function CommentComposer({ postId, parent, prefill = "", context, Emoji, search,
     setRich(d.rich);
   });
   useEffect(() => {
-    if (autoFocus) wrapRef.current?.querySelector("textarea,[contenteditable]")?.focus();
-  }, [autoFocus]);
+    if (focusOnMount) wrapRef.current?.querySelector("textarea,[contenteditable]")?.focus();
+  }, [focusOnMount]);
   async function send(e) {
     e.preventDefault();
     if (busy || !text.trim()) return;
@@ -55,7 +57,8 @@ function CommentComposer({ postId, parent, prefill = "", context, Emoji, search,
     }
   }
   return (
-    <form className="comment-form" onSubmit={send} ref={wrapRef} onKeyDown={(e) => e.key === "Escape" && onCancel && !e.defaultPrevented && onCancel()}>
+    // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- Esc closes a reply box; the keys come from the fields inside
+    <form className="comment-form" onSubmit={send} ref={wrapRef} onKeyDown={(e) => e.key === "Escape" && onCancel && !e.defaultPrevented && e.currentTarget.contains(e.target) && onCancel()}>
       <Emoji inputRef={inputRef} editorApiRef={editorApiRef} value={text} onChange={(v) => (setText(v), setRich(null))} maxLength={800} />
       <RichInput
         text={text}
@@ -151,7 +154,7 @@ function CommentNode({ c, depth, level, ctl }) {
           context={`reply:${ctl.postId}:${c.id}`}
           Emoji={ctl.Emoji}
           search={ctl.search}
-          autoFocus
+          focusOnMount
           onCancel={() => setReplying(false)}
           onDone={() => {
             setReplying(false);
@@ -196,7 +199,9 @@ export function CommentThread({ postId, onCount, Emoji, search }) {
   const [count, setCount] = useState(0);
   const [failed, setFailed] = useState(false);
   const levelsRef = useRef(levels);
-  levelsRef.current = levels;
+  useEffect(() => {
+    levelsRef.current = levels;
+  });
   const live = useRef(true);
   useEffect(() => {
     live.current = true;
@@ -231,11 +236,8 @@ export function CommentThread({ postId, onCount, Emoji, search }) {
     [fetchLevel],
   );
   useEffect(() => {
-    setLevels({});
-    setOpen({});
-    setFailed(false);
     load("root");
-  }, [postId, load]);
+  }, [load]);
 
   // After a change, re-read every level that is loaded, as many items as it holds (at least one page).
   const refresh = useCallback(async () => {

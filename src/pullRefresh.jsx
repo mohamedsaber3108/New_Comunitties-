@@ -1,4 +1,5 @@
 /* eslint-disable react/prop-types -- props documented above each component; the app has no PropTypes dependency. */
+// eslint-disable-next-line no-unused-vars -- the build uses the classic JSX transform, which needs React in scope
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw } from "lucide-react";
 import { useText } from "./core.jsx";
@@ -20,7 +21,9 @@ export function usePullToRefresh(onRefresh, { enabled = true } = {}) {
   const pullRef = useRef(0);
   const busyRef = useRef(false);
   const fn = useRef(onRefresh);
-  fn.current = onRefresh;
+  useEffect(() => {
+    fn.current = onRefresh;
+  });
   const refresh = useCallback(async () => {
     if (busyRef.current) return;
     busyRef.current = true;

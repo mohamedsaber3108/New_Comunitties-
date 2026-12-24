@@ -6,8 +6,10 @@ import React, { useState, useEffect } from "react";
 import { normalizeAr } from "../normalizeAr.js";
 import { emptyPoll, pollPayload, PollComposer, pollReady } from "../PollCard.jsx";
 import { useStagger } from "../ui.jsx";
-import { MentionSuggest, MentionText } from "../MentionSuggest.jsx";
-import { SignInLink } from "../auth/AuthParts.jsx";
+import { RichInput, useDraft, DraftNote } from "../rich/RichInput.jsx";
+import { CommentThread } from "./comment-thread.jsx";
+import { BottomSheet, useIsMobile } from "../BottomSheet.jsx";
+import { usePullToRefresh, PullIndicator, RefreshButton } from "../pullRefresh.jsx";
 import { api, useApp, useText, personaData } from "../core.jsx";
 import { useData, AppHeading, Loadable, PostList, Empty, resizeToDataUrl } from "./common.jsx";
 
@@ -235,7 +237,8 @@ function readRecentEmoji() {
   }
 }
 /* eslint-disable react/prop-types -- internal component: inputRef (text box ref), value, onChange(next), maxLength */
-function EmojiPicker({ inputRef, value, onChange, maxLength }) {
+function EmojiPicker({ inputRef, value, onChange, maxLength, editorApiRef }) {
+  const mobile = useIsMobile();
   const { lang } = useApp();
   const [, L] = useText();
   const uid = React.useId();
@@ -272,9 +275,27 @@ function EmojiPicker({ inputRef, value, onChange, maxLength }) {
   }
   function close(refocus) {
     setOpen(false);
-    if (refocus) inputRef.current?.focus();
+    if (refocus) (editorApiRef?.current || inputRef.current)?.focus();
+  }
+  function remember(c) {
+    try {
+      localStorage.setItem(EMOJI_RECENT_KEY, JSON.stringify([c, ...readRecentEmoji().filter((x) => x !== c)].slice(0, 16)));
+    } catch {
+      /* storage may be blocked: recent list is optional */
+    }
   }
   function insert(item) {
+    const editor = editorApiRef?.current;
+    if (editor && item) {
+      setOpen(false);
+      if (maxLength && value.length + item[0].length > maxLength) {
+        setTooLong(true);
+        setTimeout(() => setTooLong(false), 4000);
+        return editor.focus();
+      }
+      remember(item[0]);
+      return editor.insertText(item[0]);
+    }
     const el = inputRef.current;
     if (!el || !item) return;
     const s = el.selectionStart ?? value.length,
@@ -329,37 +350,8 @@ function EmojiPicker({ inputRef, value, onChange, maxLength }) {
     ...(recent.length ? [{ id: "recent", ar: "الأخيرة", en: "Recent" }] : []),
     ...EMOJI_GROUPS,
   ];
-  return (
-    <div
-      className="emoji-wrap"
-      ref={wrapRef}
-      onBlur={(e) => {
-        if (open && !wrapRef.current.contains(e.relatedTarget)) setOpen(false);
-      }}
-    >
-      <button
-        type="button"
-        className="icon-btn emoji-btn"
-        aria-label={L("إضافة إيموجي", "Add emoji")}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        // Safari does not focus a clicked button, so without this the blur closes the picker and the click reopens it.
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={toggle}
-      >
-        <Smile size={18} />
-      </button>
-      <span role="status" className={tooLong ? "emoji-note" : "sr-only"}>
-        {tooLong ? L("النص طويل جدًا للإضافة", "Too long to add") : ""}
-      </span>
-      {open && (
-        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- keys bubble up from the search box inside this dialog
-        <div
-          className="emoji-pop"
-          role="dialog"
-          aria-label={L("اختيار إيموجي", "Choose an emoji")}
-          onKeyDown={onKey}
-        >
+  const panel = (
+    <>
           <input
             ref={searchRef}
             className="emoji-search"
@@ -425,6 +417,49 @@ function EmojiPicker({ inputRef, value, onChange, maxLength }) {
                 : ""
               : L("لا توجد نتائج", "No emoji found")}
           </p>
+    </>
+  );
+  return (
+    <div
+      className="emoji-wrap"
+      ref={wrapRef}
+      onBlur={(e) => {
+        // The mobile sheet lives outside this box and keeps its own focus trap.
+        if (open && !mobile && !wrapRef.current.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
+      <button
+        type="button"
+        className="icon-btn emoji-btn"
+        aria-label={L("إضافة إيموجي", "Add emoji")}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        // Safari does not focus a clicked button, so without this the blur closes the picker and the click reopens it.
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={toggle}
+      >
+        <Smile size={18} />
+      </button>
+      <span role="status" className={tooLong ? "emoji-note" : "sr-only"}>
+        {tooLong ? L("النص طويل جدًا للإضافة", "Too long to add") : ""}
+      </span>
+      {open && mobile && (
+        <BottomSheet label={L("اختيار إيموجي", "Choose an emoji")} onClose={() => close(true)} initialFocusRef={searchRef}>
+          {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- keys bubble up from the search box inside this sheet */}
+          <div className="emoji-sheet" onKeyDown={onKey}>
+            {panel}
+          </div>
+        </BottomSheet>
+      )}
+      {open && !mobile && (
+        // eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- keys bubble up from the search box inside this dialog
+        <div
+          className="emoji-pop"
+          role="dialog"
+          aria-label={L("اختيار إيموجي", "Choose an emoji")}
+          onKeyDown={onKey}
+        >
+          {panel}
         </div>
       )}
     </div>
@@ -438,7 +473,10 @@ function Feed({ savedOnly = false }) {
   const [community, setCommunity] = useState(params.get("community") || ""),
     [mode, setMode] = useState("all"),
     [body, setBody] = useState(""),
+    [bodyRich, setBodyRich] = useState(null),
+    [composeKey, setComposeKey] = useState(0),
     bodyRef = React.useRef(null),
+    editorApiRef = React.useRef(null),
     [refresh, setRefresh] = useState(0),
     [busy, setBusy] = useState(false),
     [pollDraft, setPollDraft] = useState(emptyPoll),
@@ -474,6 +512,18 @@ function Feed({ savedOnly = false }) {
     refresh,
   );
   const stagger = useStagger(data?.items);
+  // Pull-to-refresh (touch) and the same action as a button.
+  const ptr = usePullToRefresh(async () => {
+    setLimit(20);
+    setOlder([]);
+    setOlderCursor(null);
+    setRefresh((x) => x + 1);
+  });
+  // Auto-saved draft of the new post, one per community.
+  const draft = useDraft(user && community ? `post:${community}` : "", { text: body, rich: bodyRich }, (d) => {
+    setBody(d.text);
+    setBodyRich(d.rich);
+  });
   const [joined, setJoined] = useState(null);
   useEffect(() => {
     if (user && community)
@@ -526,7 +576,7 @@ function Feed({ savedOnly = false }) {
       const created = await api("/posts", {
         method: "POST",
         body: JSON.stringify({
-          body,
+          ...(bodyRich ? { bodyRich } : { body }),
           community,
           imageIds: images.map((i) => i.id),
           // What each image shows, for screen readers (optional).
@@ -534,7 +584,10 @@ function Feed({ savedOnly = false }) {
           ...(pollPayload(pollDraft) ? { poll: pollPayload(pollDraft) } : {}),
         }),
       });
+      draft.discard();
       setBody("");
+      setBodyRich(null);
+      setComposeKey((k) => k + 1);
       setImages([]);
       setPollDraft(emptyPoll());
       setRefresh((x) => x + 1);
@@ -558,6 +611,7 @@ function Feed({ savedOnly = false }) {
   }
   return (
     <>
+      <PullIndicator ptr={ptr} />
       <AppHeading
         eyebrow={
           savedOnly
@@ -614,24 +668,25 @@ function Feed({ savedOnly = false }) {
                     {p.name}
                   </button>
                 ))}
+                <RefreshButton ptr={ptr} />
               </div>
               {user && community && joined && (
                 <form className="compose" onSubmit={publish}>
                   <div className="compose-row">
                     <span className="avatar">{user.name.charAt(0)}</span>
-                    <textarea
-                      ref={bodyRef}
-                      required
-                      minLength="2"
-                      maxLength="3000"
-                      value={body}
-                      onChange={(e) => setBody(e.target.value)}
-                      placeholder={L(
-                        "ما الفكرة التي تحب مشاركتها؟",
-                        "What would you like to share?",
-                      )}
+                    <RichInput
+                      text={body}
+                      rich={bodyRich}
+                      onChange={(t2, r) => (setBody(t2), setBodyRich(r))}
+                      resetKey={composeKey}
+                      inputRef={bodyRef}
+                      editorApiRef={editorApiRef}
+                      maxLength={3000}
+                      label={L("نص المنشور", "Post text")}
+                      placeholder={L("ما الفكرة التي تحب مشاركتها؟", "What would you like to share?")}
+                      search={searchMembers}
+                      L={L}
                     />
-                    <MentionSuggest inputRef={bodyRef} value={body} onChange={setBody} search={searchMembers} L={L} />
                   </div>
                   {images.length > 0 && (
                     <div className="compose-images">
@@ -664,8 +719,9 @@ function Feed({ savedOnly = false }) {
                   )}
                   {pollDraft.on && <PollComposer value={pollDraft} onChange={setPollDraft} L={L} />}
                   <div className="compose-bottom">
-                    <EmojiPicker inputRef={bodyRef} value={body} onChange={setBody} maxLength={3000} />
+                    <EmojiPicker inputRef={bodyRef} editorApiRef={editorApiRef} value={body} onChange={(v) => (setBody(v), setBodyRich(null))} maxLength={3000} />
                     <span>{body.length}/3000</span>
+                    <DraftNote status={draft.status} L={L} />
                     <label
                       className={`button button-outline compose-attach ${images.length >= 4 || uploading ? "disabled" : ""}`}
                     >
@@ -693,7 +749,7 @@ function Feed({ savedOnly = false }) {
                     </button>
                     <button
                       className="button button-accent"
-                      disabled={busy || uploading || body.trim().length < 2 || !pollReady(pollDraft)}
+                      disabled={busy || uploading || body.trim().length < 2 || body.length > 3000 || !pollReady(pollDraft)}
                     >
                       {t.publish}
                       <Send size={16} />
@@ -788,27 +844,13 @@ function Feed({ savedOnly = false }) {
 }
 export function PostDetail() {
   const { id } = useParams(),
-    { user, setToast } = useApp();
+    { setToast } = useApp();
   const [t, L] = useText();
-  const [body, setBody] = useState(""),
-    commentRef = React.useRef(null),
-    [refresh, setRefresh] = useState(0),
+  const [refresh, setRefresh] = useState(0),
     [editing, setEditing] = useState(false),
-    [editBody, setEditBody] = useState("");
+    [editBody, setEditBody] = useState(""),
+    [editRich, setEditRich] = useState(null);
   const { data, loading, error, stale, updatedAt, reload } = useData(`/posts/${id}`, refresh);
-  async function comment(e) {
-    e.preventDefault();
-    try {
-      await api(`/posts/${id}/comments`, {
-        method: "POST",
-        body: JSON.stringify({ body }),
-      });
-      setBody("");
-      setRefresh((x) => x + 1);
-    } catch (e) {
-      setToast(e.message);
-    }
-  }
   const p = data?.item;
   return (
     <>
@@ -827,7 +869,7 @@ export function PostDetail() {
                         try {
                           await api(`/posts/${id}`, {
                             method: "PATCH",
-                            body: JSON.stringify({ body: editBody }),
+                            body: JSON.stringify(editRich ? { bodyRich: editRich } : { body: editBody }),
                           });
                           setEditing(false);
                           setRefresh((x) => x + 1);
@@ -839,12 +881,14 @@ export function PostDetail() {
                     >
                       <label>
                         {L("عدّل منشورك", "Edit your post")}
-                        <textarea
-                          required
-                          minLength="2"
-                          maxLength="3000"
-                          value={editBody}
-                          onChange={(e) => setEditBody(e.target.value)}
+                        <RichInput
+                          text={editBody}
+                          rich={editRich}
+                          onChange={(t2, r) => (setEditBody(t2), setEditRich(r))}
+                          maxLength={3000}
+                          label={L("عدّل منشورك", "Edit your post")}
+                          search={searchMembers}
+                          L={L}
                         />
                       </label>
                       <div>
@@ -865,6 +909,7 @@ export function PostDetail() {
                       className="post-edit-trigger"
                       onClick={() => {
                         setEditBody(p.body);
+                        setEditRich(p.bodyRich || null);
                         setEditing(true);
                       }}
                     >
@@ -875,71 +920,7 @@ export function PostDetail() {
                 </div>
               )}
               <div className="comments-panel">
-                <h2>
-                  {L("التعليقات", "Comments")}{" "}
-                  <span>{p.comments?.length || 0}</span>
-                </h2>
-                {p.comments?.length ? (
-                  p.comments.map((c) => (
-                    <div className="comment" key={c.id}>
-                      <span className="avatar">
-                        {c.author?.name?.charAt(0)}
-                      </span>
-                      <div>
-                        <strong dir="auto">{c.author?.name}</strong>
-                        <p dir="auto">
-                          <MentionText text={c.body} />
-                        </p>
-                      </div>
-                      {user &&
-                        (user.id === c.author?.id ||
-                          ["moderator", "admin", "super_admin"].includes(user.role)) && (
-                          <button
-                            className="icon-btn"
-                            onClick={async () => {
-                              await api(`/posts/${id}/comments/${c.id}`, {
-                                method: "DELETE",
-                              });
-                              setRefresh((x) => x + 1);
-                            }}
-                            aria-label={L("حذف التعليق", "Delete comment")}
-                          >
-                            <X size={16} />
-                          </button>
-                        )}
-                    </div>
-                  ))
-                ) : (
-                  <p className="muted">
-                    {L("كن أول من يعلّق.", "Be the first to comment.")}
-                  </p>
-                )}
-                {user ? (
-                  <form className="comment-form" onSubmit={comment}>
-                    <EmojiPicker inputRef={commentRef} value={body} onChange={setBody} maxLength={800} />
-                    <MentionSuggest inputRef={commentRef} value={body} onChange={setBody} search={searchMembers} L={L} />
-                    <input
-                      ref={commentRef}
-                      required
-                      maxLength="800"
-                      value={body}
-                      onChange={(e) => setBody(e.target.value)}
-                      placeholder={L(
-                        "اكتب تعليقًا محترمًا...",
-                        "Write a thoughtful comment...",
-                      )}
-                    />
-                    <button className="button button-accent">
-                      {L("إرسال", "Send")}
-                      <Send size={16} />
-                    </button>
-                  </form>
-                ) : (
-                  <SignInLink className="text-link">
-                    {t.login}
-                    <ArrowUpLeft size={16} />
-                  </SignInLink>
-                )}
+                <CommentThread key={id} postId={id} Emoji={EmojiPicker} search={searchMembers} />
               </div>
             </>
           ) : (

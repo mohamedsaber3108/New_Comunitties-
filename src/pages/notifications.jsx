@@ -5,11 +5,13 @@ import { CheckCircle2, Bell, ArrowUpLeft } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useText, useApp, api } from "../core.jsx";
 import { useData, AppHeading, Loadable, Empty } from "./common.jsx";
+import { usePullToRefresh, PullIndicator, RefreshButton } from "../pullRefresh.jsx";
 
 export function Notifications() {
   const [t, L] = useText();
   const { setToast, liveTick } = useApp();
   const [refresh, setRefresh] = useState(0);
+  const ptr = usePullToRefresh(async () => setRefresh((x) => x + 1));
   const { data, loading, error, stale, updatedAt, reload } = useData("/notifications", refresh + liveTick);
   const [older, setOlder] = useState([]),
     [olderCursor, setOlderCursor] = useState(undefined),
@@ -40,22 +42,22 @@ export function Notifications() {
   }
   return (
     <>
+      <PullIndicator ptr={ptr} />
       <AppHeading
         eyebrow={L("ابقَ على اطلاع", "STAY IN THE LOOP")}
         title={t.notifications}
       />
       <div className="narrow-content">
-        {unreadCount > 0 && (
-          <div className="notifications-toolbar">
-            <span>
-              {L(`${unreadCount} غير مقروء`, `${unreadCount} unread`)}
-            </span>
+        <div className="notifications-toolbar">
+          <span>{unreadCount > 0 ? L(`${unreadCount} غير مقروء`, `${unreadCount} unread`) : ""}</span>
+          {unreadCount > 0 && (
             <button className="button button-outline" onClick={markAllRead}>
               <CheckCircle2 size={16} />
               {L("تعليم الكل كمقروء", "Mark all read")}
             </button>
-          </div>
-        )}
+          )}
+          <RefreshButton ptr={ptr} />
+        </div>
         <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
           {data?.items?.length ? (
             <div className="notifications-list">
