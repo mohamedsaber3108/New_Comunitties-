@@ -51,7 +51,26 @@
     if (location.protocol !== "https:" || h === "localhost" || h === "127.0.0.1") return;
     window.addEventListener("load", function () {
       setTimeout(function () {
-        navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
+        navigator.serviceWorker
+          .register("/sw.js", { scope: "/" })
+          .then(function (reg) {
+            window.__swReg = reg;
+            // A waiting worker means a new version is ready: tell the app,
+            // which shows an "Update available" toast. Never reload here.
+            var announce = function () {
+              if (reg.waiting && navigator.serviceWorker.controller)
+                window.dispatchEvent(new Event("usam:sw-update"));
+            };
+            announce();
+            reg.addEventListener("updatefound", function () {
+              var w = reg.installing;
+              if (w)
+                w.addEventListener("statechange", function () {
+                  if (w.state === "installed") announce();
+                });
+            });
+          })
+          .catch(function () {});
       }, 2000);
     });
   } catch {
