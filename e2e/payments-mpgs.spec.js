@@ -63,6 +63,7 @@ test.beforeAll(async () => {
       EMAIL_PROVIDER: "console",
       WORKER_ENABLED: "false",
       RATE_LIMIT_DISABLED: "true",
+      ONBOARDING_REDIRECT: "false", // new members land on /home, not on the /welcome wizard
       MFA_ENCRYPTION_KEY: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
       STORAGE_DRIVER: "local",
       MEDIA_ROOT: path.join(process.env.E2E_DIR, "mpgs-media"),

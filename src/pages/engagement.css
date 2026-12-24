@@ -1,6 +1,6 @@
 /* Threads, composer field and drafts (feature 2, 7, 4). Imported by comment-thread.jsx. */
 .comment-thread h2 {
-  font-size: 22px;
+  font-size: var(--fs-20);
 }
 .comment-thread h2 span {
   color: var(--muted);
@@ -12,8 +12,8 @@
   padding: 0;
 }
 .comment-item .comment-replies {
-  margin-inline-start: 22px;
-  padding-inline-start: 12px;
+  margin-inline-start: var(--space-5);
+  padding-inline-start: var(--space-3);
   border-inline-start: 2px solid var(--line);
 }
 .comment-item.depth-3 > .comment-replies {
@@ -23,7 +23,7 @@
 }
 .comment-body {
   font-size: var(--fs-14);
-  margin: 5px 0;
+  margin: var(--space-1) 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
@@ -32,11 +32,11 @@
 }
 .comment-deleted {
   font-style: italic;
-  margin: 6px 0;
+  margin: var(--space-2) 0;
 }
 .comment-actions {
   display: flex;
-  gap: 6px;
+  gap: var(--space-2);
   flex-wrap: wrap;
 }
 .comment-actions button,
@@ -44,14 +44,14 @@
 .comment-more {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
   min-height: 32px;
-  padding: 4px 8px;
+  padding: var(--space-1) var(--space-2);
   background: none;
   border: 0;
   color: var(--muted);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-14);
   cursor: pointer;
 }
 .comment-actions button.selected {
@@ -88,7 +88,7 @@
   flex: 1;
 }
 .draft-note {
-  font-size: 12px;
+  font-size: var(--fs-12);
   color: var(--muted);
   min-height: 1em;
 }
@@ -101,5 +101,5 @@
 .feed-tools {
   display: flex;
   justify-content: flex-end;
-  margin: 0 0 12px;
+  margin: 0 0 var(--space-3);
 }
