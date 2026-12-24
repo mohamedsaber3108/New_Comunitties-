@@ -68,7 +68,9 @@ test.describe.serial("member journey through the real UI", () => {
     await page.goto("/communities/launchpad");
     // An empty feed shows a second Join button; use the banner one.
     await page.getByRole("button", { name: /join community/i }).first().click();
-    await expect(page.getByRole("status").filter({ hasText: /email_verification_required|verify/i })).toBeVisible();
+    // The member now stays inside the app shell on this page, so the unverified-email banner is also
+    // on screen: look at the toast the refused action raises.
+    await expect(page.locator(".toast", { hasText: /email_verification_required|verify/i })).toBeVisible();
   });
 
   test("signing up again with the same email shows the same neutral message and creates nothing", async ({ page }) => {

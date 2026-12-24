@@ -41,6 +41,8 @@ import {
   CalendarDays,
   CalendarPlus,
   BriefcaseBusiness,
+  Trophy,
+  CircleUser,
   GraduationCap,
   Rocket,
   PenLine,
@@ -90,13 +92,15 @@ import {
 } from "lucide-react";
 import { EMOJI_GROUPS, emojiMatches } from "./emoji.js";
 import { AvatarMenu, GuestActions, GuestNav, MobileNav } from "./nav/NavMenus.jsx";
-import { FOOTER_EXPLORE, FOOTER_PLATFORM, SIDEBAR_ACCOUNT, SIDEBAR_MAIN } from "./nav/navConfig.js";
+import { BOTTOM_NAV, FOOTER_EXPLORE, FOOTER_PLATFORM, SIDEBAR_GROUPS, STAFF_ROLES } from "./nav/navConfig.js";
 import { normalizeAr } from "./normalizeAr.js";
 import { canAccess } from "./admin/access.js";
 import { AdminRoutes, configureAdmin } from "./admin/AdminRoutes.jsx";
 import { ImpersonationBanner } from "./admin/users/ImpersonationBanner.jsx";
 import FlagsPage from "./admin/flags/FlagsPage.jsx";
 import { landingFor, safeReturnPath } from "./auth/authFlow.js";
+import { PageHeader, PageNav, useHistoryTrail } from "./components/PageHeader.jsx";
+import { ancestorsOf, matchRoute } from "./nav/routes.js";
 import { AuthBackLinks, GateLink, SignInLink, SignedInPanel } from "./auth/AuthParts.jsx";
 import { MentionSuggest, MentionText } from "./MentionSuggest.jsx";
 import { Dialog, Empty as StateEmpty, ErrorState, Loading, TabPanel, Tabs, ToastProvider, useStagger, useToast } from "./ui.jsx";
@@ -779,7 +783,8 @@ function PersonaCard({ item, large = false, st }) {
         <span className="persona-mini">
           {lang === "ar" ? item.ar : item.en}
         </span>
-        <h3>{item.name}</h3>
+        {/* On the Communities page the cards sit right under the h1, so they are level 2. */}
+        <h3 aria-level={large ? 2 : undefined}>{item.name}</h3>
         <p>{lang === "ar" ? item.descAr : item.descEn}</p>
       </div>
       <div className="persona-card-bottom">
@@ -1125,24 +1130,9 @@ function Home() {
     </div>
   );
 }
-function PageHero({ eyebrow, title, body, icon: Icon }) {
-  return (
-    <div className="page-hero wrap">
-      <div>
-        <span className="eyebrow">
-          <span className="eyebrow-line" />
-          {eyebrow}
-        </span>
-        <h1>{title}</h1>
-        <p>{body}</p>
-      </div>
-      {Icon && (
-        <div className="page-hero-icon">
-          <Icon size={70} strokeWidth={1} />
-        </div>
-      )}
-    </div>
-  );
+function PageHero({ eyebrow, title, body, icon, ...nav }) {
+  const { lang, user } = useApp();
+  return <PageHeader variant="hero" lang={lang} signedIn={!!user} eyebrow={eyebrow} title={title} description={body} icon={icon} {...nav} />;
 }
 // The shared Empty (src/ui.jsx) takes the action as a node; screens here pass
 // action text plus href, so this turns that pair into a router link.
@@ -1387,6 +1377,9 @@ function CommunityDetail() {
   }
   return (
     <>
+      <div className="wrap page-nav-wrap">
+        <PageNav lang={lang} signedIn={!!user} crumbTitle={item.name} />
+      </div>
       <div className={`community-banner ${item.color}`}>
         <div className="wrap community-banner-inner">
           <span className="eyebrow">
@@ -1516,7 +1509,22 @@ const SIDE_ICONS = {
   chart: ChartNoAxesCombined,
   receipt: ReceiptText,
   settings: Settings,
+  trophy: Trophy,
+  briefcase: BriefcaseBusiness,
+  cap: GraduationCap,
+  profile: CircleUser,
+  shield: Shield,
 };
+const SIDE_GROUPS_KEY = "usam-side-groups";
+// Which sidebar groups the member collapsed ({ id: true }), kept in this browser.
+function readClosedGroups() {
+  try {
+    const v = JSON.parse(localStorage.getItem(SIDE_GROUPS_KEY) || "{}");
+    return v && typeof v === "object" ? v : {};
+  } catch {
+    return {};
+  }
+}
 function AppShell({ children }) {
   const { user, lang, setLang, theme, setTheme, liveTick } = useApp();
   const [t, L] = useText();
@@ -1535,8 +1543,25 @@ function AppShell({ children }) {
   const riseNotes = useRiseKey(badge["/notifications"]);
   const rise = { "/messages": riseMessages, "/notifications": riseNotes };
   // Links come from src/nav/navConfig.js (one source for every menu).
-  const nav = SIDEBAR_MAIN.map((i) => [i.to, SIDE_ICONS[i.icon], i[lang]]);
-  const personal = SIDEBAR_ACCOUNT.map((i) => [i.to, SIDE_ICONS[i.icon], i[lang]]);
+  const staff = STAFF_ROLES.includes(user?.role);
+  // Top bar crumb from the route table (src/nav/routes.js): USAM / parent / page.
+  const hit = matchRoute(location.pathname);
+  const crumbTrail = [
+    ...ancestorsOf(location.pathname, true).filter((a) => a.to !== "/home").map((a) => a[lang]),
+    hit ? hit.route[lang] : "",
+  ].filter(Boolean);
+  const myProfile = user?.username ? `/members/${encodeURIComponent(user.username)}` : "/me";
+  const [closed, setClosed] = useState(readClosedGroups);
+  const toggleGroup = (id) =>
+    setClosed((c) => {
+      const next = { ...c, [id]: !c[id] };
+      try {
+        localStorage.setItem(SIDE_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        // Storage is blocked: the choice lasts until the page closes.
+      }
+      return next;
+    });
   const logout = () => endSession("/auth/logout");
   const side = (
     <>
@@ -1550,52 +1575,45 @@ function AppShell({ children }) {
           <X size={20} />
         </button>
       </div>
-      <div className="side-group-label">{L("مساحتك", "YOUR SPACE")}</div>
-      <nav aria-label={L("مساحتك", "Your space")}>
-        {nav.map(([to, Icon, label]) => (
-          <NavLink
-            key={to}
-            to={to}
-            className={({ isActive }) =>
-              `side-link ${isActive ? "active" : ""}`
-            }
-          >
-            <Icon size={19} strokeWidth={1.8} />
-            {label}
-          </NavLink>
-        ))}
-      </nav>
-      <div className="side-group-label second">{L("حسابك", "ACCOUNT")}</div>
-      <nav aria-label={L("حسابك", "Account")}>
-        {personal.map(([to, Icon, label]) => (
-          <NavLink
-            key={to}
-            to={to}
-            className={({ isActive }) =>
-              `side-link ${isActive ? "active" : ""}`
-            }
-          >
-            <Icon size={19} strokeWidth={1.8} />
-            {label}
-            {badge[to] > 0 && (
-              <span key={rise[to] || 0} className={`unread-badge side-badge${rise[to] ? " usam-bounce" : ""}`} data-testid={`badge-${to.slice(1)}`}>
-                {badge[to] > 99 ? "99+" : badge[to]}
-              </span>
-            )}
-          </NavLink>
-        ))}
-        {["moderator", "admin", "super_admin"].includes(user?.role) && (
-          <NavLink
-            to="/admin"
-            className={({ isActive }) =>
-              `side-link ${isActive ? "active" : ""}`
-            }
-          >
-            <Shield size={19} />
-            {t.admin}
-          </NavLink>
-        )}
-      </nav>
+      {SIDEBAR_GROUPS.filter((g) => !g.staff || staff).map((g, gi) => {
+        const open = !closed[g.id];
+        return (
+          <div className="side-group" key={g.id} data-group={g.id}>
+            <button
+              type="button"
+              className={`side-group-label side-group-toggle${gi ? " second" : ""}`}
+              aria-expanded={open}
+              aria-controls={`side-group-${g.id}`}
+              onClick={() => toggleGroup(g.id)}
+            >
+              <span>{g[lang]}</span>
+              <ChevronDown size={14} className="side-group-chevron" aria-hidden="true" />
+            </button>
+            <nav id={`side-group-${g.id}`} aria-label={g[lang]} hidden={!open}>
+              {g.items.map((i) => {
+                const Icon = SIDE_ICONS[i.icon];
+                const to = i.me ? myProfile : i.to;
+                return (
+                  <NavLink
+                    key={i.to}
+                    to={to}
+                    end={i.to === "/admin" ? false : undefined}
+                    className={({ isActive }) => `side-link ${isActive && !(i.to === "/members" && location.pathname.startsWith(myProfile)) ? "active" : ""}`}
+                  >
+                    <Icon size={19} strokeWidth={1.8} />
+                    {i[lang]}
+                    {badge[i.to] > 0 && (
+                      <span key={rise[i.to] || 0} className={`unread-badge side-badge${rise[i.to] ? " usam-bounce" : ""}`} data-testid={`badge-${i.to.slice(1)}`}>
+                        {badge[i.to] > 99 ? "99+" : badge[i.to]}
+                      </span>
+                    )}
+                  </NavLink>
+                );
+              })}
+            </nav>
+          </div>
+        );
+      })}
       <div className="sidebar-bottom">
         <div className="sidebar-callout">
           <span>✳</span>
@@ -1636,8 +1654,14 @@ function AppShell({ children }) {
           >
             <Menu size={21} />
           </button>
-          <div className="topbar-crumb">
-            USAM <span>/</span> {t.communities}
+          <div className="topbar-crumb" data-testid="topbar-crumb">
+            USAM
+            {crumbTrail.map((c) => (
+              <React.Fragment key={c}>
+                {" "}
+                <span>/</span> {c}
+              </React.Fragment>
+            ))}
           </div>
           <div className="topbar-actions">
             <Link to="/search" className="topbar-search">
@@ -1688,23 +1712,32 @@ function AppShell({ children }) {
       <nav
         className="bottom-nav"
         aria-label={L("التنقل السريع", "Quick navigation")}
+        data-testid="bottom-nav"
       >
-        <NavLink to="/home">
-          <LayoutDashboard size={20} />
-          <span>{t.home}</span>
-        </NavLink>
-        <NavLink to="/feed">
-          <MessageCircle size={20} />
-          <span>{t.feed}</span>
-        </NavLink>
-        <NavLink to="/communities">
-          <Users size={20} />
-          <span>{t.communities}</span>
-        </NavLink>
-        <NavLink to="/notifications">
-          <Bell size={20} />
-          <span>{t.notifications}</span>
-        </NavLink>
+        {BOTTOM_NAV.map((i) => {
+          const Icon = SIDE_ICONS[i.icon];
+          const count = i.badge ? unread?.[i.badge] : 0;
+          return (
+            <NavLink
+              key={i.to}
+              to={i.me ? myProfile : i.to}
+              className={({ isActive }) =>
+                isActive || (i.me && /^\/(me|settings|billing)(\/|$)/.test(location.pathname)) ? "active" : ""
+              }
+              aria-label={count > 0 ? `${i[lang]}, ${L("غير مقروءة", "unread")} ${count}` : undefined}
+            >
+              <span className="bottom-nav-icon">
+                <Icon size={20} />
+                {count > 0 && (
+                  <span className="unread-badge bottom-badge" data-testid={`bottom-badge-${i.badge}`}>
+                    {count > 99 ? "99+" : count}
+                  </span>
+                )}
+              </span>
+              <span>{i[lang]}</span>
+            </NavLink>
+          );
+        })}
       </nav>
     </div>
   );
@@ -2120,26 +2153,9 @@ function Auth({ mode = "login" }) {
     </div>
   );
 }
-function AppHeading({ eyebrow, title, description, action, headingRef }) {
-  return (
-    <div className="app-heading">
-      <div>
-        <span className="eyebrow">
-          <span className="eyebrow-line" />
-          {eyebrow}
-        </span>
-        {headingRef ? (
-          <h1 ref={headingRef} tabIndex={-1} style={{ outline: "none" }}>
-            {title}
-          </h1>
-        ) : (
-          <h1>{title}</h1>
-        )}
-        {description && <p>{description}</p>}
-      </div>
-      {action}
-    </div>
-  );
+function AppHeading({ eyebrow, title, description, action, headingRef, ...nav }) {
+  const { lang, user } = useApp();
+  return <PageHeader lang={lang} signedIn={!!user} eyebrow={eyebrow} title={title} description={description} actions={action} headingRef={headingRef} {...nav} />;
 }
 function Dashboard() {
   const { user, lang } = useApp();
@@ -3295,7 +3311,7 @@ function PostDetail() {
     </>
   );
 }
-function Directory({ kind }) {
+function Directory({ kind, embedded = false }) {
   const [t, L] = useText();
   const { user, setToast, celebrate, lang } = useApp();
   const askSignIn = useAskSignIn();
@@ -3414,11 +3430,13 @@ function Directory({ kind }) {
   }
   return (
     <>
-      <AppHeading
-        eyebrow="USAM COMMUNITIES"
-        title={meta[1]}
-        description={meta[2]}
-      />
+      {!embedded && (
+        <AppHeading
+          eyebrow="USAM COMMUNITIES"
+          title={meta[1]}
+          description={meta[2]}
+        />
+      )}
       <div className="directory-intro">
         <Icon size={25} />
         <p>{meta[3]}</p>
@@ -3894,12 +3912,12 @@ function MemberProfile() {
   const navigate = useNavigate();
   const [t, L] = useText();
   const [refresh, setRefresh] = useState(0);
-  const { data, loading, error, stale, updatedAt, reload } = useData(`/members/${username}`, refresh);
+  const { data, loading, error, stale, updatedAt, reload } = useData(user?.username === username ? null : `/members/${username}`, refresh);
   const person = data?.item;
   if (user?.username === username) return <Profile />;
   return (
     <>
-      <AppHeading eyebrow={t.members} title={person?.name || t.profile} />
+      <AppHeading crumbTitle={person?.name} eyebrow={t.members} title={person?.name || t.profile} />
       <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {person ? (
           <div className="profile-card">
@@ -4054,10 +4072,14 @@ function MemberProfile() {
 function Profile() {
   const { user } = useApp();
   const [t, L] = useText();
+  const [params, setParams] = useSearchParams();
+  // Edit mode (?edit=1) is what the old /me address opens (see MeAlias).
+  const edit = params.get("edit") === "1";
   const persona = personaData.find((p) => p.slug === user.persona);
   return (
     <>
       <AppHeading
+        crumbTitle={user.name}
         eyebrow={t.profile}
         title={user.name}
         description={L(
@@ -4065,10 +4087,17 @@ function Profile() {
           "Your professional presence in the community.",
         )}
         action={
-          <Link to="/settings" className="button button-outline">
-            {L("تعديل الملف", "Edit profile")}
-            <PenLine size={16} />
-          </Link>
+          edit ? (
+            <button className="button button-outline" onClick={() => setParams({}, { replace: true })}>
+              {L("تم", "Done")}
+              <Check size={16} />
+            </button>
+          ) : (
+            <button className="button button-outline" onClick={() => setParams({ edit: "1" })}>
+              {L("تعديل الملف", "Edit profile")}
+              <PenLine size={16} />
+            </button>
+          )
         }
       />
       <div className="profile-card">
@@ -4108,11 +4137,23 @@ function Profile() {
               )}
         </div>
       </div>
+      {edit && (
+        <>
+          <ProfileEditForm />
+          {!PREVIEW_MODE && <AvatarCard />}
+        </>
+      )}
       {!PREVIEW_MODE && <MyConnectionsCard />}
     </>
   );
 }
-function SettingsPage() {
+// /me: the old address of the own profile. It opens /members/<username> in edit mode.
+function MeAlias() {
+  const { user } = useApp();
+  return <Navigate to={`/members/${encodeURIComponent(user.username)}?edit=1`} replace />;
+}
+// The basic-information form: used by /settings and by the own profile in edit mode.
+function ProfileEditForm() {
   const { user, setUser, setToast } = useApp();
   const [t, L] = useText();
   const [form, setForm] = useState({
@@ -4144,14 +4185,6 @@ function SettingsPage() {
   }
   return (
     <>
-      <AppHeading
-        eyebrow={L("حسابك", "YOUR ACCOUNT")}
-        title={t.settings}
-        description={L(
-          "تحكم في معلوماتك وظهور ملفك الشخصي.",
-          "Control your information and profile visibility.",
-        )}
-      />
       <form className="settings-form" onSubmit={save}>
         <h2>{L("المعلومات الأساسية", "Basic information")}</h2>
         <div className="form-columns">
@@ -4286,6 +4319,22 @@ function SettingsPage() {
           <Check size={17} />
         </button>
       </form>
+    </>
+  );
+}
+function SettingsPage() {
+  const [t, L] = useText();
+  return (
+    <>
+      <AppHeading
+        eyebrow={L("حسابك", "YOUR ACCOUNT")}
+        title={t.settings}
+        description={L(
+          "تحكم في معلوماتك وظهور ملفك الشخصي.",
+          "Control your information and profile visibility.",
+        )}
+      />
+      <ProfileEditForm />
       {!PREVIEW_MODE && <AvatarCard />}
       {!PREVIEW_MODE && <EmailVerificationCard />}
       {!PREVIEW_MODE && <ChangePasswordCard />}
@@ -5452,12 +5501,10 @@ function Opportunities() {
     </>
   );
 }
-function ParticipationPage() {
-  const [t, L] = useText();
-  const { user, setToast, flag } = useApp();
-  // Tabs shown to this member (some depend on a feature flag). The open tab
-  // is in the address (FE-01b).
-  const tabs = [
+// Tab list of the participation panels (some depend on a feature flag).
+// They are tabs of /me/activity (MeActivityPage).
+function participationTabs(L, flag) {
+  return [
     ["groups", L("المجموعات والفروع", "Groups & chapters")],
     ["rooms", L("طلبات الغرف", "Room applications"), "rooms_applications"],
     ["searches", L("البحث المحفوظ", "Saved searches"), "saved_searches"],
@@ -5465,11 +5512,11 @@ function ParticipationPage() {
     ["partnerships", L("الشراكات", "Partnerships"), "partnership_requests"],
     ["teams", L("فرق المؤسسات", "Organization teams")],
   ].filter(([, , flagKey]) => !flagKey || flag(flagKey));
-  const [tab, setTab] = useTabParam(
-      tabs.map(([key]) => key),
-      "groups",
-    ),
-    [refresh, setRefresh] = useState(0);
+}
+function ParticipationPanels({ tab }) {
+  const [t, L] = useText();
+  const { user, setToast } = useApp();
+  const [refresh, setRefresh] = useState(0);
   const [roomText, setRoomText] = useState({}),
     [searchForm, setSearchForm] = useState({ label: "", query: "" });
   const [partnerForm, setPartnerForm] = useState({
@@ -5498,23 +5545,6 @@ function ParticipationPage() {
   }
   return (
     <>
-      <AppHeading
-        eyebrow={L("مسارات المشاركة", "PARTICIPATION WORKFLOWS")}
-        title={L("إدارة مشاركتك", "Participation hub")}
-        description={L(
-          "المجموعات والغرف المحررة والبحث المحفوظ والشراكات في مكان واحد.",
-          "Groups, curated rooms, saved searches and partnership requests in one place.",
-        )}
-      />
-      <Tabs
-        id="participation"
-        label={L("مسارات المشاركة", "Participation sections")}
-        className="admin-tabs participation-tabs"
-        tabs={tabs}
-        value={tab}
-        onChange={setTab}
-      />
-      <TabPanel id="participation" value={tab}>
       {tab === "groups" && (
         <Loadable {...stateOf(groups)}>
           <div className="directory-grid">
@@ -5818,7 +5848,6 @@ function ParticipationPage() {
           )}
         </Loadable>
       )}
-      </TabPanel>
     </>
   );
 }
@@ -6115,7 +6144,7 @@ function PerksPage() {
   const { user, lang, setToast } = useApp();
   const [t, L] = useText();
   const [refresh, setRefresh] = useState(0),
-    [view, setView] = useState("catalog"),
+    [view, setView] = useTabParam(["catalog", "offers", "applications"], "catalog"),
     [filter, setFilter] = useState("all"),
     [query, setQuery] = useState(""),
     [selected, setSelected] = useState(null),
@@ -6202,6 +6231,7 @@ function PerksPage() {
   }
   return (
     <div className="perks-page wrap perks-public-page">
+      <PageNav lang={lang} signedIn={!!user} />
       <section className="perks-hero">
         <div className="perks-hero-copy">
           <span className="eyebrow">
@@ -6298,12 +6328,24 @@ function PerksPage() {
 
       <div className="perks-tabs" role="tablist">
         <button
+          role="tab"
+          aria-selected={view === "catalog"}
           className={view === "catalog" ? "active" : ""}
           onClick={() => setView("catalog")}
         >
           {L("كتالوج المزايا", "Perks catalog")}
         </button>
         <button
+          role="tab"
+          aria-selected={view === "offers"}
+          className={view === "offers" ? "active" : ""}
+          onClick={() => setView("offers")}
+        >
+          {L("عروض الشركاء", "Partner offers")}
+        </button>
+        <button
+          role="tab"
+          aria-selected={view === "applications"}
           className={view === "applications" ? "active" : ""}
           onClick={() => setView("applications")}
         >
@@ -6314,7 +6356,9 @@ function PerksPage() {
         </button>
       </div>
 
-      {view === "catalog" ? (
+      {view === "offers" ? (
+        <Directory kind="offers" embedded />
+      ) : view === "catalog" ? (
         <>
           <div className="perks-toolbar">
             <div className="perks-filters">
@@ -11454,7 +11498,9 @@ function PublicLayout({ children }) {
     </>
   );
 }
-function RouteFrame({ children, protectedRoute = false }) {
+// bare: a page that brings its own public layout (hero, sections); a signed-in
+// member sees it inside the app shell, a visitor sees it unchanged.
+function RouteFrame({ children, protectedRoute = false, bare = false }) {
   const { user } = useApp();
   return protectedRoute ? (
     <Protected>{children}</Protected>
@@ -11462,7 +11508,7 @@ function RouteFrame({ children, protectedRoute = false }) {
     <AppShell>{children}</AppShell>
   ) : (
     <PublicLayout>
-      {<div className="public-app-page wrap">{children}</div>}
+      {bare ? children : <div className="public-app-page wrap">{children}</div>}
     </PublicLayout>
   );
 }
@@ -11476,6 +11522,7 @@ function RouteMeta() {
 function RouteApp() {
   const location = useLocation(),
     navigate = useNavigate();
+  useHistoryTrail();
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
   }, [location.pathname]);
@@ -11504,73 +11551,73 @@ function RouteApp() {
       <Route
         path="/communities"
         element={
-          <PublicLayout>
+          <RouteFrame bare>
             <Communities />
-          </PublicLayout>
+          </RouteFrame>
         }
       />
       <Route
         path="/communities/:slug"
         element={
-          <PublicLayout>
+          <RouteFrame bare>
             <CommunityDetail />
-          </PublicLayout>
+          </RouteFrame>
         }
       />
       <Route
         path="/explore"
         element={
-          <PublicLayout>
+          <RouteFrame bare>
             <Explore />
-          </PublicLayout>
+          </RouteFrame>
         }
       />
       <Route
         path="/programs"
         element={
-          <PublicLayout>
+          <RouteFrame bare>
             <ExperienceCatalog type="programs" />
-          </PublicLayout>
+          </RouteFrame>
         }
       />
       <Route
         path="/rooms"
         element={
-          <PublicLayout>
+          <RouteFrame bare>
             <ExperienceCatalog type="rooms" />
-          </PublicLayout>
+          </RouteFrame>
         }
       />
       <Route
         path="/partners"
         element={
-          <PublicLayout>
+          <RouteFrame bare>
             <ExperienceCatalog type="partners" />
-          </PublicLayout>
+          </RouteFrame>
         }
       />
       <Route
         path="/pricing"
         element={
-          <PublicLayout>
+          <RouteFrame bare>
             <PricingPage />
-          </PublicLayout>
+          </RouteFrame>
         }
       />
       <Route
         path="/resources"
         element={
-          <PublicLayout>
+          <RouteFrame bare>
             <ResourcesPage />
-          </PublicLayout>
+          </RouteFrame>
         }
       />
       <Route
         path="/resources/:slug"
         element={
-          <PublicLayout>
+          <RouteFrame bare>
             <ResourceDetail />
-          </PublicLayout>
+          </RouteFrame>
         }
       />
       <Route
@@ -11723,30 +11770,9 @@ function RouteApp() {
           </RouteFrame>
         }
       />
-      <Route
-        path="/my-submissions"
-        element={
-          <Protected>
-            <MySubmissions />
-          </Protected>
-        }
-      />
-      <Route
-        path="/activity"
-        element={
-          <Protected>
-            <ActivityPage />
-          </Protected>
-        }
-      />
-      <Route
-        path="/my-events"
-        element={
-          <Protected>
-            <MyEventsPage />
-          </Protected>
-        }
-      />
+      <Route path="/my-submissions" element={<ToMeActivity tab="submissions" />} />
+      <Route path="/activity" element={<ToMeActivity tab="activity" />} />
+      <Route path="/my-events" element={<ToMeActivity tab="events" />} />
       <Route
         path="/messages"
         element={
@@ -11772,21 +11798,14 @@ function RouteApp() {
         }
       />
       <Route
-        path="/offers"
+        path="/perks"
         element={
-          <RouteFrame>
-            <Directory kind="offers" />
+          <RouteFrame bare>
+            <PerksPage />
           </RouteFrame>
         }
       />
-      <Route
-        path="/perks"
-        element={
-          <PublicLayout>
-            <PerksPage />
-          </PublicLayout>
-        }
-      />
+      <Route path="/offers" element={<Navigate to="/perks?tab=offers" replace />} />
       <Route
         path="/members"
         element={
@@ -11840,7 +11859,7 @@ function RouteApp() {
         path="/me"
         element={
           <Protected>
-            <Profile />
+            <MeAlias />
           </Protected>
         }
       />
@@ -11908,11 +11927,12 @@ function RouteApp() {
           </Protected>
         }
       />
+      <Route path="/participation" element={<ToMeActivity tab="groups" />} />
       <Route
-        path="/participation"
+        path="/me/activity"
         element={
           <Protected>
-            <ParticipationPage />
+            <MeActivityPage />
           </Protected>
         }
       />
@@ -12377,15 +12397,11 @@ function ChallengeDetail() {
     </>
   );
 }
-function MySubmissions() {
+function MySubmissionsPanel() {
   const [t, L] = useText();
   const { data, loading, error, stale, updatedAt, reload } = useData("/my-submissions");
   return (
     <>
-      <AppHeading
-        eyebrow={L("مساهماتك", "YOUR CONTRIBUTIONS")}
-        title={L("مشاركاتي", "My submissions")}
-      />
       <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {data?.items?.length ? (
           data.items.map((s) => (
@@ -12847,7 +12863,7 @@ function FAQPage() {
     </>
   );
 }
-function ActivityPage() {
+function ActivityPanel() {
   const [t, L] = useText();
   const { data, loading, error, stale, updatedAt, reload } = useData("/activity");
   const labels = {
@@ -12859,14 +12875,6 @@ function ActivityPage() {
   };
   return (
     <>
-      <AppHeading
-        eyebrow={L("رحلتك", "YOUR JOURNEY")}
-        title={L("نشاطي", "My activity")}
-        description={L(
-          "أفعالك التي سجّلتها المنصة، في مكان واحد.",
-          "Your recorded actions in one place.",
-        )}
-      />
       <div className="narrow-content">
         <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
           {data?.items?.length ? (
@@ -12914,20 +12922,12 @@ function ActivityPage() {
     </>
   );
 }
-function MyEventsPage() {
+function MyEventsPanel() {
   const [t, L] = useText();
   const { setToast } = useApp();
   const { data, loading, error, stale, updatedAt, reload } = useData("/my-events");
   return (
     <>
-      <AppHeading
-        eyebrow={L("لقاءاتك", "YOUR GATHERINGS")}
-        title={L("فعالياتي", "My events")}
-        description={L(
-          "تسجيلاتك الحالية وقائمة الانتظار في مكان واحد.",
-          "Your registrations and waitlists in one place.",
-        )}
-      />
       <div className="narrow-content">
         <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
           {data?.items?.length ? (
@@ -12983,6 +12983,58 @@ function MyEventsPage() {
       </div>
     </>
   );
+}
+// /me/activity: the member's own activity in one page. Each tab holds a panel
+// that used to be its own page (/activity, /my-events, /my-submissions,
+// /participation); those addresses redirect here with the same ?tab= key.
+function MeActivityPage() {
+  const [, L] = useText();
+  const { flag } = useApp();
+  const part = participationTabs(L, flag);
+  const tabs = [
+    ["activity", L("نشاطي", "My activity")],
+    ["events", L("فعالياتي", "My events")],
+    ["submissions", L("مشاركاتي", "My submissions")],
+    ...part,
+  ];
+  const [tab, setTab] = useTabParam(
+    tabs.map(([key]) => key),
+    "activity",
+  );
+  return (
+    <>
+      <AppHeading
+        eyebrow={L("رحلتك", "YOUR JOURNEY")}
+        title={L("نشاطي", "My activity")}
+        description={L(
+          "نشاطك وفعالياتك ومشاركاتك وإدارة مشاركتك في مكان واحد.",
+          "Your activity, events, submissions and participation in one place.",
+        )}
+      />
+      <Tabs
+        id="me-activity"
+        label={L("أقسام نشاطي", "Activity sections")}
+        className="admin-tabs participation-tabs"
+        tabs={tabs}
+        value={tab}
+        onChange={setTab}
+      />
+      <TabPanel id="me-activity" value={tab}>
+        {tab === "activity" && <ActivityPanel />}
+        {tab === "events" && <MyEventsPanel />}
+        {tab === "submissions" && <MySubmissionsPanel />}
+        {part.some(([key]) => key === tab) && <ParticipationPanels tab={tab} />}
+      </TabPanel>
+    </>
+  );
+}
+// Old address -> /me/activity, keeping the query string (?tab=preferences).
+function ToMeActivity({ tab }) {
+  const { search } = useLocation();
+  const q = new URLSearchParams(search);
+  if (tab && !q.get("tab")) q.set("tab", tab);
+  const qs = q.toString();
+  return <Navigate to={`/me/activity${qs ? `?${qs}` : ""}`} replace />;
 }
 function ContactPage() {
   const [t, L] = useText(),

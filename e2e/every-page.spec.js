@@ -94,7 +94,7 @@ test("member home: the onboarding ring draws and tabs have a sliding underline",
   await page.goto("/home");
   const ring = page.locator(".onboarding-progress .usam-ring-fill");
   if (await ring.count()) expect(await ring.evaluate((el) => getComputedStyle(el).animationName)).toBe("usam-ring-draw");
-  await page.goto("/participation");
+  await page.goto("/me/activity?tab=groups");
   const list = page.getByRole("tablist").first();
   const ink = list.locator(".usam-tab-ink");
   await expect(ink).toHaveCSS("opacity", "1");

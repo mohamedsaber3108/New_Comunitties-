@@ -9,8 +9,8 @@ const all = [
   ...nav.GUEST_PRIMARY,
   ...nav.GUEST_MORE,
   ...nav.MEMBER_MENU,
-  ...nav.SIDEBAR_MAIN,
-  ...nav.SIDEBAR_ACCOUNT,
+  ...nav.SIDEBAR_ITEMS,
+  ...nav.BOTTOM_NAV,
   ...nav.FOOTER_EXPLORE,
   ...nav.FOOTER_PLATFORM,
 ];
@@ -57,10 +57,28 @@ test("orphan pages are linked from the footer", () => {
   }
 });
 
-test("sidebar icons are named and the account group has no duplicate path", () => {
-  for (const i of [...nav.SIDEBAR_MAIN, ...nav.SIDEBAR_ACCOUNT]) assert.ok(i.icon, i.to);
-  const paths = [...nav.SIDEBAR_MAIN, ...nav.SIDEBAR_ACCOUNT].map((i) => i.to);
+test("sidebar has the five groups, every item has its own icon and no path repeats", () => {
+  assert.deepEqual(
+    nav.SIDEBAR_GROUPS.map((g) => g.en),
+    ["Home", "Discover", "People", "Me", "Admin"],
+  );
+  assert.ok(nav.SIDEBAR_GROUPS.find((g) => g.id === "admin").staff);
+  for (const g of nav.SIDEBAR_GROUPS) assert.ok(g.ar && g.en && g.items.length, g.id);
+  for (const i of nav.SIDEBAR_ITEMS) assert.ok(i.icon, i.to);
+  const icons = nav.SIDEBAR_ITEMS.map((i) => i.icon);
+  assert.equal(new Set(icons).size, icons.length, "an icon is used for two items");
+  const paths = nav.SIDEBAR_ITEMS.map((i) => i.to);
   assert.equal(new Set(paths).size, paths.length);
+  // The merged and redirected pages are not linked any more.
+  for (const gone of ["/activity", "/participation", "/my-events", "/my-submissions", "/offers"]) assert.ok(!paths.includes(gone), gone);
+});
+
+test("mobile bottom bar: Home, Feed, Communities, Messages (with badge), Me", () => {
+  assert.deepEqual(
+    nav.BOTTOM_NAV.map((i) => i.en),
+    ["Home", "Feed", "Communities", "Messages", "Me"],
+  );
+  assert.equal(nav.BOTTOM_NAV.find((i) => i.en === "Messages").badge, "messages");
 });
 
 test("the landing shell header is built from the same config, in both languages", () => {

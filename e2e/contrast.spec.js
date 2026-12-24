@@ -12,7 +12,7 @@ import { uniqueEmail, signUp, verifyEmail } from "./helpers.js";
 const require = createRequire(import.meta.url);
 const axeSource = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 const PUBLIC = ["/", "/pricing", "/communities", "/events", "/login"];
-const MEMBER = ["/home", "/feed", "/settings", "/participation"];
+const MEMBER = ["/home", "/feed", "/settings", "/me/activity", "/pricing", "/communities"];
 
 async function contrast(page, url, theme, lang) {
   await page.goto(url);

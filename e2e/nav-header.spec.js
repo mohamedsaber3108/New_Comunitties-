@@ -173,7 +173,8 @@ test.describe("member header", () => {
     await signUp(page, { name: "Nadia Nav", email });
     await verifyEmail(email);
     // Public page, signed in: the public header shows the member controls.
-    await page.goto("/pricing");
+    // (/pricing and the other catalogue pages now open inside the app shell.)
+    await page.goto("/faq");
     const header = page.locator(".site-header");
     await expect(header.getByRole("link", { name: "Join now" })).toHaveCount(0);
     await expect(header.getByRole("link", { name: "Sign in" })).toHaveCount(0);
