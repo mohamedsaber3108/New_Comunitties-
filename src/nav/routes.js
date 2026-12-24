@@ -61,6 +61,10 @@ const BASE = [
   r("/notifications", HOME, "الإشعارات", "Notifications"),
   r("/search", HOME, "بحث", "Search"),
   r("/settings", HOME, "الإعدادات", "Settings"),
+  r("/settings/:section", HOME, "الإعدادات", "Settings"),
+  r("/welcome", HOME, "ابدأ هنا", "Welcome"),
+  r("/status", HOME, "حالة الخدمة", "Status"),
+  r("/500", HOME, "خطأ في الخادم", "Server error"),
   r("/me", HOME, "ملفي", "My profile"),
   r("/me/activity", HOME, "نشاطي", "My activity"),
   // Old addresses: they redirect to /me/activity, the parent is the same.

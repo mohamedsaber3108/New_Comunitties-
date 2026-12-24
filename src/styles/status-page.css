@@ -1,0 +1,71 @@
+/* /status. Wide text wraps inside its box; colours come from tokens. */
+.status-page {
+  display: grid;
+  gap: var(--space-4, 20px);
+  min-width: 0;
+}
+.status-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3, 14px);
+  padding: var(--space-4, 20px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.status-banner h2,
+.status-banner p {
+  margin: 0;
+}
+.status-banner.operational {
+  border-color: var(--success, #1f7a4d);
+}
+.status-banner.degraded {
+  border-color: var(--warning, #a15c00);
+}
+.status-banner.outage {
+  border-color: var(--danger, #b3261e);
+}
+.status-components,
+.status-incidents {
+  display: grid;
+  gap: var(--space-2, 8px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.status-components li,
+.status-incident {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3, 14px);
+  padding: var(--space-3, 14px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+.status-incident {
+  display: block;
+}
+.status-incident-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2, 8px);
+}
+.status-incident h3,
+.status-incident p {
+  margin: 0;
+}
+.status-incident-meta {
+  color: var(--muted);
+  margin-block: var(--space-1, 4px) !important;
+}
+.status-tag {
+  padding: var(--space-1, 2px) var(--space-3, 10px);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  white-space: nowrap;
+}

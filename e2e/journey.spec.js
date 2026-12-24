@@ -138,9 +138,10 @@ test.describe.serial("member journey through the real UI", () => {
 
   test("settings: change password, see this device in sessions, export data", async ({ page }) => {
     await logIn(page, { email, password: newPassword });
-    await page.goto("/settings");
-    await expect(page.getByText("Your email is verified")).toBeVisible();
+    await page.goto("/settings/security");
     await expect(page.getByText("This device")).toBeVisible();
+    await page.goto("/settings/account");
+    await expect(page.getByText("Your email is verified")).toBeVisible();
 
     // Assert on the real API response + the UI confirmation. (Capturing the
     // browser's file download itself crashes Edge-under-Playwright when the
@@ -159,7 +160,7 @@ test.describe.serial("member journey through the real UI", () => {
 
   test("avatar upload shows the photo and removal restores the initial", async ({ page }) => {
     await logIn(page, { email, password: newPassword });
-    await page.goto("/settings");
+    await page.goto("/settings/profile");
     await page
       .locator('input[type="file"]')
       .setInputFiles({ name: "me.png", mimeType: "image/png", buffer: makePng(64, 64) });
@@ -185,7 +186,7 @@ test.describe.serial("member journey through the real UI", () => {
 
   test("account deletion signs the member out and the account can no longer log in", async ({ page }) => {
     await logIn(page, { email, password: newPassword });
-    await page.goto("/settings");
+    await page.goto("/settings/account");
     await page.getByRole("button", { name: /^delete account/i }).click();
     const zone = page.locator("form.danger-zone");
     const submit = zone.getByRole("button", { name: /permanently delete my account/i });

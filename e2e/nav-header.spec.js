@@ -198,7 +198,7 @@ test.describe("member header", () => {
     await page.locator(".app-topbar").getByRole("button", { name: "Account menu" }).click();
     await expect(page.locator(".avatar-menu-list a")).toHaveText(["Profile", "Settings", "Plan & billing"]);
     await page.locator(".avatar-menu-list").getByRole("link", { name: "Settings" }).click();
-    await expect(page).toHaveURL(/\/settings$/);
+    await expect(page).toHaveURL(/\/settings\/profile$/);
     // Staff get Admin.
     await makeAdmin(email, "admin");
     await page.reload();

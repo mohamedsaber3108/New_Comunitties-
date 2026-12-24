@@ -50,6 +50,9 @@ export default defineConfig({
       WORKER_ENABLED: "false",
       RATE_LIMIT_DISABLED: "true",
       PAYMENTS_ENABLED: "false",
+      // The sign-in redirect to /welcome is covered by e2e/welcome.spec.js with a mocked /me;
+      // here it is off so the older specs keep landing on /home.
+      ONBOARDING_REDIRECT: "false",
       MFA_ENCRYPTION_KEY: "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
       STORAGE_DRIVER: "local",
       MEDIA_ROOT: path.join(dbDir, "media"),

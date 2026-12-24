@@ -22,6 +22,7 @@ import { LottieStage } from "./motion/LottieStage.jsx";
 import { APP_REVEAL, APP_TILT } from "./motion/appMotion.js";
 import { useDocumentMeta, metaFor } from "./seo/useDocumentMeta.js";
 import { AppShell } from "./pages/lazyPages.jsx";
+import { noteFailedRequest } from "./requestId.js";
 
 // Landing Acts 2 and 3 (with GSAP) load in their own chunk.
 const PathwaysScroll = React.lazy(() => import("./landing/PathwaysScroll.jsx"));
@@ -40,6 +41,7 @@ export async function api(url, options = {}) {
     headers: { "Content-Type": "application/json", ...headers },
   });
   const json = await r.json().catch(() => ({}));
+  if (r.status >= 500) noteFailedRequest(r.headers.get("X-Request-Id"));
   // The server ended this session (staff idle or time limit, role change,
   // suspension, expiry): tell the app so it can sign the tab out and say so.
   if (r.status === 401 && json.error === "session_ended") window.dispatchEvent(new Event("usam:session-ended"));
@@ -231,6 +233,9 @@ function AppState({ lang, setLang, children }) {
   // From GET /me while an admin views the site as this member (read-only).
   const [impersonation, setImpersonation] = useState(null);
   const [ready, setReady] = useState(false);
+  // The /welcome wizard state from GET /me: { status, step, pathway, pending }.
+  // pending = send the member to /welcome and hold the first-run tour back.
+  const [onboarding, setOnboarding] = useState(null);
   // setToast: a string (plain notice) or { text, kind } with kind "success" or
   // "error" (celebrate() is the success one, FE-09). Errors stay until closed.
   const setToast = React.useCallback((v) => {
@@ -302,6 +307,7 @@ function AppState({ lang, setLang, children }) {
     api("/me")
       .then((x) => {
         setUser(x.user);
+        setOnboarding(x.onboarding || null);
         setImpersonation(x.impersonation?.active ? x.impersonation : null);
       })
       .catch(() => {})
@@ -371,6 +377,8 @@ function AppState({ lang, setLang, children }) {
         setTheme,
         user,
         setUser,
+        onboarding,
+        setOnboarding,
         impersonation,
         ready,
         setToast,
@@ -942,10 +950,13 @@ export function Home() {
   );
 }
 export function Protected({ children }) {
-  const { user, ready } = useApp(),
+  const { user, ready, onboarding } = useApp(),
     location = useLocation();
   const [t] = useText();
   if (!ready) return <div className="auth-loading">{t.loading}</div>;
+  // New members open /welcome once. Only the home page is redirected, so a
+  // link the member followed (an event, a post) still opens as asked.
+  if (user && onboarding?.pending && location.pathname === "/home") return <Navigate to="/welcome" replace />;
   if (!user)
     return (
       <Navigate
@@ -1058,7 +1069,7 @@ const TOUR_EVENT = "usam-show-tour";
 export // manualOnly (public pages, e.g. Help): it opens only when asked, never by itself.
 // eslint-disable-next-line react/prop-types -- internal component
 function AutoTour({ manualOnly = false }) {
-  const { user } = useApp();
+  const { user, onboarding } = useApp();
   const { pathname } = useLocation();
   const [closedFor, setClosedFor] = useState(null);
   const [again, setAgain] = useState(false);
@@ -1072,6 +1083,9 @@ function AutoTour({ manualOnly = false }) {
     setAgain(false);
   }, [user?.id]);
   if (!user || pathname.startsWith("/admin")) return null;
+  // The welcome wizard comes first: no tour on /welcome, and none while the
+  // wizard is still open. It shows once the wizard is finished or skipped.
+  if (pathname.startsWith("/welcome") || onboarding?.pending) return null;
   if (!again && (manualOnly || closedFor === user.id || tourSeen(user.id))) return null;
   return <FirstRunTour userId={user.id} onClose={onClose} />;
 }
@@ -1201,13 +1215,37 @@ export function PublicLayout({ children }) {
     </>
   );
 }
+// True when the server left the readable session hint (server/session-hint.js).
+// Only a hint for the first paint; GET /me decides who is signed in.
+export function hasSessionHint() {
+  return typeof document !== "undefined" && /(?:^|;\s*)usam_s=1(?:;|$)/.test(document.cookie);
+}
+// The member shell without its content, drawn while GET /me is pending for a
+// browser that has a session. Same boxes as AppShell, so nothing moves when the
+// real shell replaces it (no layout flash, CLS stays near 0).
+function ShellSkeleton() {
+  return (
+    <div className="app-shell shell-skeleton" aria-busy="true" data-testid="shell-skeleton">
+      <aside className="sidebar" aria-hidden="true" />
+      <div className="app-body">
+        <header className="app-topbar" aria-hidden="true" />
+        <main id="main" className="app-main" tabIndex="-1">
+          <div className="page-pending" />
+        </main>
+      </div>
+    </div>
+  );
+}
 export // bare: a page that brings its own public layout (hero, sections); a signed-in
 // member sees it inside the app shell, a visitor sees it unchanged.
+// While GET /me is pending, a browser with a session shows the neutral member
+// shell skeleton and the page itself is not mounted yet: it mounts once, in the
+// right layout, so it fetches once and is never re-created.
 function RouteFrame({ children, protectedRoute = false, bare = false }) {
-  const { user } = useApp();
-  return protectedRoute ? (
-    <Protected>{children}</Protected>
-  ) : user ? (
+  const { user, ready } = useApp();
+  if (protectedRoute) return <Protected>{children}</Protected>;
+  if (!ready && hasSessionHint()) return <ShellSkeleton />;
+  return user ? (
     <AppShell>{children}</AppShell>
   ) : (
     <PublicLayout>

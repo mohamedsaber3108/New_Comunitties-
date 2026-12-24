@@ -15,6 +15,11 @@ async function newMember(browser, { lang = "en", theme = "", ...opts } = {}) {
   const email = uniqueEmail("tour");
   await signUp(page, { name: "Tour Member", email, keepTour: true });
   await verifyEmail(email);
+  // The /welcome wizard comes before the tour and holds it back while it is pending: skip it, so
+  // these tests keep covering the tour itself (the ordering has its own test in welcome.spec.js).
+  const skipped = await page.request.post("/api/v1/me/onboarding/skip");
+  expect(skipped.ok()).toBe(true);
+  await page.reload();
   return { ctx, page, email };
 }
 

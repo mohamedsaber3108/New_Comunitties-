@@ -82,6 +82,11 @@ import { searchTokens, MAX_QUERY_LENGTH } from "./search-text.js";
 import { searchWhere, rankRows, mergeResults, SEARCH_LIMIT, MIN_QUERY_LENGTH } from "./search.js";
 import { config, assertProductionConfig, mpgsConfigErrors } from "./config.js";
 import { logger } from "./logger.js";
+import { sessionHint } from "./session-hint.js";
+import { registerOnboardingRoutes, onboardingState } from "./routes/onboarding.js";
+import { registerCommunityPageRoutes, rulesHash, canSeeCommunity } from "./routes/community-pages.js";
+import { registerStatusPageRoutes } from "./routes/status-page.js";
+import { CommunityRuleAcceptance } from "./db.js";
 import { buildSha, startedAt } from "./version.js";
 import { ROLE_RANK } from "./roles.js";
 import {
@@ -213,6 +218,7 @@ app.use((req, res, next) =>
   UPLOAD_PATHS.has(req.path) || DM_IMAGE_PATH_RE.test(req.path) ? uploadJson(req, res, next) : smallJson(req, res, next),
 );
 app.use(cookieParser());
+app.use(sessionHint());
 // Every primary key is a UUID. PostgreSQL THROWS ("invalid input syntax for
 // type uuid") when a non-UUID reaches a UUID column, which surfaced as a 500
 // on dozens of routes in production while SQLite quietly returned 404. Validate
@@ -996,6 +1002,7 @@ app.post("/api/v1/auth/login", async (req, res, next) => {
     track("login", user, { method: "password" });
     res.cookie(SESSION_COOKIE, token, cookieOptions()).json({
       user: selfUser(user),
+      onboarding: await onboardingState(user),
     });
   } catch (e) {
     next(e);
@@ -1021,9 +1028,13 @@ app.post("/api/v1/auth/logout-all", auth, async (req, res, next) => {
     next(e);
   }
 });
-app.get("/api/v1/me", (req, res) =>
-  res.json({ user: selfUser(req.user) || null }),
-);
+app.get("/api/v1/me", async (req, res, next) => {
+  try {
+    res.json({ user: selfUser(req.user) || null, onboarding: await onboardingState(req.user) });
+  } catch (e) {
+    next(e);
+  }
+});
 app.get("/api/v1/plans", async (req, res, next) => {
   try {
     res.json({
@@ -1549,9 +1560,9 @@ app.get("/api/v1/activity", auth, async (req, res, next) => {
 app.patch("/api/v1/me", auth, async (req, res, next) => {
   try {
     const updates = {};
-    for (const field of ["name", "bio", "location"])
+    for (const field of ["name", "bio", "headline", "location"])
       if (field in req.body)
-        updates[field] = clean(req.body[field], field === "bio" ? 400 : 100);
+        updates[field] = clean(req.body[field], field === "bio" ? 400 : field === "headline" ? 120 : 100);
     if (
       req.body.persona &&
       ["launchpad", "freelancespace", "hrconnect", "studentzone"].includes(
@@ -1620,7 +1631,13 @@ app.get("/api/v1/communities/:slug", async (req, res, next) => {
           where: { CommunityId: c.id, UserId: req.user.id },
         }))
       : false;
-    res.json({ item: c, membersCount: count, joined });
+    // A private community is shown to its members and to staff only.
+    if (!(await canSeeCommunity(c, req.user, joined))) return fail(res, 404, "not_found");
+    const hasRules = !!(c.rulesAr || c.rulesEn);
+    const accepted = req.user && hasRules
+      ? !!(await CommunityRuleAcceptance.findOne({ where: { UserId: req.user.id, CommunityId: c.id, rulesHash: rulesHash(c) } }))
+      : false;
+    res.json({ item: c, membersCount: count, joined, hasRules, rulesAccepted: accepted });
   } catch (e) {
     next(e);
   }
@@ -1632,6 +1649,17 @@ app.post("/api/v1/communities/:slug/join", auth, requireVerified, async (req, re
     if (c.archivedAt) return fail(res, 409, "community_archived");
     const banned = await restriction(ModerationAction, Op, req.user.id, { kinds: ["ban"], communityId: c.id });
     if (banned) return res.status(403).json(restrictedBody(banned));
+    // A community with rules asks for an explicit acceptance first. It is
+    // recorded server side with the hash of the text that was shown.
+    if (c.rulesAr || c.rulesEn) {
+      const hash = rulesHash(c);
+      const done = await CommunityRuleAcceptance.findOne({ where: { UserId: req.user.id, CommunityId: c.id, rulesHash: hash } });
+      if (!done) {
+        if (req.body?.acceptRules !== true) return fail(res, 400, "rules_not_accepted");
+        await CommunityRuleAcceptance.destroy({ where: { UserId: req.user.id, CommunityId: c.id } });
+        await CommunityRuleAcceptance.create({ UserId: req.user.id, CommunityId: c.id, rulesHash: hash, ip: String(req.ip || "").slice(0, 64) });
+      }
+    }
     await Membership.findOrCreate({
       where: { UserId: req.user.id, CommunityId: c.id },
     });
@@ -2035,9 +2063,18 @@ app.get("/api/v1/events", async (req, res, next) => {
     // Upcoming by default; `past=1` for history. Never exposes other members'
     // registrations (previously every attendee's UserId was returned here).
     const past = req.query.past === "1";
+    // ?community=<slug>: the events of one community (private ones: members and staff only).
+    let communityId;
+    if (req.query.community !== undefined) {
+      const slug = String(req.query.community);
+      const c = /^[a-z0-9-]{1,64}$/.test(slug) && (await Community.findOne({ where: { slug, archivedAt: null } }));
+      if (!c || !(await canSeeCommunity(c, req.user))) return res.json({ items: [] });
+      communityId = c.id;
+    }
     const events = await Event.findAll({
       where: {
         status: "published",
+        ...(communityId ? { CommunityId: communityId } : {}),
         startsAt: past ? { [Op.lt]: new Date() } : { [Op.gte]: new Date(Date.now() - 6 * 3600_000) },
       },
       include: [{ model: Community, attributes: ["slug", "nameAr", "nameEn"] }],
@@ -4567,6 +4604,9 @@ registerPublicPageRoutes(app, cmsDeps);
 registerSeoRoutes(app, cmsDeps);
 registerAdminFlagRoutes(app, routeDeps);
 registerSiteSettingRoutes(app, { ...routeDeps, superAdmin });
+registerOnboardingRoutes(app, routeDeps);
+registerCommunityPageRoutes(app, routeDeps);
+registerStatusPageRoutes(app, routeDeps);
 
 app.use("/api", (req, res) => fail(res, 404, "not_found"));
 const dist = path.resolve(

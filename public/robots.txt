@@ -3,6 +3,8 @@ Allow: /
 Disallow: /admin
 Disallow: /api
 Disallow: /settings
+Disallow: /welcome
+Disallow: /500
 Disallow: /messages
 Disallow: /billing
 Disallow: /checkout

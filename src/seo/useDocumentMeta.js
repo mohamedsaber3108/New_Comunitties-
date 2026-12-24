@@ -142,6 +142,14 @@ const PAGES = {
     ar: ["الفعاليات", "فعاليات ولقاءات قادمة للمجتمع."],
     en: ["Events", "Upcoming community events and meetups."],
   },
+  "/status": {
+    ar: ["حالة الخدمة", "هل المنصة تعمل الآن؟ الحالة الحالية وآخر الحوادث."],
+    en: ["Service status", "Is the platform working right now? Current status and recent incidents."],
+  },
+  "/500": {
+    ar: ["حدث خطأ", "حدث خطأ غير متوقع في الخادم."],
+    en: ["Something went wrong", "An unexpected server error happened."],
+  },
 };
 
 // Maps a pathname to {title, description} for the language, or null (keep defaults).
