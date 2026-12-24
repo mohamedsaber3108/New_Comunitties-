@@ -1,4 +1,4 @@
-import { forcedReduced, useMedia } from "./useDeviceTier.js";
+import { forcedReduced, useMedia, useMotionTier } from "./useDeviceTier.js";
 import { motionTokens } from "./motionTokens.js";
 
 // Returns motion settings for the current user. Under reduced motion the
@@ -6,9 +6,14 @@ import { motionTokens } from "./motionTokens.js";
 // the main chunk can use it without pulling in Motion.
 export function useMotionPrefs() {
   const reduced = useMedia("(prefers-reduced-motion: reduce)") || forcedReduced();
+  const tier = useMotionTier();
   const rtl = typeof document !== "undefined" && document.documentElement.dir === "rtl";
   return {
     reduced,
+    // "full" | "lite" | "reduced" (see useDeviceTier.js). Full-only effects
+    // (parallax, pointer pull) check `full`; Lite keeps transform/opacity.
+    tier,
+    full: tier === "full",
     rtl,
     // Mirror horizontal motion in RTL.
     dir: rtl ? -1 : 1,

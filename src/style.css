@@ -6649,3 +6649,10 @@ html[data-theme="dark"][data-accent="rust"] { --accent: #f0a58c; --accent-dark: 
   border: 1px solid var(--line);
   user-select: all;
 }
+.experience-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  margin-block-end: var(--space-3, 12px);
+}

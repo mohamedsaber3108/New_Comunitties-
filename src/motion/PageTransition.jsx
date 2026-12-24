@@ -10,16 +10,18 @@ import { useMotionPrefs } from "./useMotionPrefs.js";
 // paints at once (LCP).
 const firstPath = typeof window === "undefined" ? "" : window.location.pathname;
 
-// Fade plus small rise on a page change. Faster in admin. For use inside
-// AnimatePresence in later motion PRs; the app shell fade is CSS (.page-fade).
+// Fade plus small rise on a page change (250 ms site, 150 ms admin). Reduced
+// tier: no animation. The app shell uses the CSS twin (.page-fade on <main>,
+// see usePageFade in core.jsx), which needs no animation library in the main
+// chunk; this component is the Motion version for lazy chunks.
 export function PageTransition({ children }) {
   const { pathname } = useLocation();
-  const { rise } = useMotionPrefs();
+  const { rise, reduced } = useMotionPrefs();
   const admin = pathname.startsWith("/admin");
   return (
     <m.div
       key={pathname}
-      initial={pathname === firstPath ? false : { opacity: 0, y: rise }}
+      initial={reduced || pathname === firstPath ? false : { opacity: 0, y: rise }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
       transition={{

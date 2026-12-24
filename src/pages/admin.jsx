@@ -2739,6 +2739,12 @@ function AdminHubContentPanel() {
           "Text only. Visitors do not see the draft until you publish it.",
         )}
       </p>
+      <p className="muted" data-testid="hub-legacy-note">
+        {L(
+          "هذا المحرر القديم هو النص الاحتياطي. بعد ترحيل البيانات تُدار البرامج والغرف والشركاء من صفحة «البرامج والغرف والشركاء» ويُقرأ منها الموقع.",
+          "This older editor now holds the fallback text. Once the data is migrated, programs, rooms and partners are managed under Programs, rooms & partners, and the site reads from there.",
+        )}
+      </p>
       <Loadable loading={loading || (!!data && form === null)} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
         {form && (
           <>
@@ -3041,7 +3047,7 @@ function adminNavGroups(L, t) {
     ],
     [
       L("النمو والمحتوى", "Growth & CMS"),
-      [["offers", t.offers], ["perks", L("مزايا الأعضاء", "Member perks")], ["cms", L("المحتوى", "CMS")], ["flags", L("الميزات", "Feature flags")], ["broadcasts", L("الرسائل الجماعية", "Broadcasts")]],
+      [["offers", t.offers], ["perks", L("مزايا الأعضاء", "Member perks")], ["cms", L("المحتوى", "CMS")], ["entities", L("البرامج والغرف والشركاء", "Programs, rooms & partners")], ["flags", L("الميزات", "Feature flags")], ["broadcasts", L("الرسائل الجماعية", "Broadcasts")]],
     ],
     [
       L("الأمان والتشغيل", "Security & ops"),
