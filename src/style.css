@@ -6621,3 +6621,15 @@ html[data-theme="dark"][data-accent="rust"] { --accent: #f0a58c; --accent-dark: 
 .page-pending {
   min-height: 70vh;
 }
+
+/* Programs, rooms and partners while their content loads: the footer stays
+   below the first screen, so the content arriving does not push it (CLS). */
+.page-pending.hub-pending {
+  min-height: 100vh;
+}
+
+/* Member shell drawn while GET /me is pending (RouteFrame): same boxes as the
+   real shell, no content, so the swap moves nothing. */
+.shell-skeleton .app-topbar {
+  min-height: 64px;
+}
