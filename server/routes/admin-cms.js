@@ -120,23 +120,23 @@ export function registerAdminCmsRoutes(app, deps) {
     }
   });
 
-  for (const action of ["publish", "unpublish"]) {
-    app.post(`/api/v1/admin/cms/:type/:id/${action}`, auth, admin, async (req, res, next) => {
-      try {
-        const t = typeOf(req, res);
-        if (!t) return;
-        const row = idOk(req.params.id) ? await t.Model.findByPk(req.params.id) : null;
-        if (!row) return fail(res, 404, "not_found");
-        const on = action === "publish";
-        const before = auditSnapshot(t.type, row);
-        if (row.published !== on) await row.update({ published: on, ...(on ? { publishedAt: new Date() } : {}) });
-        await record(req, `${action}_cms_${t.type}`, `cms_${t.type}`, row.id, before, auditSnapshot(t.type, row));
-        res.json({ item: await withImage(t.type, row) });
-      } catch (e) {
-        next(e);
-      }
-    });
-  }
+  // One handler for both switches; the routes are written out so the API docs generator can read them.
+  const setPublished = (on) => async (req, res, next) => {
+    try {
+      const t = typeOf(req, res);
+      if (!t) return;
+      const row = idOk(req.params.id) ? await t.Model.findByPk(req.params.id) : null;
+      if (!row) return fail(res, 404, "not_found");
+      const before = auditSnapshot(t.type, row);
+      if (row.published !== on) await row.update({ published: on, ...(on ? { publishedAt: new Date() } : {}) });
+      await record(req, `${on ? "publish" : "unpublish"}_cms_${t.type}`, `cms_${t.type}`, row.id, before, auditSnapshot(t.type, row));
+      res.json({ item: await withImage(t.type, row) });
+    } catch (e) {
+      next(e);
+    }
+  };
+  app.post("/api/v1/admin/cms/:type/:id/publish", auth, admin, setPublished(true));
+  app.post("/api/v1/admin/cms/:type/:id/unpublish", auth, admin, setPublished(false));
 
   app.delete("/api/v1/admin/cms/:type/:id", auth, admin, async (req, res, next) => {
     try {
