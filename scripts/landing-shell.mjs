@@ -83,7 +83,7 @@ function hero(lang) {
     `<span class="eyebrow hero-in" style="--d:0"><span class="eyebrow-line"></span>${esc(c.eyebrow[lang])}</span>` +
     `<h1 aria-label="${esc(headline)}">${lines}</h1>` +
     `<p class="hero-in hero-after-words" style="--d:0">${esc(c.body[lang])}</p>` +
-    `<div class="hero-actions hero-in hero-after-words" style="--d:1"><a class="button button-accent" href="/signup">${esc(c.signup[lang])}</a><a class="button button-outline" href="/communities">${esc(c.explore[lang])}</a></div>` +
+    `<div class="hero-actions hero-in hero-after-words" style="--d:1"><a class="button button-accent" href="/signup">${esc(c.signup[lang])}</a><a class="button button-outline" href="/login">${esc(c.signin[lang])}</a><a class="hero-link" href="/communities">${esc(c.explore[lang])}</a></div>` +
     `<div class="hero-foot hero-in hero-after-words" style="--d:2"><span class="asterisk" aria-hidden="true">✳</span><span>${esc(c.foot[lang])}</span></div>` +
     `</div><div class="hero-stage">` +
     `<svg class="hero-threads" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">${threads}</svg>` +

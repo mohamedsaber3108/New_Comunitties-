@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { readDeviceTier } from "../motion/useDeviceTier.js";
+import { readMotionTier } from "../motion/useDeviceTier.js";
 
 // Smooth wheel scrolling on the landing only. Lenis loads in its own chunk
 // after first paint. Off for reduced motion, touch screens and low-end
@@ -28,7 +28,7 @@ function wanted() {
     /* storage blocked: decide by the device */
   }
   const ok = window.matchMedia("(prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine)");
-  return ok.matches && readDeviceTier() !== "low";
+  return ok.matches && readMotionTier() === "full";
 }
 
 export function useLenis() {

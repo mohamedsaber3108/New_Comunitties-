@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types -- internal components; each one documents its props in the comment above it */
 import React, { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { motionTokens, readDeviceTier } from "../motion/index.js";
+import { motionTokens, readMotionTier } from "../motion/index.js";
+import "./landing-tiers.css";
 import { Link } from "react-router-dom";
 import { SplitWords, countWords } from "./SplitWords.jsx";
 import { usePointerParallax } from "./usePointerParallax.js";
@@ -14,7 +15,7 @@ import { ICON } from "../styles/icons.js";
 //
 // Props: L(ar, en) for text, logo (the USAM logo element), pathways
 // [{ slug, name, icon, color, tagline }], primary { to, label, icon },
-// secondary { to, label, icon }.
+// secondary { to, label, icon } (optional), tertiary { to, label } (a text link).
 
 // Where each card and its thread end, in % of the visual box. The thread
 // end sits on the card edge closest to the logo.
@@ -31,7 +32,8 @@ const HeroGL = lazy(() => import("./HeroGL.jsx"));
 function canUseWebGL() {
   if (typeof window === "undefined" || !window.matchMedia) return false;
   if (!window.matchMedia("(prefers-reduced-motion: no-preference) and (min-width: 801px)").matches) return false;
-  if (readDeviceTier() === "low") return false;
+  // Full tier only (cores, width, no reduced motion): see motion/useDeviceTier.js.
+  if (readMotionTier() !== "full") return false;
   try {
     const c = document.createElement("canvas");
     return Boolean(c.getContext("webgl2") || c.getContext("webgl"));
@@ -96,7 +98,7 @@ function useContinueShellEntrance(ref) {
   }, [ref]);
 }
 
-export function HeroScene({ L, eyebrow, lines, body, foot, logo, pathways, primary, secondary }) {
+export function HeroScene({ L, eyebrow, lines, body, foot, logo, pathways, primary, secondary, tertiary }) {
   const sectionRef = useRef(null);
   useContinueShellEntrance(sectionRef);
   const visualRef = useRef(null);
@@ -140,10 +142,17 @@ export function HeroScene({ L, eyebrow, lines, body, foot, logo, pathways, prima
               {primary.label}
               {primary.icon}
             </Link>
-            <Link className="button button-outline" to={secondary.to}>
-              {secondary.label}
-              {secondary.icon}
-            </Link>
+            {secondary && (
+              <Link className="button button-outline" to={secondary.to}>
+                {secondary.label}
+                {secondary.icon}
+              </Link>
+            )}
+            {tertiary && (
+              <Link className="hero-link" to={tertiary.to}>
+                {tertiary.label}
+              </Link>
+            )}
           </div>
           <div className="hero-foot hero-in hero-after-words" style={{ "--d": 2 }}>
             <span className="asterisk" aria-hidden="true">

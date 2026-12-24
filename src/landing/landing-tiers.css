@@ -1,0 +1,71 @@
+/* Landing: display headline, CTA hierarchy, stats skeleton, and the Reduced
+   tier. The tiers (full, lite, reduced) are decided in
+   src/motion/useDeviceTier.js; <html data-motion-tier> mirrors them. A real
+   prefers-reduced-motion is handled by the shared motion variables and media
+   queries; the data-motion-tier="reduced" rules below do the same for a
+   forced tier (tests), so both look alike. */
+
+/* Headline: the display size variable when the design system provides it. */
+.hero.hero-scene h1 {
+  font-size: var(--fs-display, clamp(44px, 3.2vw + 32px, 88px));
+}
+
+/* CTA hierarchy: Join (primary button), Sign in (secondary button), Explore
+   (tertiary text link). */
+.hero-actions {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.hero-link {
+  color: var(--ink);
+  font-weight: 700;
+  font-size: var(--fs-16);
+  text-decoration: underline;
+  text-underline-offset: 5px;
+  text-decoration-thickness: 1px;
+  padding: var(--space-3) var(--space-2);
+}
+.hero-link:hover,
+.hero-link:focus-visible {
+  text-decoration-thickness: 2px;
+}
+
+/* Stats still loading: a placeholder of the number's size. */
+.landing-stat-skeleton {
+  display: block;
+  width: 3ch;
+  height: 0.9em;
+  min-height: 32px;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  animation: landing-skeleton 1.4s ease-in-out infinite;
+}
+@keyframes landing-skeleton {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* Reduced tier: fades only, everything visible at once, loops off. */
+html[data-motion-tier="reduced"] .split-word-inner,
+html[data-motion-tier="reduced"] .hero-in,
+html[data-motion-tier="reduced"] .hero-card,
+html[data-motion-tier="reduced"] .core-ring,
+html[data-motion-tier="reduced"] .mesh-blob,
+html[data-motion-tier="reduced"] .thread-line,
+html[data-motion-tier="reduced"] .landing-stat-skeleton {
+  animation: none;
+}
+html[data-motion-tier="reduced"] .thread-spark {
+  display: none;
+}
+html[data-motion-tier="reduced"] .usam-marquee-track {
+  animation: none;
+}
+html[data-motion-tier="reduced"] .usam-reveal-ready [data-reveal]:not([data-revealed]) {
+  opacity: 1;
+  transform: none;
+}
+html[data-motion-tier="reduced"] .usam-reveal-ready [data-reveal] {
+  transition: none;
+}
