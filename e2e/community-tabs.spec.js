@@ -72,8 +72,8 @@ test("members tab: paginated list of members who opted in, with a Load more butt
   for (let i = 0; i < 26; i++) {
     const uid = `00000000-0000-4000-8000-${String(stamp + i).slice(-12).padStart(12, "0")}`;
     await dbRun(
-      "INSERT INTO Users (id, name, username, email, passwordHash, role, persona, language, discoverable, emailVerified, status, isDeleted, skills, bio, location, avatarUrl, createdAt, updatedAt) VALUES (?, ?, ?, ?, '!x', 'member', 'launchpad', 'en', 1, 1, 'active', 0, '[]', '', '', '', datetime('now'), datetime('now'))",
-      [uid, `Roster ${String(i).padStart(2, "0")}`, `roster-${stamp}-${i}`, `roster-${stamp}-${i}@example.test`],
+      "INSERT INTO Users (id, name, username, email, passwordHash, role, persona, language, discoverable, emailVerified, status, isDeleted, skills, bio, location, avatarUrl, createdAt, updatedAt) VALUES (?, ?, ?, ?, '!x', 'member', 'launchpad', 'en', 1, 1, 'active', 0, '[]', '', '', '', strftime('%Y-%m-%d %H:%M:%f +00:00', 'now', '-' || ? || ' seconds'), datetime('now'))",
+      [uid, `Roster ${String(i).padStart(2, "0")}`, `roster-${stamp}-${i}`, `roster-${stamp}-${i}@example.test`, i + 1],
     );
     await dbRun("INSERT INTO Memberships (id, UserId, CommunityId, createdAt, updatedAt) VALUES (?, ?, ?, datetime('now'), datetime('now'))", [`10000000-0000-4000-8000-${String(stamp + i).slice(-12).padStart(12, "0")}`, uid, id]);
   }
