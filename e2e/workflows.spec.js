@@ -11,6 +11,8 @@ test.beforeEach(async ({ context }) => context.addInitScript(() => localStorage.
 // Join a community through the real community page button.
 async function joinLaunchpad(page) {
   await page.goto("/communities/launchpad");
+  // The page draws once the sign-in state is known: wait for its button first.
+  await page.locator(".join-button").waitFor();
   const join = page.getByRole("button", { name: "Join community" });
   if (await join.count()) {
     await join.first().click();
