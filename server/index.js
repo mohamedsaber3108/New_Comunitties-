@@ -88,7 +88,12 @@ import { sessionHint } from "./session-hint.js";
 import { registerOnboardingRoutes, onboardingState } from "./routes/onboarding.js";
 import { registerCommunityPageRoutes, rulesHash, canSeeCommunity } from "./routes/community-pages.js";
 import { registerStatusPageRoutes } from "./routes/status-page.js";
-import { CommunityRuleAcceptance } from "./db.js";
+import { CommunityRuleAcceptance, PostHashtag, RecentSearch, UserPref, LinkPreview } from "./db.js";
+import { registerHashtagRoutes, indexPostHashtags } from "./hashtags.js";
+import { registerLinkPreviewRoutes } from "./linkpreview.js";
+import { registerCommunityModRoutes } from "./routes/community-mod.js";
+import { registerP1MemberRoutes } from "./routes/p1-member.js";
+import { registerDigestRoutes, sendWeeklyDigests } from "./digest.js";
 import { buildSha, startedAt } from "./version.js";
 import { ROLE_RANK } from "./roles.js";
 import {
@@ -1898,6 +1903,7 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
       return post;
     });
     track("post_create", req.user, { community: c.slug });
+    await indexPostHashtags({ PostHashtag, logger }, p, body);
     // Mention alerts never break the post: failures are logged and ignored.
     // A post held by a content rule alerts nobody until a moderator releases it.
     if (p.status !== "held") await notifyMentions({
@@ -1932,6 +1938,7 @@ app.patch("/api/v1/posts/:id", auth, async (req, res, next) => {
       ...(ruleHit ? { flaggedRuleId: ruleHit.rule.id } : {}),
       ...(ruleHit?.action === "hold" && p.status === "published" ? { status: "held" } : {}),
     });
+    await indexPostHashtags({ PostHashtag, logger }, p, body);
     res.json({ ok: true, ...(ruleHit?.action === "hold" ? { pendingReview: true } : {}) });
   } catch (e) {
     next(e);
@@ -4718,6 +4725,12 @@ registerSeoRoutes(app, cmsDeps);
 registerAdminFlagRoutes(app, routeDeps);
 registerSiteSettingRoutes(app, { ...routeDeps, superAdmin });
 registerOnboardingRoutes(app, routeDeps);
+// Round 8 (P1 features, migration 0033).
+registerHashtagRoutes(app, { ...routeDeps, Post, Community, Membership, PostHashtag, RecentSearch, Event, getPosts });
+registerLinkPreviewRoutes(app, { ...routeDeps, FeatureFlag, LinkPreview });
+registerCommunityModRoutes(app, { ...routeDeps, canModerateIn, CommunityRole, Community, Post, Report });
+registerP1MemberRoutes(app, { ...routeDeps, UserPref, Membership, Post, Plan, Subscription, FeatureFlag });
+registerDigestRoutes(app, { ...routeDeps, UserPref, Membership, Post, Reaction, Event, FeatureFlag, config });
 registerCommunityPageRoutes(app, routeDeps);
 registerStatusPageRoutes(app, routeDeps);
 
@@ -4822,6 +4835,10 @@ async function boot() {
   );
   registerScheduled("notification_digests", 60 * 60_000, () =>
     runNotificationDigests({ User, Notification, NotificationPreference }),
+  );
+  // Does nothing unless flag digest.weekly AND BROADCAST_EMAIL_ENABLED are both on.
+  registerScheduled("weekly_digest", 60 * 60_000, () =>
+    sendWeeklyDigests({ FeatureFlag, User, UserPref, Membership, Post, Reaction, Event, config, enqueueEmail }),
   );
   registerScheduled("event_reminders", 60 * 60_000, () =>
     runEventReminders({ Event, Registration, User, OutboxMessage, Op, enqueueEmail, config }),

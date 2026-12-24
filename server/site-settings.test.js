@@ -261,7 +261,8 @@ test("public /site-settings shows saved values at once and never leaks admin-onl
   assert.equal((await req("/site-settings")).body.banner, null, "starts in the future");
   await patch({ bannerStart: new Date(Date.now() - 3600_000).toISOString(), bannerEnd: new Date(Date.now() + 3600_000).toISOString(), bannerLevel: "warning", bannerLink: "/pricing" });
   const live = (await req("/site-settings")).body.banner;
-  assert.deepEqual(live, { text: { ar: null, en: "SECRET-DRAFT-BANNER" }, link: "/pricing", level: "warning" });
+  assert.match(live.key, /^[0-9a-f]{16}$/); // round 8: lets a member dismiss this notice
+  assert.deepEqual({ ...live, key: undefined }, { text: { ar: null, en: "SECRET-DRAFT-BANNER" }, link: "/pricing", level: "warning", key: undefined });
   await patch({ bannerEnd: new Date(Date.now() - 1000).toISOString(), bannerStart: new Date(Date.now() - 7200_000).toISOString() });
   assert.equal((await req("/site-settings")).body.banner, null, "ended");
 });
