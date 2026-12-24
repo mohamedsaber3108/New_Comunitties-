@@ -64,6 +64,7 @@ test("old links keep working: /settings?tab=moderation, /settings/ with a hash, 
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   // A visitor is sent to sign in, and comes back to the section they asked for.
   const guest = await browser.newContext();
+  await guest.addInitScript(() => localStorage.setItem("usam-lang", "en"));
   const g = await guest.newPage();
   await g.goto("/settings/security");
   await expect(g.getByText("Sign in to continue")).toBeVisible();
@@ -74,12 +75,12 @@ test("old links keep working: /settings?tab=moderation, /settings/ with a hash, 
 test("notification preferences save from /settings/notifications", async ({ browser }) => {
   const { ctx, page } = await member(browser);
   await page.goto("/settings/notifications");
-  const digest = page.getByLabel("Digest");
+  const digest = page.getByRole("combobox", { name: "Digest" });
   await digest.selectOption("weekly");
   await page.getByRole("button", { name: "Save preferences" }).click();
   await expect(page.getByText("Preferences saved")).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel("Digest")).toHaveValue("weekly");
+  await expect(page.getByRole("combobox", { name: "Digest" })).toHaveValue("weekly");
   await ctx.close();
 });
 
