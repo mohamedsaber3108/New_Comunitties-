@@ -1,5 +1,5 @@
 // /status (public) and /500 (spec section 6 item 5), and the admin incident form.
-/* global window, document */ // only inside evaluate() callbacks
+/* global window, document, PopStateEvent */ // only inside evaluate() callbacks
 import { test, expect } from "@playwright/test";
 import { uniqueEmail, signUp, makeAdmin, verifyEmail } from "./helpers.js";
 
@@ -113,15 +113,34 @@ test("/500 shows a friendly page with a request id and links home (English and A
   }
 });
 
-test("a page that crashes shows the same error screen with a request id and the header kept", async ({ browser }) => {
+test("the id of a failed server answer is the one the /500 page shows", async ({ browser }) => {
   const ctx = await browser.newContext();
   await setLang(ctx, "en");
   const page = await ctx.newPage();
-  // The server answers 500 with a request id; the page cannot render it, so it throws.
   await page.route("**/api/v1/plans", (route) => route.fulfill({ status: 500, headers: { "x-request-id": "req-from-server-77" }, json: { error: "internal_error" } }));
   await page.goto("/pricing");
-  // Pricing shows its own error state for a failed list; the id is remembered for the /500 page.
-  await page.goto("/500");
-  await expect(page.getByTestId("request-id")).toHaveText(/^(req-from-server-77|c-[0-9a-f]{8})$/);
+  await expect(page.getByRole("button", { name: /Retry|Try again/i })).toBeVisible();
+  // Move to /500 inside the app (no reload), so the remembered id is still there.
+  await page.evaluate(() => {
+    window.history.pushState({}, "", "/500");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await expect(page.getByTestId("request-id")).toHaveText("req-from-server-77");
+  await ctx.close();
+});
+
+test("a page that throws while rendering shows the real error screen inside the layout", async ({ browser }) => {
+  const ctx = await browser.newContext();
+  await setLang(ctx, "en");
+  const page = await ctx.newPage();
+  // A plan list of the wrong shape makes the pricing page throw while it renders.
+  await page.route("**/api/v1/plans", (route) => route.fulfill({ status: 200, json: { items: 5, currency: 7 } }));
+  await page.goto("/pricing");
+  const screen = page.getByTestId("server-error");
+  await expect(screen).toBeVisible();
+  await expect(screen.getByRole("heading", { level: 1 })).toHaveText("Something went wrong on our side.");
+  await expect(page.getByTestId("request-id")).toHaveText(/^c-[0-9a-f]{8}$/);
+  await expect(page.locator("header.site-header")).toBeVisible();
+  await expect(screen.getByRole("link", { name: "Home" })).toBeVisible();
   await ctx.close();
 });
