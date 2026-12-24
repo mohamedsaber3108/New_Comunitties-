@@ -12,15 +12,26 @@ import { useMotionPrefs } from "./useMotionPrefs.js";
 // shows the final number only. Screen readers get the final number
 // (a visually hidden copy while it counts; aria-label is not allowed on a
 // plain span). At rest the text is the one real number.
+// Props: value, locale, plain, duration (s), className,
+//   format  (n => string, for money or other custom text; wins over locale/plain),
+//   tween   (true: when `value` changes later, count from the number on
+//            screen to the new one instead of jumping, e.g. monthly/yearly).
+// While counting, an invisible copy of the final text keeps the box width, so
+// nothing around the number shifts.
 const AHEAD = motionTokens.countUpAhead; // px below the fold where the count starts
 
-export function CountUp({ value, locale, plain = false, duration = motionTokens.duration.countUp, className = "" }) {
+export function CountUp({ value, locale, plain = false, duration = motionTokens.duration.countUp, className = "", format, tween = false }) {
   const ref = useRef(null);
   const { reduced } = useMotionPrefs();
   const [shown, setShown] = useState(value);
+  const shownRef = useRef(value);
+  useEffect(() => {
+    shownRef.current = shown;
+  });
+  const seen = useRef(false);
   // Counting while shown differs from the real value.
   const counting = Math.round(shown) !== Math.round(value);
-  const fmt = (n) => (plain ? String(Math.round(n)) : Math.round(n).toLocaleString(locale));
+  const fmt = (n) => (format ? format(Math.round(n)) : plain ? String(Math.round(n)) : Math.round(n).toLocaleString(locale));
   // Already on screen at mount: start from 0 before the first paint.
   useLayoutEffect(() => {
     const el = ref.current;
@@ -34,34 +45,48 @@ export function CountUp({ value, locale, plain = false, duration = motionTokens.
       return undefined;
     }
     let frame = 0;
-    const io = new IntersectionObserver(
-      ([e]) => {
-        if (!e.isIntersecting) return;
-        io.disconnect();
-        const start = performance.now();
-        const step = (now) => {
-          const t = Math.min(1, (now - start) / (duration * 1000));
-          // easeOutCubic, close to the standard token curve.
-          setShown(value * (1 - (1 - t) ** 3));
-          if (t < 1) frame = requestAnimationFrame(step);
-        };
-        frame = requestAnimationFrame(step);
-      },
-      { rootMargin: `0px 0px ${AHEAD}px 0px` },
-    );
-    io.observe(el);
-    return () => {
-      io.disconnect();
-      cancelAnimationFrame(frame);
-      setShown(value);
+    let io = null;
+    const run = (from) => {
+      const start = performance.now();
+      const step = (now) => {
+        const t = Math.min(1, (now - start) / (duration * 1000));
+        // easeOutCubic, close to the standard token curve.
+        setShown(from + (value - from) * (1 - (1 - t) ** 3));
+        if (t < 1) frame = requestAnimationFrame(step);
+      };
+      frame = requestAnimationFrame(step);
     };
-  }, [value, reduced, duration]);
+    if (tween && seen.current) {
+      run(shownRef.current);
+    } else {
+      io = new IntersectionObserver(
+        ([e]) => {
+          if (!e.isIntersecting) return;
+          io.disconnect();
+          seen.current = true;
+          run(0);
+        },
+        { rootMargin: `0px 0px ${AHEAD}px 0px` },
+      );
+      io.observe(el);
+    }
+    return () => {
+      io?.disconnect();
+      cancelAnimationFrame(frame);
+      if (!tween) setShown(value);
+    };
+  }, [value, reduced, duration, tween]);
   return (
-    <span ref={ref} className={`usam-countup ${className}`}>
+    <span ref={ref} className={`usam-countup${counting ? " is-counting" : ""} ${className}`}>
       {counting ? (
         <>
           <span className="usam-sr-only">{fmt(value)}</span>
-          <span aria-hidden="true">{fmt(shown)}</span>
+          <span aria-hidden="true" className="usam-countup-size">
+            {fmt(value)}
+          </span>
+          <span aria-hidden="true" className="usam-countup-live">
+            {fmt(shown)}
+          </span>
         </>
       ) : (
         fmt(value)

@@ -20,6 +20,12 @@
   /* Spring presets. Mirrored in src/motion/motionTokens.js. */
   --usam-spring-soft: 140 20 1; /* stiffness damping mass */
   --usam-spring-snappy: 380 30 0.8;
+  --usam-spring-bouncy: 520 17 0.7; /* small overshoot: counts, badges */
+  --usam-spring-gentle: 90 18 1; /* slow settle: parallax, backgrounds */
+  --usam-count-up-price: 600ms; /* JS: motionTokens.duration.countUpPrice */
+  --usam-parallax-max: 24px; /* JS: motionTokens.parallax.max */
+  /* +1 in LTR, -1 in RTL: multiply horizontal distances by it. */
+  --usam-dir: 1;
 
   /* Scroll motion. */
   --usam-scroll-reveal-distance: 16px;
@@ -33,6 +39,8 @@
      small overshoot, then settles. */
   --usam-easing-spring: linear(0, 0.13 4%, 0.5 11%, 0.86 19%, 1.05 27%, 1.09 32%, 1.07 38%, 1.01 50%, 0.99 62%, 1);
   --usam-burst-duration: 520ms;
+  /* Overshoot curve for count and badge springs (CSS twin of spring.bouncy). */
+  --usam-easing-spring-bouncy: linear(0, 0.3 5%, 0.8 11%, 1.12 20%, 1.2 26%, 1.1 36%, 0.97 48%, 1.01 62%, 1);
   /* Every-page moments (page-life.css) and hero loops. */
   --usam-bell-duration: 900ms;
   --usam-shake-duration: 420ms;
@@ -69,8 +77,13 @@
   --usam-hero-parallax-max: 12px;
 }
 
+[dir="rtl"] {
+  --usam-dir: -1;
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
+    --usam-count-up-price: 0.01ms;
     --usam-motion-duration-hover: 0.01ms;
     --usam-motion-duration-page-fade: 0.01ms;
     --usam-motion-duration-page-fade-admin: 0.01ms;

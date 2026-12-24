@@ -5,6 +5,7 @@ import { useNavigate, useLocation, Link } from "react-router-dom";
 import { safeReturnPath, landingFor } from "../auth/authFlow.js";
 import { AuthBackLinks, SignedInPanel } from "../auth/AuthParts.jsx";
 import { LottieStage } from "../motion/LottieStage.jsx";
+import { Parallax } from "../motion/Parallax.jsx";
 import { AlertCircle, ArrowUpLeft, CheckCircle2 } from "lucide-react";
 import { useApp, useText, PREVIEW_MODE, api, tooManyText, Brand, endSession, personaData } from "../core.jsx";
 import { useData } from "./common.jsx";
@@ -383,7 +384,7 @@ export function Auth({ mode = "login" }) {
           <span className="mesh-grain" />
         </div>
         <div className="auth-art-ring" />
-        <div className="auth-art-content">
+        <Parallax className="auth-art-content">
           <span>✳</span>
           <h2>
             {L(
@@ -400,7 +401,7 @@ export function Auth({ mode = "login" }) {
           <div className="auth-art-names">
             LaunchPad <i /> FreelanceSpace <i /> HR Connect <i /> StudentZone
           </div>
-        </div>
+        </Parallax>
       </div>
     </div>
   );
