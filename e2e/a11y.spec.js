@@ -262,18 +262,27 @@ test.describe("shared states accessibility", () => {
         await page.evaluate(axeSource);
         for (const theme of ["light", "dark"]) {
           await page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
-          await page.evaluate(() =>
-            Promise.all(
-              document
-                .getAnimations()
-                .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
-                .map((a) => a.finished.catch(() => {})),
-            ),
-          );
-          const bad = await page.evaluate(async (sel) => {
-            const r = await window.axe.run(document.querySelector(sel), { resultTypes: ["violations"] });
-            return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
-          }, selector);
+          // A signed-in page remounts once when the app layout takes over
+          // from the public one (after /me), so the state can be briefly
+          // replaced by the loading row and then fade in again: wait for it,
+          // let its animations end, and retry if it was replaced meanwhile.
+          let bad = null;
+          for (let attempt = 0; bad === null && attempt < 5; attempt++) {
+            await page.locator(selector).first().waitFor();
+            bad = await page.evaluate(async (sel) => {
+              const el = document.querySelector(sel);
+              if (!el) return null;
+              await Promise.all(
+                document
+                  .getAnimations()
+                  .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+                  .map((a) => a.finished.catch(() => {})),
+              );
+              if (!el.isConnected) return null;
+              const r = await window.axe.run(el, { resultTypes: ["violations"] });
+              return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+            }, selector);
+          }
           expect(bad, `${label} ${theme}`).toEqual([]);
         }
       }

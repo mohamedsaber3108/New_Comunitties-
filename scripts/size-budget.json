@@ -1,0 +1,15 @@
+{
+  "entryJsGzipKB": 60,
+  "entryCssGzipKB": 35,
+  "initialJsGzipKB": 140,
+  "defaultPreloadedChunkGzipKB": 30,
+  "landingChunksGzipKB": {
+    "react": 90,
+    "icons": 8,
+    "PathwaysScroll": 25,
+    "features": 22,
+    "gsap": 50,
+    "lottie_light": 55,
+    "HeroGL": 270
+  }
+}

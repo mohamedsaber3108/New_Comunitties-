@@ -406,16 +406,17 @@ function RestrictionNotice({ notice, lang }) {
   );
 }
 /* eslint-enable react/prop-types */
-// The official USAM logo (UI-01, order 017): the owner's PNG, copied unedited
-// from the brand files into public/brand/. Never traced or redrawn. The PNG
+// The official USAM logo (UI-01, order 017): the owner's PNG, converted
+// pixel for pixel to WebP (quality 92, 10x smaller, same size) in public/brand/;
+// the PNG originals stay beside them. Never traced or redrawn. The image
 // has a white background; CSS blends it into light and dark surfaces
 // (multiply on light, invert + screen on dark), so the file stays untouched.
 // variant="nav" is the navigation file (1000x559), "full" the main one (900x491).
-// The official PNGs stay the src. Small copies (resized, not edited) serve
-// the small slots, so a phone loads 23 KB, not 209 KB, for the header logo.
+// Small copies (resized, not edited) serve the small slots, so a phone
+// loads 5 KB (WebP), not 209 KB (full PNG), for the header logo.
 const LOGO_FILES = {
-  full: ["/brand/usam-logo.png", 900, 491, "/brand/usam-logo-320.png 320w, /brand/usam-logo.png 900w", "108px"],
-  nav: ["/brand/usam-navigation-logo.png", 1000, 559, "/brand/usam-navigation-logo-240.png 240w, /brand/usam-navigation-logo.png 1000w", "76px"],
+  full: ["/brand/usam-logo.webp", 900, 491, "/brand/usam-logo-320.webp 320w, /brand/usam-logo.webp 900w", "108px"],
+  nav: ["/brand/usam-navigation-logo.webp", 1000, 559, "/brand/usam-navigation-logo-240.webp 240w, /brand/usam-navigation-logo.webp 1000w", "76px"],
 };
 // eslint-disable-next-line react/prop-types -- internal component
 function UsamLogo({ variant = "nav", className = "", decorative = false }) {

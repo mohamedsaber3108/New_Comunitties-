@@ -27,10 +27,19 @@ function deferAppScript() {
         const meta =
           `<meta name="usam-app" content="${scripts[0][1]}">` +
           `<meta name="usam-app-preload" content="${preloads.map((m) => m[1]).join(' ')}">`;
-        // Preload the default (Arabic) hero fonts, so the first paint already
-        // uses them and the React swap paints nothing bigger.
-        const fonts = Object.keys(ctx.bundle || {}).filter((f) => /tajawal-arabic-(400|800)-.*\.woff2$/.test(f));
-        const fontLinks = fonts.map((f) => `<link rel="preload" href="/${f}" as="font" type="font/woff2" crossorigin>`).join('');
+        // Preload only the fonts the first paint uses (measured with the
+        // Lighthouse request list), per language: Arabic uses Tajawal 400 and
+        // 800 (Arabic range); English uses DM Sans (400-800, Latin) and, on
+        // the landing, Manrope headlines. boot.js adds the links for the
+        // saved language from this table, so the other language's files are
+        // never fetched in the critical path.
+        const pick = (re) => Object.keys(ctx.bundle || {}).filter((f) => re.test(f)).map((f) => `/${f}`);
+        const fontTable = {
+          ar: pick(/tajawal-arabic-(400|800)-.*\.woff2$/),
+          en: pick(/dmsans-latin-(?!ext)[^/]*\.woff2$/),
+          enHome: pick(/manrope-latin-(?!ext)[^/]*\.woff2$/),
+        };
+        const fontMeta = `<meta name="usam-fonts" content='${JSON.stringify(fontTable)}'>`;
         // boot.js goes first in <head> (after the charset), with the app
         // meta tags before it: it must run before the stylesheet, so other
         // pages start the app at once, in parallel with the CSS.
@@ -61,8 +70,7 @@ function deferAppScript() {
         out = out.replace(/\s*<script src="\/boot\.js"><\/script>/, '');
         const charset = '<meta charset="UTF-8"/>';
         if (!out.includes(charset)) return html;
-        out = out.replace(charset, () => `${charset}${meta}${routeMeta}<script src="/boot.js"></script>`);
-        return out.replace('</title>', `</title>${fontLinks}`);
+        return out.replace(charset, () => `${charset}${meta}${routeMeta}${fontMeta}<script src="/boot.js"></script>`);
       },
     },
   };
