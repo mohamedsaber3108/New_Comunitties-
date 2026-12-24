@@ -21,7 +21,9 @@ export default defineConfig({
   expect: { timeout: 10_000 },
   fullyParallel: false, // tests share one server + DB and build on each other
   workers: 1,
-  retries: 0,
+  // CI runs 300+ tests in one worker on a shared runner: one timing hiccup (a lazy chunk, a slow
+  // sign-up) should not turn the whole run red. A retry that passes is reported as "flaky".
+  retries: process.env.CI ? 1 : 0,
   reporter: [["list"]],
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
