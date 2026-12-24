@@ -417,13 +417,17 @@ test("typing: ephemeral, one per 2 s, expires after 6 s, never stored, only to t
   assert.equal(await Message.count({ where: { ConversationId: sent.convId } }), 1, "typing stores nothing");
   // A typing signal into a pending request is dropped silently.
   const e = await member("tye");
-  const reqd = await say(e, a, "Request here");
+  const f = await member("tyf");
+  const sf = openStream(f.cookie);
+  await sf.ready;
+  const reqd = await say(e, f, "Request here");
   resetTypingLimiter();
   await quiet();
-  const before = sa.length;
+  const before = sf.length;
   assert.equal((await req(`/messages/${reqd.convId}/typing`, "POST", undefined, e.cookie)).status, 204);
   await quiet();
-  assert.equal(sa.length, before);
+  assert.equal(sf.length, before);
+  sf.close();
   // Client expiry rule.
   const now = Date.now();
   assert.equal(live.typingActive(new Date(now + 5000).toISOString(), now), true);
