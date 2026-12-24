@@ -326,7 +326,11 @@ export function registerIdentityRoutes(app, deps) {
         // Optional: also remove what the member published.
         if (req.body?.deleteContent === true) {
           await M.Post.update({ status: "hidden" }, { where: { UserId: u.id }, transaction: t });
-          await M.Comment.destroy({ where: { UserId: u.id }, transaction: t });
+          // Kept as "deleted" placeholders (text cleared) so replies under them stay in place.
+          await M.Comment.update(
+            { status: "deleted", body: "", bodyRich: null },
+            { where: { UserId: u.id }, transaction: t },
+          );
         }
       });
       // Files are deleted outside the transaction (best effort, logged).

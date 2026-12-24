@@ -16,13 +16,13 @@ const require = createRequire(import.meta.url);
 const axeSource = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 
 const GROUPS = {
-  public: { role: null, signedIn: false, pages: ["/", "/pricing", "/help", "/login", "/signup", "/privacy", "/status", "/500"] },
+  public: { role: null, signedIn: false, pages: ["/", "/pricing", "/help", "/login", "/signup", "/privacy", "/status", "/500", "/programs", "/rooms", "/partners"] },
   member: {
     role: null,
     signedIn: true,
     // /me/activity: the shared Tabs (COM-SHC-02), with the old /participation panels. The catalogue pages
     // (/pricing, /communities, /perks, /programs) open inside the app shell for a member.
-    pages: ["/home", "/feed", "/events", "/checkout/plus?cycle=monthly", "/settings", "/messages", "/search", "/members?q=a&community=launchpad&sort=name", "/me/activity", "/me/activity?tab=groups", "/pricing", "/communities", "/communities/launchpad", "/perks", "/programs", "/welcome", "/settings/profile", "/settings/account", "/settings/security", "/settings/notifications", "/settings/privacy", "/settings/billing", "/communities/launchpad?tab=members", "/communities/launchpad?tab=events", "/communities/launchpad?tab=about", "/communities/launchpad?tab=rules", "/status"],
+    pages: ["/home", "/feed", "/events", "/checkout/plus?cycle=monthly", "/settings", "/messages", "/search", "/members?q=a&community=launchpad&sort=name", "/me/activity", "/me/activity?tab=groups", "/pricing", "/communities", "/communities/launchpad", "/perks", "/programs", "/welcome", "/settings/profile", "/settings/account", "/settings/security", "/settings/notifications", "/settings/privacy", "/settings/billing", "/communities/launchpad?tab=members", "/communities/launchpad?tab=events", "/communities/launchpad?tab=about", "/communities/launchpad?tab=rules", "/status", "/notifications", "/saved", "/feed?community=launchpad", "/messages?tab=requests"],
   },
   // ?tab=audit: the shared Tabs with a tab other than the first open (COM-SHC-02).
   admin: {

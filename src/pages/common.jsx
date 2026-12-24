@@ -2,10 +2,12 @@ import { useLocation, useNavigate, Link, useSearchParams } from "react-router-do
 import React, { useState, useEffect } from "react";
 import { PageHeader } from "../components/PageHeader.jsx";
 import { SignInLink } from "../auth/AuthParts.jsx";
-import { ArrowUpLeft, Shield, Pin, X, Heart, MessageCircle, Bookmark, Share2, Flag, CalendarDays, Gift, Users, Building2, Lightbulb, Search, MapPin, Check, Layers, Target, Handshake, BadgeCheck } from "lucide-react";
+import { ArrowUpLeft, Shield, Pin, X, Heart, MessageCircle, Bookmark, Share2, Flag, MoreHorizontal, Link2, CalendarDays, Gift, Users, Building2, Lightbulb, Search, MapPin, Check, Layers, Target, Handshake, BadgeCheck } from "lucide-react";
 import { Empty as StateEmpty, Loading, ErrorState, useStagger } from "../ui.jsx";
 import { CountUp, Burst } from "../motion/index.js";
 import { MentionText } from "../MentionSuggest.jsx";
+import { RichBody } from "../RichText.jsx";
+import { BottomSheet, useIsMobile } from "../BottomSheet.jsx";
 import { PollCard } from "../PollCard.jsx";
 import { programs, rooms, partners } from "../hub-content.js";
 import { useApp, useText, api, PREVIEW_MODE, personaData, AvatarImage } from "../core.jsx";
@@ -269,6 +271,37 @@ export function PostList({ posts, onChange, stagger }) {
   // the list was empty and only now mounts with it.
   const [mountedAt] = useState(() => Date.now());
   const justPosted = (p) => p.own && new Date(p.createdAt).getTime() > mountedAt - JUST_POSTED_MS;
+  const mobile = useIsMobile();
+  const [sheet, setSheet] = useState(null);
+  const isStaff = ["moderator", "admin", "super_admin"].includes(user?.role);
+  const postUrl = (p) => location.origin + (PREVIEW_MODE ? "/#/" : "/") + `posts/${p.id}`;
+  async function copyLink(p) {
+    try {
+      await navigator.clipboard.writeText(postUrl(p));
+      setToast(L("تم نسخ الرابط", "Link copied"));
+    } catch {
+      setToast(L("تعذّر نسخ الرابط", "Could not copy the link"));
+    }
+  }
+  async function togglePin(p) {
+    try {
+      await api(`/posts/${p.id}/pin`, { method: p.pinned ? "DELETE" : "POST" });
+      setToast(p.pinned ? L("أُلغي التثبيت", "Post unpinned") : L("تم تثبيت المنشور", "Post pinned"));
+      onChange?.();
+    } catch (e) {
+      setToast(e.message);
+    }
+  }
+  async function report(p) {
+    const reason = window.prompt(L("سبب الإبلاغ (٨ أحرف على الأقل)", "Reason for report (at least 8 characters)"));
+    if (!reason) return;
+    try {
+      await api("/reports", { method: "POST", body: JSON.stringify({ postId: p.id, reason }) });
+      setToast(L("وصل البلاغ للمراجعة", "Report submitted for review"));
+    } catch (e) {
+      setToast(e.message);
+    }
+  }
   async function toggle(p, type) {
     if (!user) return askSignIn();
     if (type === "reaction" && !p.liked) setBursts((b) => ({ ...b, [p.id]: (b[p.id] || 0) + 1 }));
@@ -324,9 +357,16 @@ export function PostList({ posts, onChange, stagger }) {
               </button>
             )}
           </div>
-          <Link to={`/posts/${p.id}`} className="post-body" dir="auto">
-            <MentionText text={p.body} />
-          </Link>
+          {p.bodyRich ? (
+            // A rich body can hold links, so it is not itself a link (no nested anchors).
+            <div className="post-body post-body-rich">
+              <RichBody rich={p.bodyRich} text={p.body} />
+            </div>
+          ) : (
+            <Link to={`/posts/${p.id}`} className="post-body" dir="auto">
+              <MentionText text={p.body} />
+            </Link>
+          )}
           <PostImages images={p.images} />
           <PollCard
             poll={p.poll}
@@ -360,74 +400,128 @@ export function PostList({ posts, onChange, stagger }) {
               <MessageCircle size={17} />
               {p.commentsCount}
             </Link>
-            <button
-              onClick={() => toggle(p, "bookmark")}
-              className={p.saved ? "selected" : ""}
-            >
-              <Bookmark size={17} fill={p.saved ? "currentColor" : "none"} />
-              {t.saved}
-            </button>
-            <button
-              onClick={async () => {
-                await navigator.clipboard.writeText(
-                  location.origin +
-                    (PREVIEW_MODE ? "/#/" : "/") +
-                    `posts/${p.id}`,
-                );
-                setToast(L("تم نسخ الرابط", "Link copied"));
-              }}
-            >
-              <Share2 size={17} />
-              {L("مشاركة", "Share")}
-            </button>
-            {["moderator", "admin", "super_admin"].includes(user?.role) && (
-              <button
-                aria-pressed={!!p.pinned}
-                onClick={async () => {
-                  try {
-                    await api(`/posts/${p.id}/pin`, { method: p.pinned ? "DELETE" : "POST" });
-                    setToast(p.pinned ? L("أُلغي التثبيت", "Post unpinned") : L("تم تثبيت المنشور", "Post pinned"));
-                    onChange?.();
-                  } catch (e) {
-                    setToast(e.message);
-                  }
-                }}
-              >
-                <Pin size={16} fill={p.pinned ? "currentColor" : "none"} />
-                {p.pinned ? L("إلغاء التثبيت", "Unpin") : L("تثبيت", "Pin")}
-              </button>
+            {!mobile && (
+              <>
+                <button onClick={() => toggle(p, "bookmark")} className={p.saved ? "selected" : ""}>
+                  <Bookmark size={17} fill={p.saved ? "currentColor" : "none"} />
+                  {t.saved}
+                </button>
+                <button onClick={() => copyLink(p)}>
+                  <Share2 size={17} />
+                  {L("مشاركة", "Share")}
+                </button>
+                {isStaff && (
+                  <button aria-pressed={!!p.pinned} onClick={() => togglePin(p)}>
+                    <Pin size={16} fill={p.pinned ? "currentColor" : "none"} />
+                    {p.pinned ? L("إلغاء التثبيت", "Unpin") : L("تثبيت", "Pin")}
+                  </button>
+                )}
+                {user && !p.own && (
+                  <button aria-label={L("إبلاغ عن المنشور", "Report post")} onClick={() => report(p)}>
+                    <Flag size={16} />
+                  </button>
+                )}
+              </>
             )}
-            {user && !p.own && (
-              <button
-                aria-label={L("إبلاغ عن المنشور", "Report post")}
-                onClick={async () => {
-                  const reason = window.prompt(
-                    L(
-                      "سبب الإبلاغ (٨ أحرف على الأقل)",
-                      "Reason for report (at least 8 characters)",
-                    ),
-                  );
-                  if (!reason) return;
-                  try {
-                    await api("/reports", {
-                      method: "POST",
-                      body: JSON.stringify({ postId: p.id, reason }),
-                    });
-                    setToast(
-                      L("وصل البلاغ للمراجعة", "Report submitted for review"),
-                    );
-                  } catch (e) {
-                    setToast(e.message);
-                  }
-                }}
-              >
-                <Flag size={16} />
+            {mobile && (
+              <button aria-haspopup="dialog" aria-label={L("المزيد من الإجراءات", "More actions")} onClick={() => setSheet({ kind: "menu", post: p })}>
+                <MoreHorizontal size={18} />
+                {L("المزيد", "More")}
               </button>
             )}
           </div>
         </article>
         );
       })}
+      {sheet && (
+        <BottomSheet
+          label={sheet.kind === "share" ? L("مشاركة المنشور", "Share post") : L("إجراءات المنشور", "Post actions")}
+          onClose={() => setSheet(null)}
+        >
+          <ul className="sheet-list">
+            {sheet.kind === "menu" ? (
+              <>
+                <li>
+                  <button
+                    onClick={() => {
+                      toggle(sheet.post, "bookmark");
+                      setSheet(null);
+                    }}
+                  >
+                    <Bookmark size={18} fill={sheet.post.saved ? "currentColor" : "none"} />
+                    {sheet.post.saved ? L("إزالة من المحفوظات", "Remove from saved") : t.saved}
+                  </button>
+                </li>
+                <li>
+                  <button onClick={() => setSheet({ kind: "share", post: sheet.post })}>
+                    <Share2 size={18} />
+                    {L("مشاركة", "Share")}
+                  </button>
+                </li>
+                {isStaff && (
+                  <li>
+                    <button
+                      onClick={() => {
+                        togglePin(sheet.post);
+                        setSheet(null);
+                      }}
+                    >
+                      <Pin size={18} />
+                      {sheet.post.pinned ? L("إلغاء التثبيت", "Unpin") : L("تثبيت", "Pin")}
+                    </button>
+                  </li>
+                )}
+                {user && !sheet.post.own && (
+                  <li>
+                    <button
+                      onClick={() => {
+                        const target = sheet.post;
+                        setSheet(null);
+                        report(target);
+                      }}
+                    >
+                      <Flag size={18} />
+                      {L("إبلاغ عن المنشور", "Report post")}
+                    </button>
+                  </li>
+                )}
+              </>
+            ) : (
+              <>
+                <li>
+                  <button
+                    onClick={async () => {
+                      await copyLink(sheet.post);
+                      setSheet(null);
+                    }}
+                  >
+                    <Link2 size={18} />
+                    {L("نسخ الرابط", "Copy link")}
+                  </button>
+                </li>
+                {typeof navigator !== "undefined" && navigator.share && (
+                  <li>
+                    <button
+                      onClick={async () => {
+                        const target = sheet.post;
+                        setSheet(null);
+                        try {
+                          await navigator.share({ url: postUrl(target), title: target.body.slice(0, 80) });
+                        } catch {
+                          /* the member closed the system share dialog */
+                        }
+                      }}
+                    >
+                      <Share2 size={18} />
+                      {L("مشاركة عبر…", "Share via…")}
+                    </button>
+                  </li>
+                )}
+              </>
+            )}
+          </ul>
+        </BottomSheet>
+      )}
     </div>
   );
 }

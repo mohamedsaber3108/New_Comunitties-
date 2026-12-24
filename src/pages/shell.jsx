@@ -203,7 +203,7 @@ export function AppShell({ children }) {
             ))}
           </div>
           <div className="topbar-actions">
-            <Link to="/search" className="topbar-search">
+            <Link to="/search" className="topbar-search" aria-label={`${t.search} ⌘ K`}>
               <Search size={18} />
               <span>{t.search}</span>
               <kbd aria-hidden="true">⌘ K</kbd>

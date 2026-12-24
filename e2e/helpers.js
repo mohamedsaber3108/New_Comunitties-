@@ -154,3 +154,16 @@ export async function dismissTour(page) {
   if (await tour.count()) await tour.getByRole("button", { name: /^(Skip|تخطي)$/ }).click();
   await expect(tour).toHaveCount(0);
 }
+
+// Fills a composer (post or comment). The field starts as a plain textarea and
+// becomes the rich editor on focus (a lazy chunk), so click first, wait for the
+// editor, then type into it. `scope` is a page or a locator that holds one
+// [data-composer]. Returns the editor locator.
+export async function fillRich(scope, text) {
+  const box = scope.locator("[data-composer]").first();
+  await box.locator("textarea, [contenteditable='true']").first().click();
+  const ed = box.locator("[contenteditable='true']");
+  await ed.waitFor();
+  await ed.fill(text);
+  return ed;
+}

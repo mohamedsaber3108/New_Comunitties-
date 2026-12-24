@@ -4,7 +4,7 @@
 // registration and waitlist, image posts, and member search. Every step goes
 // through the real UI; database state is asserted where it matters.
 import { test, expect } from "@playwright/test";
-import { uniqueEmail, signUp, logIn, makeAdmin, verifyEmail, dbAll, makePng } from "./helpers.js";
+import { uniqueEmail, signUp, logIn, makeAdmin, verifyEmail, dbAll, makePng, fillRich } from "./helpers.js";
 
 test.beforeEach(async ({ context }) => context.addInitScript(() => localStorage.setItem("usam-lang", "en")));
 
@@ -223,7 +223,7 @@ test("feed: publish a post with images, see them, delete the post", async ({ bro
   await joinLaunchpad(m.page);
   await m.page.goto("/feed?community=launchpad");
   await m.page.getByRole("button", { name: "LaunchPad" }).click();
-  await m.page.getByPlaceholder("What would you like to share?").fill("Our first prototype, with photos.");
+  await fillRich(m.page.locator("form.compose"), "Our first prototype, with photos.");
   await m.page.getByLabel("Add images").setInputFiles([
     { name: "a.png", mimeType: "image/png", buffer: makePng(40, 30, [20, 120, 200]) },
     { name: "b.png", mimeType: "image/png", buffer: makePng(30, 40, [200, 120, 20]) },

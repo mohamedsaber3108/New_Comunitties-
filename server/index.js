@@ -14,6 +14,8 @@ import {
   Membership,
   Post,
   Comment,
+  CommentReaction,
+  Draft,
   Reaction,
   Bookmark,
   Event,
@@ -147,6 +149,8 @@ import { registerAdminCommunityRoutes, checkContent, makeCanModerateIn } from ".
 import { registerHubContentRoutes } from "./hub-content.js";
 import { registerExportRoutes } from "./exports.js";
 import { registerPollRoutes, parsePoll, createPoll, pollViews } from "./polls.js";
+import { registerEngagementRoutes, threadView, loadThreadRows, visibleCommentCounts, commentItem, reactionMaps, MAX_DEPTH } from "./routes/engagement.js";
+import { sanitizeRichDoc, parseRich } from "../src/richText.js";
 import { registerEventRoutes, track, unlinkUserEvents } from "./events.js";
 import { registerSeoRoutes, sendIndexHtml, entityMeta } from "./seo.js";
 import { registerAdminCmsRoutes } from "./routes/admin-cms.js";
@@ -325,6 +329,19 @@ const clean = (v, max = 1000) =>
     ? // Keep \t (09), \n (0A) and \r (0D) - posts/messages/bios are multi-line.
       v.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").trim().slice(0, max)
     : "";
+// A post or comment body from a request. A rich body ({ bodyRich }) is
+// validated and rewritten by the allow-list serializer; `body` then holds its
+// plain-text projection. Without bodyRich the plain-text path is unchanged.
+// Returns { body, bodyRich } (bodyRich is a JSON string or null) or { error }.
+function bodyFromRequest(req, max) {
+  if (req.body?.bodyRich != null && req.body.bodyRich !== "") {
+    const r = sanitizeRichDoc(req.body.bodyRich, { maxChars: max });
+    if (!r.ok) return { error: r.error };
+    const body = clean(r.text, max);
+    return { body, bodyRich: r.doc.blocks.length ? JSON.stringify(r.doc) : null };
+  }
+  return { body: clean(req.body?.body, max), bodyRich: null };
+}
 const publicPlan = (p) => ({
   id: p.id,
   code: p.code,
@@ -710,6 +727,9 @@ async function postStats(ids, viewer) {
     mine(Bookmark),
   ]);
   for (const r of comments) empty.get(r.PostId).comments = Number(r.n);
+  // Replies under a hidden or held comment are not counted (they are not visible).
+  const visible = await visibleCommentCounts({ Comment, Op, sequelize }, ids, new Map(comments.map((r) => [r.PostId, Number(r.n)])));
+  for (const [id, n] of visible) empty.get(id).comments = n;
   for (const r of reactions) empty.get(r.PostId).reactions = Number(r.n);
   for (const r of liked) empty.get(r.PostId).liked = true;
   for (const r of saved) empty.get(r.PostId).saved = true;
@@ -718,6 +738,7 @@ async function postStats(ids, viewer) {
 const safePost = (p, viewer, stats, poll) => ({
   id: p.id,
   body: p.body,
+  bodyRich: parseRich(p.bodyRich),
   createdAt: p.createdAt,
   updatedAt: p.updatedAt,
   author: p.User && {
@@ -1775,19 +1796,34 @@ app.get("/api/v1/posts/:id", async (req, res, next) => {
       Comment.findAll({
         where: { PostId: p.id, status: "published" },
         include: [{ model: User, attributes: ["id", "name", "username"] }],
-        order: [["createdAt", "ASC"]],
+        order: [["createdAt", "ASC"], ["id", "ASC"]],
         limit: 500,
       }),
     ]);
+    // Flat, oldest-first list as before (old clients read id, body, createdAt,
+    // author). New fields are additive; replies under a hidden or held comment
+    // are left out. Threads load through GET /posts/:id/comments.
+    const view = threadView(await loadThreadRows(Comment, Op, [p.id]));
+    const flat = comments.filter((c) => view.live.has(c.id));
+    const { reactions, mine } = await reactionMaps({ CommentReaction, Op, sequelize }, flat.map((c) => c.id), req.user);
     res.json({
       item: {
         ...safePost(p, req.user, stats.get(p.id), polls.get(p.id)),
-        comments: comments.map((c) => ({
-          id: c.id,
-          body: c.body,
-          createdAt: c.createdAt,
-          author: c.User,
-        })),
+        comments: flat.map((c) => {
+          const it = commentItem(c, { replies: view.replies, reactions, mine, viewer: req.user });
+          return {
+            id: c.id,
+            body: c.body,
+            createdAt: c.createdAt,
+            author: c.User,
+            parentCommentId: it.parentCommentId,
+            depth: it.depth,
+            bodyRich: it.bodyRich,
+            replyCount: it.replyCount,
+            reactionsCount: it.reactionsCount,
+            liked: it.liked,
+          };
+        }),
       },
     });
   } catch (e) {
@@ -1796,7 +1832,9 @@ app.get("/api/v1/posts/:id", async (req, res, next) => {
 });
 app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
   try {
-    const body = clean(req.body.body, 3000),
+    const rich = bodyFromRequest(req, 3000);
+    if (rich.error) return fail(res, 400, rich.error);
+    const body = rich.body,
       c = await Community.findOne({ where: { slug: clean(req.body.community, 64) } });
     if (!c || body.length < 2) return fail(res, 400, "invalid_post");
     if (c.archivedAt) return fail(res, 409, "community_archived");
@@ -1841,6 +1879,7 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
           UserId: req.user.id,
           CommunityId: c.id,
           body,
+          bodyRich: rich.bodyRich,
           ...(ruleHit?.action === "hold" ? { status: "held" } : held ? { status: "hidden" } : {}),
           ...(ruleHit ? { flaggedRuleId: ruleHit.rule.id } : {}),
         },
@@ -1879,7 +1918,9 @@ app.patch("/api/v1/posts/:id", auth, async (req, res, next) => {
     const p = await Post.findByPk(req.params.id);
     if (!p) return fail(res, 404, "not_found");
     if (p.UserId !== req.user.id) return fail(res, 403, "forbidden");
-    const body = clean(req.body.body, 3000);
+    const rich = bodyFromRequest(req, 3000);
+    if (rich.error) return fail(res, 400, rich.error);
+    const body = rich.body;
     if (body.length < 2) return fail(res, 400, "invalid_post");
     const held = await restriction(ModerationAction, Op, req.user.id, { kinds: ["mute", "ban"], communityId: p.CommunityId });
     if (held) return res.status(403).json(restrictedBody(held));
@@ -1887,6 +1928,7 @@ app.patch("/api/v1/posts/:id", auth, async (req, res, next) => {
     const ruleHit = hasRole(req.user, "moderator") ? null : await checkContent(ContentRule, body);
     await p.update({
       body,
+      bodyRich: rich.bodyRich,
       ...(ruleHit ? { flaggedRuleId: ruleHit.rule.id } : {}),
       ...(ruleHit?.action === "hold" && p.status === "published" ? { status: "held" } : {}),
     });
@@ -1958,21 +2000,55 @@ app.post("/api/v1/posts/:id/comments", auth, requireVerified, async (req, res, n
       where: { id: req.params.id, status: "published" },
     });
     if (!p) return fail(res, 404, "not_found");
-    const body = clean(req.body.body, 800);
+    const rich = bodyFromRequest(req, 800);
+    if (rich.error) return fail(res, 400, rich.error);
+    const body = rich.body;
     if (!body) return fail(res, 400, "invalid_comment");
+    // A reply names its parent comment. It must belong to this post and be
+    // visible (not deleted, hidden or held, nor under one that is). Replying to
+    // a depth-3 comment attaches to its parent (depth stays 3); the member
+    // being answered is still the one who is notified.
+    let target = null;
+    let parentCommentId = null;
+    let depth = 1;
+    if (req.body.parentCommentId != null && req.body.parentCommentId !== "") {
+      const pid = String(req.body.parentCommentId);
+      if (!UUID_RE.test(pid)) return fail(res, 400, "invalid_parent");
+      const rows = await loadThreadRows(Comment, Op, [p.id]);
+      target = rows.find((r) => r.id === pid);
+      if (!target || !threadView(rows).live.has(pid)) return fail(res, 404, "parent_not_found");
+      if (await blocked(req.user.id, target.UserId)) return fail(res, 404, "parent_not_found");
+      if ((target.depth || 1) >= MAX_DEPTH) {
+        parentCommentId = target.parentCommentId;
+        depth = MAX_DEPTH;
+      } else {
+        parentCommentId = target.id;
+        depth = (target.depth || 1) + 1;
+      }
+    }
     const held = await restriction(ModerationAction, Op, req.user.id, { kinds: ["mute", "ban"], communityId: p.CommunityId });
     if (held) return res.status(403).json(restrictedBody(held));
     const ruleHit = hasRole(req.user, "moderator") ? null : await checkContent(ContentRule, body);
     const c = await Comment.create({
       body,
+      bodyRich: rich.bodyRich,
       PostId: p.id,
       UserId: req.user.id,
+      parentCommentId,
+      depth,
       ...(ruleHit?.action === "hold" ? { status: "held" } : {}),
       ...(ruleHit ? { flaggedRuleId: ruleHit.rule.id } : {}),
     });
     // A comment held by a content rule is not announced until it is released.
     if (c.status === "held") return res.status(201).json({ id: c.id, pendingReview: true });
-    if (p.UserId !== req.user.id)
+    // The member answered gets ONE alert (a reply), and the post author does
+    // not get a second "commented" alert when they are the same person.
+    const skip = [p.UserId];
+    if (target && target.UserId !== req.user.id) {
+      await notify(target.UserId, "comment", `${req.user.name} replied to your comment`, `/posts/${p.id}`);
+      skip.push(target.UserId);
+    }
+    if (p.UserId !== req.user.id && !(target && target.UserId === p.UserId))
       await notify(
         p.UserId,
         "comment",
@@ -1987,13 +2063,15 @@ app.post("/api/v1/posts/:id/comments", auth, requireVerified, async (req, res, n
       post: p,
       text: body,
       kindLabel: "comment",
-      skipIds: [p.UserId], // the post author already gets the "comment" alert
+      skipIds: skip, // already alerted above
     }).catch((err) => logger.warn("mentions.failed", { error: String(err) }));
-    res.status(201).json({ id: c.id });
+    res.status(201).json({ id: c.id, parentCommentId, depth });
   } catch (e) {
     next(e);
   }
 });
+// A deleted comment keeps its row (status "deleted", text cleared) so replies
+// below it stay in place under a "deleted" placeholder.
 app.delete(
   "/api/v1/posts/:id/comments/:commentId",
   auth,
@@ -2002,12 +2080,13 @@ app.delete(
       const c = await Comment.findOne({
         where: { id: req.params.commentId, PostId: req.params.id },
       });
-      if (!c) return fail(res, 404, "not_found");
+      if (!c || c.status === "deleted") return fail(res, 404, "not_found");
       if (c.UserId !== req.user.id) {
         const parent = await Post.findByPk(c.PostId, { attributes: ["CommunityId"] });
         if (!(await canModerateIn(req.user, parent?.CommunityId))) return fail(res, 403, "forbidden");
       }
-      await c.destroy();
+      await c.update({ status: "deleted", body: "", bodyRich: null });
+      await CommentReaction.destroy({ where: { CommentId: c.id } });
       res.json({ ok: true });
     } catch (e) {
       next(e);
@@ -4630,6 +4709,7 @@ registerAdminCommunityRoutes(app, { ...routeDeps, Post, Comment, MediaAsset, Mem
 registerHubContentRoutes(app, routeDeps);
 registerExportRoutes(app, { ...routeDeps, superAdmin });
 registerPollRoutes(app, { ...routeDeps, Poll, PollOption, PollVote, Post, blocked, restriction, restrictedBody });
+registerEngagementRoutes(app, { ...routeDeps, Post, Comment, CommentReaction, Draft, User, blocked, restriction, restrictedBody, ModerationAction });
 registerEventRoutes(app, routeDeps);
 const cmsDeps = { ...routeDeps, CmsProgram, CmsRoom, CmsPartner, Offer, Claim, Perk, PerkApplication, moderationLimiter };
 registerAdminCmsRoutes(app, cmsDeps);

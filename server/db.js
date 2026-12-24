@@ -266,6 +266,10 @@ export const Post = sequelize.define("Post", {
   // of its community feed. NULL = not pinned.
   pinnedAt: { type: DataTypes.DATE, allowNull: true },
   pinnedBy: { type: DataTypes.UUID, allowNull: true },
+  // Rich body (migration 0030): the validated JSON document from
+  // src/richText.js. `body` always holds its plain-text projection, so old
+  // clients, search and mentions keep working. NULL = plain-text post.
+  bodyRich: { type: DataTypes.TEXT, allowNull: true },
   ...searchColumn,
 }, hideSearchText);
 // Uploaded media owned by a member (post images). Unattached uploads
@@ -292,7 +296,29 @@ export const Comment = sequelize.define("Comment", {
   // published | hidden | held | deleted (migration 0020).
   status: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "published" },
   flaggedRuleId: { type: DataTypes.UUID, allowNull: true },
-});
+  // Threads (migration 0030). parentCommentId NULL = top level (depth 1).
+  // depth is capped at 3: a reply to a depth-3 comment attaches to its parent.
+  parentCommentId: { type: DataTypes.UUID, allowNull: true },
+  depth: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
+  bodyRich: { type: DataTypes.TEXT, allowNull: true },
+}, { indexes: [{ fields: ["PostId", "parentCommentId", "createdAt"] }] });
+// A like on a comment (same model and limits as the post Reaction).
+export const CommentReaction = sequelize.define(
+  "CommentReaction",
+  { ...common },
+  { indexes: [{ unique: true, fields: ["UserId", "CommentId"] }, { fields: ["CommentId"] }] },
+);
+// Auto-saved composer drafts (one per member and context, e.g. "post:<slug>"
+// or "reply:<postId>:<commentId>"). Deleted when the member publishes.
+export const Draft = sequelize.define(
+  "Draft",
+  {
+    ...common,
+    context: { type: DataTypes.STRING(120), allowNull: false },
+    body: { type: DataTypes.TEXT, allowNull: false },
+  },
+  { indexes: [{ unique: true, fields: ["UserId", "context"] }] },
+);
 export const Reaction = sequelize.define(
   "Reaction",
   { ...common },
@@ -1397,6 +1423,10 @@ Comment.belongsTo(User);
 Post.hasMany(Reaction);
 Reaction.belongsTo(Post);
 Reaction.belongsTo(User);
+Comment.hasMany(CommentReaction);
+CommentReaction.belongsTo(Comment);
+CommentReaction.belongsTo(User);
+Draft.belongsTo(User);
 Post.hasOne(Poll);
 Poll.belongsTo(Post);
 Poll.hasMany(PollOption);

@@ -4,7 +4,7 @@
 // finished tick with no dots. Screenshots go to $E2E_DIR.
 /* global getComputedStyle, document */ // only inside evaluate() callbacks
 import { test, expect } from "@playwright/test";
-import { uniqueEmail, signUp, verifyEmail } from "./helpers.js";
+import { uniqueEmail, signUp, verifyEmail, fillRich } from "./helpers.js";
 
 async function member(browser, lang, opts = {}) {
   const ctx = await browser.newContext(opts);
@@ -45,7 +45,7 @@ test("joining and posting celebrate; leaving shows the plain notice", async ({ b
   await expect(page.getByRole("button", { name: /leave community/i })).toBeVisible();
   await page.goto("/feed");
   await page.getByRole("button", { name: "LaunchPad", exact: true }).click();
-  await page.locator("form.compose textarea").fill("Hello from the success test");
+  await fillRich(page.locator("form.compose"), "Hello from the success test");
   await page.getByRole("button", { name: /publish/i }).first().click();
   await expect(page.locator(".toast.toast-success", { hasText: "Your post is published" })).toBeVisible();
   await ctx.close();

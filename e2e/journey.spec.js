@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { emailToken, makeAdmin, makePng, uniqueEmail, useEnglish, signUp, logIn, dismissTour } from "./helpers.js";
+import { emailToken, makeAdmin, makePng, uniqueEmail, useEnglish, signUp, logIn, dismissTour, fillRich } from "./helpers.js";
 
 test.beforeEach(async ({ context }) => useEnglish(context));
 
@@ -105,7 +105,7 @@ test.describe.serial("member journey through the real UI", () => {
     await page.goto("/feed");
     // The composer is intentionally shown only once a joined community is selected.
     await page.getByRole("button", { name: "LaunchPad", exact: true }).click();
-    await page.locator("form.compose textarea").fill(text);
+    await fillRich(page.locator("form.compose"), text);
     await page.getByRole("button", { name: /publish/i }).first().click();
     await expect(page.getByText(text)).toBeVisible();
   });
