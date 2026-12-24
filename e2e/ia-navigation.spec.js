@@ -105,7 +105,7 @@ test("mobile bottom bar: Home, Feed, Communities, Messages (badge), Me; hidden f
     return r.json();
   };
   for (const x of [a, b]) {
-    await call(x.page, "/api/v1/me", "PATCH", { messagesEnabled: true, discoverable: true });
+    await call(x.page, "/api/v1/me", "PATCH", { messagesEnabled: true, discoverable: true, dmPolicy: "everyone" });
     await call(x.page, "/api/v1/communities/launchpad/join", "POST");
   }
   await a.page.goto("/home");
