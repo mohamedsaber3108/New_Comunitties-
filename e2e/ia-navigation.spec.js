@@ -226,15 +226,9 @@ test("PageHeader: Back names its parent, follows the route table, works from the
 
   // Opened directly (no history): Back goes to the parent from the table.
   await page.goto(`/events/${id}`);
-  // The signed-in layout can replace the page once after load; focus on the
-  // replaced Back link is lost, so focus and press again until it navigates.
-  await expect(async () => {
-    if (!/\/events$/.test(page.url())) {
-      await back.focus();
-      await page.keyboard.press("Enter");
-    }
-    await expect(page).toHaveURL(/\/events$/, { timeout: 1500 });
-  }).toPass({ timeout: 10_000 });
+  await back.focus();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/events$/);
   await page.goto("/communities/launchpad");
   await expect(page.getByRole("link", { name: "Back to Communities" })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Breadcrumb" }).locator("[aria-current=page]")).toHaveText("LaunchPad");
@@ -266,11 +260,8 @@ test("Arabic: Back and breadcrumbs mirror in RTL and carry Arabic names", async 
   await expect(back).toHaveAttribute("aria-label", "رجوع إلى المجتمعات");
   await expect(back).toHaveText("رجوع");
   // The arrow is flipped so it points to the start of the line (right).
-  // Polled: the page can re-render once when the signed-in layout takes
-  // over, which detaches the first svg (computed style "" or "none").
-  await expect
-    .poll(() => back.locator("svg").evaluate((s) => getComputedStyle(s).transform))
-    .toMatch(/^matrix\(-1,/);
+  const flip = await back.locator("svg").evaluate((s) => getComputedStyle(s).transform);
+  expect(flip).toMatch(/^matrix\(-1,/);
   // Breadcrumbs: logical order, no letter-spacing on Arabic text.
   const crumbs = page.getByRole("navigation", { name: "مسار التنقل" });
   await expect(crumbs).toBeVisible();
