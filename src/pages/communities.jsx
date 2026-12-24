@@ -1,12 +1,14 @@
 import { Link, useParams, useNavigate } from "react-router-dom";
 import { ICON } from "../styles/icons.js";
 import { ArrowUpLeft, Users, Check, MessageCircle } from "lucide-react";
-import { useStagger } from "../ui.jsx";
+import { useStagger, Tabs, TabPanel } from "../ui.jsx";
 import React, { useState } from "react";
 import { PageNav } from "../components/PageHeader.jsx";
 import { MorphIcon, Burst } from "../motion/index.js";
 import { useApp, useText, personaData, NotFound, api, SectionHead } from "../core.jsx";
-import { PageHero, useData, Loadable, stateOf, PostList, Empty } from "./common.jsx";
+import { PageHero, useData, Loadable, stateOf, PostList, Empty, useTabParam } from "./common.jsx";
+import { MembersTab, EventsTab, AboutTab, RulesTab, RulesDialog } from "./community-tabs.jsx";
+import "../styles/community-tabs.css";
 
 function PersonaCard({ item, large = false, st }) {
   const { lang } = useApp();
@@ -69,33 +71,57 @@ export function Communities() {
     </>
   );
 }
+const TAB_KEYS = ["posts", "members", "events", "about", "rules"];
+
 export function CommunityDetail() {
   const { slug } = useParams(),
     navigate = useNavigate();
-  const item = personaData.find((p) => p.slug === slug);
+  const persona = personaData.find((p) => p.slug === slug);
   const { user, setToast, celebrate, lang } = useApp();
   const [t, L] = useText();
   const [refresh, setRefresh] = useState(0);
+  const [tab, setTab] = useTabParam(TAB_KEYS, "posts");
   const { data, loading, error } = useData(`/communities/${slug}`, refresh);
-  const feed = useData(`/posts?community=${slug}`, refresh);
+  // The posts load only while the Posts tab is open.
+  const feed = useData(`/posts?community=${slug}`, refresh, tab === "posts");
   // In-flight guard: a double click sends one request and shows one toast.
   // The ref blocks a second click in the same tick; the state disables the button.
   const joinBusy = React.useRef(false);
   const [joining, setJoining] = useState(false);
+  const [askRules, setAskRules] = useState(false);
   // Motion PR 5: joining bursts confetti from the button.
   const [joinedBurst, setJoinedBurst] = useState(0);
-  if (!item) return <NotFound />;
+  const server = data?.item;
+  // A community the admins created has no persona card: its name and text come from the server.
+  if (!persona && error === "not_found") return <NotFound />;
+  if (!persona && loading) return <Loadable loading />;
+  if (!persona && !server) return <Loadable loading={false} error={error || "request_failed"} />;
+  const item = persona || {
+    name: lang === "ar" ? server.nameAr || server.nameEn : server.nameEn || server.nameAr,
+    ar: "",
+    en: "",
+    num: "00",
+    color: "terracotta",
+    icon: Users,
+    descAr: server.descriptionAr || "",
+    descEn: server.descriptionEn || "",
+    tagsAr: [],
+    tagsEn: [],
+  };
   const Icon = item.icon;
-  async function membership() {
-    if (!user)
-      return navigate("/login", { state: { from: `/communities/${slug}` } });
+  const rules = (lang === "ar" ? server?.rulesAr || server?.rulesEn : server?.rulesEn || server?.rulesAr) || "";
+  const aboutText = (lang === "ar" ? server?.descriptionAr : server?.descriptionEn) || server?.descriptionAr || server?.descriptionEn || "";
+  const fallbackAbout = L(item.descAr, item.descEn);
+  async function leaveOrJoin(accepted) {
     if (joinBusy.current) return;
     joinBusy.current = true;
     setJoining(true);
     try {
       await api(`/communities/${slug}/join`, {
         method: data?.joined ? "DELETE" : "POST",
+        ...(!data?.joined && accepted ? { body: JSON.stringify({ acceptRules: true }) } : {}),
       });
+      setAskRules(false);
       setRefresh((x) => x + 1);
       if (data?.joined) setToast(L("غادرت المجتمع", "You left the community"));
       else {
@@ -109,6 +135,19 @@ export function CommunityDetail() {
       setJoining(false);
     }
   }
+  function membership() {
+    if (!user) return navigate("/login", { state: { from: `/communities/${slug}` } });
+    // A community with rules asks for an explicit acceptance before joining.
+    if (!data?.joined && data?.hasRules && !data?.rulesAccepted) return setAskRules(true);
+    return leaveOrJoin(false);
+  }
+  const tabs = [
+    ["posts", L("المنشورات", "Posts")],
+    ["members", L("الأعضاء", "Members")],
+    ["events", L("الفعاليات", "Events")],
+    ["about", L("عن المجتمع", "About")],
+    ["rules", L("القواعد", "Rules")],
+  ];
   return (
     <>
       <div className="wrap page-nav-wrap">
@@ -118,13 +157,13 @@ export function CommunityDetail() {
         <div className="wrap community-banner-inner">
           <span className="eyebrow">
             <span className="eyebrow-line" />
-            USAM COMMUNITIES / {item.num}
+            USAM COMMUNITIES{persona ? ` / ${item.num}` : ""}
           </span>
           <div className="community-banner-title">
             <div>
               <span>{L(item.ar, item.en)}</span>
               <h1>{item.name}</h1>
-              <p>{L(item.descAr, item.descEn)}</p>
+              <p>{aboutText && !persona ? aboutText : L(item.descAr, item.descEn)}</p>
               <button className="button button-dark join-button" onClick={membership} disabled={joining} aria-disabled={joining} aria-busy={joining}>
                 {data?.joined ? t.leave : t.join}
                 <MorphIcon done={!!data?.joined} idle={<ArrowUpLeft size={17} />} doneIcon={<Check size={17} />} />
@@ -137,70 +176,69 @@ export function CommunityDetail() {
           </div>
         </div>
       </div>
-      <div className="wrap detail-layout">
-        <div className="detail-main">
-          <SectionHead
-            eyebrow={L("داخل المجتمع", "IN THIS COMMUNITY")}
-            title={L("أحدث النقاشات", "Latest conversations")}
-          />
-          <Loadable {...stateOf(feed)}>
-            {feed.data?.items?.length ? (
-              <PostList
-                posts={feed.data.items}
-                onChange={() => setRefresh((x) => x + 1)}
-              />
-            ) : (
-              <Empty
-                icon={MessageCircle}
-                title={L(
-                  "أول محادثة تبدأ منك",
-                  "The first conversation starts with you",
-                )}
-                body={L(
-                  "انضم للمجتمع ثم شارك سؤالًا أو تجربة مهنية.",
-                  "Join the community and share a question or professional insight.",
-                )}
-                action={
-                  data?.joined ? (
-                    t.write
+      <div className="wrap community-tabs-wrap">
+        <Tabs id="community" label={L("أقسام المجتمع", "Community sections")} tabs={tabs} value={tab} onChange={setTab} className="community-tabs" />
+        <TabPanel id="community" value={tab}>
+          {tab === "posts" && (
+            <div className="detail-layout">
+              <div className="detail-main">
+                <SectionHead eyebrow={L("داخل المجتمع", "IN THIS COMMUNITY")} title={L("أحدث النقاشات", "Latest conversations")} />
+                <Loadable {...stateOf(feed)}>
+                  {feed.data?.items?.length ? (
+                    <PostList posts={feed.data.items} onChange={() => setRefresh((x) => x + 1)} />
                   ) : (
-                    <button type="button" className="button button-outline" onClick={membership} disabled={joining}>
-                      {t.join}
-                    </button>
-                  )
-                }
-                href={data?.joined ? `/feed?community=${slug}` : undefined}
-              />
-            )}
-          </Loadable>
-        </div>
-        <aside className="detail-aside">
-          <div className="aside-card">
-            <span className="eyebrow">
-              {L("عن المساحة", "ABOUT THIS SPACE")}
-            </span>
-            <h3>{L(item.ar, item.en)}</h3>
-            <p>{L(item.descAr, item.descEn)}</p>
-            <div className="aside-stat">
-              <Users size={17} />
-              <span>
-                {loading || !data ? "—" : (data.membersCount ?? 0)}{" "}
-                {L("عضو", "members")}
-              </span>
-            </div>
-          </div>
-          <div className="aside-card">
-            <h3>{L("مسارات يمكن أن تبدأ بها", "Ways to get started")}</h3>
-            {(lang === "ar" ? item.tagsAr : item.tagsEn).map((x, i) => (
-              <div className="aside-link" key={x}>
-                <span>0{i + 1}</span>
-                {x}
-                <ArrowUpLeft size={16} />
+                    <Empty
+                      icon={MessageCircle}
+                      title={L("أول محادثة تبدأ منك", "The first conversation starts with you")}
+                      body={L("انضم للمجتمع ثم شارك سؤالًا أو تجربة مهنية.", "Join the community and share a question or professional insight.")}
+                      action={
+                        data?.joined ? (
+                          t.write
+                        ) : (
+                          <button type="button" className="button button-outline" onClick={membership} disabled={joining}>
+                            {t.join}
+                          </button>
+                        )
+                      }
+                      href={data?.joined ? `/feed?community=${slug}` : undefined}
+                    />
+                  )}
+                </Loadable>
               </div>
-            ))}
-          </div>
-        </aside>
+              <aside className="detail-aside">
+                <div className="aside-card">
+                  <span className="eyebrow">{L("عن المساحة", "ABOUT THIS SPACE")}</span>
+                  <h3>{L(item.ar, item.en) || item.name}</h3>
+                  <p>{persona ? L(item.descAr, item.descEn) : aboutText}</p>
+                  <div className="aside-stat">
+                    <Users size={17} />
+                    <span>
+                      {loading || !data ? "—" : (data.membersCount ?? 0)} {L("عضو", "members")}
+                    </span>
+                  </div>
+                </div>
+                {persona && (
+                  <div className="aside-card">
+                    <h3>{L("مسارات يمكن أن تبدأ بها", "Ways to get started")}</h3>
+                    {(lang === "ar" ? item.tagsAr : item.tagsEn).map((x, i) => (
+                      <div className="aside-link" key={x}>
+                        <span>0{i + 1}</span>
+                        {x}
+                        <ArrowUpLeft size={16} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </aside>
+            </div>
+          )}
+          {tab === "members" && <MembersTab slug={slug} total={data?.membersCount} />}
+          {tab === "events" && <EventsTab slug={slug} />}
+          {tab === "about" && <AboutTab description={aboutText} members={data?.membersCount ?? 0} fallback={fallbackAbout} />}
+          {tab === "rules" && <RulesTab rules={rules} />}
+        </TabPanel>
       </div>
+      {askRules && <RulesDialog name={item.name} rules={rules} busy={joining} onAccept={() => leaveOrJoin(true)} onClose={() => setAskRules(false)} />}
     </>
   );
 }
