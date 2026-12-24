@@ -1,6 +1,6 @@
-// Coupons / promo codes, end to end through the API, against a MOCKED Paymob
-// (same stub shape as payments.test.js). Covers admin validation, quoting,
-// every refusal reason, discounted checkout + signed webhook, 100%-off
+// Coupons / promo codes, end to end through the API, against the MOCK MPGS
+// gateway (server/mpgs-mock.js). Covers admin validation, quoting,
+// every refusal reason, discounted checkout + gateway confirmation, 100%-off
 // activation without a provider, limits (total, per member, concurrent),
 // release of abandoned uses, event tickets, reporting and locked terms.
 import { test, before, after } from "node:test";
@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
 import crypto from "node:crypto";
+import { startMockGateway, mockGatewayEnv, MOCK_NOTIFY_SECRET } from "./mpgs-mock.js";
 
 process.env.NODE_ENV = "test";
 process.env.DB_DIALECT = process.env.TEST_DB_DIALECT || "sqlite";
@@ -17,30 +18,12 @@ const dropTestDb = await prepareTestDatabase();
 process.env.REQUIRE_EMAIL_VERIFICATION = "false";
 process.env.WORKER_ENABLED = "false";
 process.env.RATE_LIMIT_DISABLED = "true";
-process.env.PAYMOB_ENABLED = "true";
-process.env.PAYMOB_API_KEY = "test-api-key";
-process.env.PAYMOB_SECRET_KEY = "test-secret";
-process.env.PAYMOB_PUBLIC_KEY = "test-public";
-process.env.PAYMOB_INTEGRATION_ID_CARD = "12345";
-process.env.PAYMOB_IFRAME_ID = "999";
-process.env.PAYMOB_HMAC_SECRET = "test-hmac-secret";
+const gw = await startMockGateway();
+Object.assign(process.env, mockGatewayEnv(gw));
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "usam-coupon-"));
 process.env.SQLITE_PATH = path.join(temp, "db.sqlite");
 
 const realFetch = globalThis.fetch;
-const paymobCalls = [];
-let nextTxnId = 50000;
-globalThis.fetch = async (url, init) => {
-  const u = String(url);
-  if (!u.startsWith("https://accept.paymob.com")) return realFetch(url, init);
-  const body = init?.body ? JSON.parse(init.body) : {};
-  paymobCalls.push({ url: u, body });
-  const json = (obj) => new Response(JSON.stringify(obj), { headers: { "Content-Type": "application/json" } });
-  if (u.endsWith("/auth/tokens")) return json({ token: "auth-token" });
-  if (u.endsWith("/ecommerce/orders")) return json({ id: 7000 + paymobCalls.length });
-  if (u.endsWith("/acceptance/payment_keys")) return json({ token: "pay-key-" + body.order_id });
-  return json({});
-};
 
 const { initDb, sequelize, User, PaymentAttempt, Subscription, Coupon, CouponRedemption, Registration } = await import("./db.js");
 const { default: app } = await import("./index.js");
@@ -63,19 +46,12 @@ const subscribe = (cookie, body) =>
   req("/subscriptions", "POST", { planCode: "plus", billingCycle: "monthly", ...body }, cookie, { "Idempotency-Key": crypto.randomUUID() });
 const createCoupon = (body) => req("/admin/coupons", "POST", body, adminCookie);
 
-const HMAC_FIELDS = ["amount_cents","created_at","currency","error_occured","has_parent_transaction","id","integration_id","is_3d_secure","is_auth","is_capture","is_refunded","is_standalone_payment","is_voided","order","owner","pending","source_data_pan","source_data_sub_type","source_data_type","success"];
-async function signedWebhook(attemptId, amountEgp) {
-  const providerOrderId = (await sequelize.models.PaymentAttempt.findByPk(attemptId)).providerOrderId;
-  const txn = {
-    id: ++nextTxnId, amount_cents: amountEgp * 100, currency: "EGP", created_at: "2026-11-18T10:00:00",
-    error_occured: false, has_parent_transaction: false, integration_id: 12345, is_3d_secure: true, is_auth: false,
-    is_capture: false, is_refunded: false, is_standalone_payment: true, is_voided: false, owner: 1, pending: false,
-    success: true, order: { id: providerOrderId, merchant_order_id: `usam-${attemptId}` }, source_data: { pan: "1111", sub_type: "Visa", type: "card" },
-  };
-  const pick = (f) => f === "order" ? txn.order.id : f.startsWith("source_data_") ? txn.source_data[f.slice(12)] : txn[f];
-  const concat = HMAC_FIELDS.map((f) => { const v = pick(f); return typeof v === "boolean" ? String(v) : v == null ? "" : String(v); }).join("");
-  const hmac = crypto.createHmac("sha512", process.env.PAYMOB_HMAC_SECRET).update(concat).digest("hex");
-  return req(`/payments/webhook/paymob?hmac=${hmac}`, "POST", { type: "TRANSACTION", obj: txn });
+// The member pays `amountEgp` at the (mock) gateway, then the gateway notifies us.
+async function gatewayPays(attemptId, amountEgp) {
+  const attempt = await sequelize.models.PaymentAttempt.findByPk(attemptId);
+  gw.ensureOrder(attemptId, attempt.amountEgp * 100);
+  gw.pay(attemptId, { amount: amountEgp * 100 });
+  return req("/payments/mpgs/notify", "POST", { order: { id: attemptId } }, undefined, { "X-Notification-Secret": MOCK_NOTIFY_SECRET });
 }
 
 before(async () => {
@@ -87,8 +63,8 @@ before(async () => {
   await User.update({ role: "admin" }, { where: { email: "coupon-admin@example.test" } });
 });
 after(async () => {
-  globalThis.fetch = realFetch;
   server.close();
+  await gw.close();
   await sequelize.close();
   await dropTestDb();
   fs.rmSync(temp, { recursive: true, force: true });
@@ -168,14 +144,14 @@ test("discounted checkout charges the discounted amount; the signed webhook acti
   assert.equal(r.body.originalEgp, 149);
   const attempt = await PaymentAttempt.findByPk(r.body.paymentAttemptId);
   assert.equal(attempt.amountEgp, 120);
-  const order = paymobCalls.filter((c) => c.url.endsWith("/ecommerce/orders")).at(-1);
-  assert.equal(order.body.amount_cents, 12000, "Paymob is asked for the discounted amount");
+  assert.equal((await req(`/payments/checkout/${attempt.id}`, "POST", {}, m)).status, 200);
+  assert.equal(gw.callsTo(/^POST .*\/session$/).at(-1).body.order.amount, "120.00", "the gateway is asked for the discounted amount");
   let red = await CouponRedemption.findOne({ where: { PaymentAttemptId: attempt.id } });
   assert.equal(red.status, "reserved");
-  // A webhook for the full price is refused (amount must match what we asked).
-  await signedWebhook(attempt.id, 149);
+  // A capture for the full price is refused (amount must match what we asked).
+  await gatewayPays(attempt.id, 149);
   assert.equal((await Subscription.findByPk(attempt.SubscriptionId)).status, "pending_payment");
-  assert.equal((await signedWebhook(attempt.id, 120)).status, 200);
+  assert.equal((await gatewayPays(attempt.id, 120)).status, 200);
   assert.equal((await Subscription.findByPk(attempt.SubscriptionId)).status, "active");
   red = await CouponRedemption.findByPk(red.id);
   assert.equal(red.status, "redeemed");
@@ -188,12 +164,12 @@ test("discounted checkout charges the discounted amount; the signed webhook acti
 test("a 100% code activates the plan with no payment provider involved", async () => {
   await createCoupon({ code: "FOUNDERFREE", discountType: "percent", value: 100, planCodes: ["plus"] });
   const m = await member();
-  const ordersBefore = paymobCalls.filter((c) => c.url.endsWith("/ecommerce/orders")).length;
+  const callsBefore = gw.calls.length;
   const r = await subscribe(m, { couponCode: "FOUNDERFREE" });
   assert.equal(r.status, 201);
   assert.equal(r.body.status, "active");
   assert.equal(r.body.amountEgp, 0);
-  assert.equal(paymobCalls.filter((c) => c.url.endsWith("/ecommerce/orders")).length, ordersBefore);
+  assert.equal(gw.calls.length, callsBefore, "no gateway call for a free activation");
   const sub = await Subscription.findByPk(r.body.subscriptionId);
   assert.equal(sub.provider, "coupon");
   assert.ok(sub.endsAt > new Date(Date.now() + 27 * 86400_000));
@@ -220,7 +196,7 @@ test("parallel checkouts never exceed the total limit", async () => {
   assert.ok(results.filter((r) => r.status !== 202).every((r) => r.body.error === "coupon_exhausted"));
 });
 
-test("event tickets: partial code discounts the Paymob amount; 100% code issues the ticket, within capacity", async () => {
+test("event tickets: partial code discounts the gateway amount; 100% code issues the ticket, within capacity", async () => {
   const startsAt = new Date(Date.now() + 10 * 86400_000).toISOString();
   const ev = await req("/admin/events", "POST", { title: "Promo Dinner", startsAt, capacity: 2, community: "launchpad", priceType: "paid", priceEgp: 400 }, adminCookie);
   // 40% is the cap (P-05); the name stays for history.
@@ -233,7 +209,7 @@ test("event tickets: partial code discounts the Paymob amount; 100% code issues 
   assert.equal(half.status, 202);
   assert.equal(half.body.amountEgp, 240);
   assert.equal((await PaymentAttempt.findByPk(half.body.paymentAttemptId)).amountEgp, 240);
-  await signedWebhook(half.body.paymentAttemptId, 240);
+  await gatewayPays(half.body.paymentAttemptId, 240);
   assert.equal((await req(`/events/${ev.body.id}/ticket`, "GET", undefined, a)).status, 200);
   assert.equal((await CouponRedemption.findOne({ where: { PaymentAttemptId: half.body.paymentAttemptId } })).status, "redeemed");
 

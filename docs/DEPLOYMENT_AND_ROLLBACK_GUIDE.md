@@ -22,9 +22,9 @@ The script does not run `apt-get upgrade`, change the system Node, edit other ng
 
 ## 2. Environment variable names (values stay in `/etc/usam-communities/env`)
 
-Written on first install (`:128-142`): `NODE_ENV`, `PORT`, `STAGING_INSECURE_HTTP`, `COOKIE_SECURE`, `APP_ORIGIN`, `FRONTEND_URL`, `DB_DIALECT`, `DATABASE_URL`, `EMAIL_PROVIDER`, `REQUIRE_EMAIL_VERIFICATION`, `REGISTRATION_ENABLED`, `STORAGE_DRIVER`, `MEDIA_ROOT`, `MFA_ENCRYPTION_KEY`, `REQUIRE_ADMIN_MFA`, `PAYMOB_ENABLED` (written as `false`), `WORKER_ENABLED`, `LOG_LEVEL`.
+Written on first install (`:128-142`): `NODE_ENV`, `PORT`, `STAGING_INSECURE_HTTP`, `COOKIE_SECURE`, `APP_ORIGIN`, `FRONTEND_URL`, `DB_DIALECT`, `DATABASE_URL`, `EMAIL_PROVIDER`, `REQUIRE_EMAIL_VERIFICATION`, `REGISTRATION_ENABLED`, `STORAGE_DRIVER`, `MEDIA_ROOT`, `MFA_ENCRYPTION_KEY`, `REQUIRE_ADMIN_MFA`, `PAYMENTS_ENABLED` (written as `false`), `WORKER_ENABLED`, `LOG_LEVEL`.
 
-Optional in the app: `EVENTS_ENABLED` (default off), `MIGRATE_ON_BOOT` (see section 5), `RATE_LIMIT_DISABLED` (tests only), `PAYMOB_*` names listed in `server/status.js:44`. Script options: `REPO`, `BRANCH`, `APP_PORT` (3101), `PUBLIC_PORT` (8080). Production refuses to start on an unsafe config (`server/config.js:184-210`).
+Optional in the app: `EVENTS_ENABLED` (default off), `MIGRATE_ON_BOOT` (see section 5), `RATE_LIMIT_DISABLED` (tests only), `PAYMENTS_ENABLED` and the `MPGS_*` names listed in `server/status.js`. Script options: `REPO`, `BRANCH`, `APP_PORT` (3101), `PUBLIC_PORT` (8080). Production refuses to start on an unsafe config (`server/config.js:184-210`).
 
 ## 3. Before every deploy (on the Hub, as root)
 
@@ -88,7 +88,7 @@ The app also runs `migrateUp()` at start unless `MIGRATE_ON_BOOT=false` (`server
 3. `curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/` returns 200.
 4. `systemctl is-active usam-communities` and `journalctl -u usam-communities -n 50 --no-pager` show JSON lines and no `"level":"error"`.
 5. Browser: open the landing in Arabic and English, sign in, open `/admin`. Smoke list: `docs/PRODUCTION_DEPLOYMENT_GUIDE.md:136-142`.
-6. Payments and events logging stay off: `PAYMOB_ENABLED=false` in the env file; the admin status page shows names only (`server/status.js:44`).
+6. Payments and events logging stay off: `PAYMENTS_ENABLED=false` in the env file; the admin status page shows names only (`server/status.js`).
 
 ## 7. Undo to the previous release (code only)
 
@@ -115,7 +115,7 @@ Notes:
 | Do not | Why |
 |---|---|
 | Edit `/etc/usam-communities/env` by script or print it | Secrets; the installer never regenerates it. |
-| Turn on `PAYMOB_ENABLED` or `EVENTS_ENABLED` as part of a front-end deploy | Separate owner decisions. |
+| Turn on `PAYMENTS_ENABLED` or `EVENTS_ENABLED` as part of a front-end deploy | Separate owner decisions. |
 | Add a deploy workflow under `.github/workflows/` | Deploy is a manual block. |
 | Use `deploy/rollback.sh` or `deploy/deploy.sh` on the Hub | They expect `/opt/usam-communities/current` and `releases/`, which this install does not create. |
 | Restart nginx for the other Hub sites | The script reloads only after `nginx -t` passes. |

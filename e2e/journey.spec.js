@@ -168,7 +168,7 @@ test.describe.serial("member journey through the real UI", () => {
     await expect(page.locator(".avatar-row img")).toHaveCount(0);
   });
 
-  test("pricing -> checkout: with Paymob off the UI is honest and nothing is activated", async ({ page }) => {
+  test("pricing -> checkout: with card payments off the UI is honest and nothing is activated", async ({ page }) => {
     await logIn(page, { email, password: newPassword });
     await page.goto("/checkout/plus?cycle=monthly");
     await page.getByRole("checkbox").check();

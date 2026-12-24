@@ -147,11 +147,21 @@ export const writeLimiter = createLimiter({
   key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
 });
 
-// Payment initialization: protects Paymob quota and prevents order spam.
+// Payment initialization: protects the gateway quota and prevents order spam.
 export const paymentLimiter = createLimiter({
   name: "payment",
   windowMs: 10 * MIN,
   max: num(process.env.RATE_LIMIT_PAYMENT_PER_10MIN, 20),
+  key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
+});
+
+// Return page polling and the admin reconcile button: each call makes one
+// gateway lookup. Separate bucket from checkout (the return page polls up to
+// 10 times per payment, so it must not eat the checkout allowance).
+export const paymentReturnLimiter = createLimiter({
+  name: "payment_return",
+  windowMs: 10 * MIN,
+  max: num(process.env.RATE_LIMIT_PAYMENT_RETURN_PER_10MIN, 60),
   key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
 });
 
@@ -229,4 +239,4 @@ export const eventsLimiter = createLimiter({
   key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
 });
 
-export default { createLimiter, normalizeKey, signupIpLimiter, pollVoteLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, adminUsersLimiter, adminBroadcastReadLimiter, hubContentLimiter, appealLimiter, resetLimiters };
+export default { createLimiter, normalizeKey, signupIpLimiter, pollVoteLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, paymentReturnLimiter, moderationLimiter, adminUsersLimiter, adminBroadcastReadLimiter, hubContentLimiter, appealLimiter, resetLimiters };

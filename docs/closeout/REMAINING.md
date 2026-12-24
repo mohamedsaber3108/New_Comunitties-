@@ -49,7 +49,7 @@ No feature branch is unmerged. The closeout branches from pass 1 and pass 2 are 
 |---|---|---|---|---|
 | Turn on `EVENTS_ENABLED` | owner decision | P2 | S | off on live. Migrations 0012 and 0013 are applied. Owner decides when; turn on only after the owner browser checks pass |
 | ADM-15 plan prices, ADM-16 finance, NF-09 to NF-11, NF-19 | owner decision | P2 | L | money, provider (D3), no invented prices |
-| NF-10 real Paymob checkout, SEC-12 payment security | owner decision | P2 | L | provider choice; `PAYMENTS_ENABLED` stays off |
+| NF-10 real card checkout (Bank of Alexandria MPGS, built, untested against the real gateway), SEC-12 payment security | needs the bank's test merchant | P2 | M | walkthrough in `DEPLOY.md`; `PAYMENTS_ENABLED` stays off |
 | O19-10a wallet, O19-10b points | owner decision | P3 | L | one shared service, rules |
 | O19-11c, O19-11g, AUD-11 org admin and org model | owner decision | P3 | L | org model decision |
 | ADM-17 win-back, AI-02 to AI-04, AI-07 AI agent | owner decision | P3 | L | provider, privacy, spend |

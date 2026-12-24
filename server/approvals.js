@@ -261,7 +261,12 @@ export function registerApprovalRoutes(app, deps) {
         return await undo(), fail(res, 400, "invalid_refund_amount");
       let out;
       try {
-        out = await deps.issueRefund(attempt, amount, req);
+        out = await deps.issueRefund(attempt, amount, req, {
+          reason: r.reason,
+          // Old-provider payments: only booked when the approver says the money
+          // was already returned outside this system (e.g. in that provider's dashboard).
+          refundedOutsideSystem: req.body?.refundedOutsideSystem === true,
+        });
       } catch (e) {
         logger.error("approvals.refund_failed_after_claim", { requestId: r.id, attemptId: attempt.id, error: String(e) });
         await ApprovalRequest.update({ status: "needs_review" }, { where: { id: r.id } }).catch((e2) =>
@@ -278,7 +283,7 @@ export function registerApprovalRoutes(app, deps) {
         );
         return fail(res, 502, "provider_unknown");
       }
-      if (!out.ok) return await undo(), fail(res, 502, out.error);
+      if (!out.ok) return await undo(), fail(res, out.error === "legacy_provider_attempt" ? 409 : 502, out.error);
       // Money moved. From here nothing may undo the request.
       try {
         await ApprovalRequest.update({ executedAt: new Date() }, { where: { id: r.id } });

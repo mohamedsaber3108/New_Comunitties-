@@ -10,10 +10,10 @@ React/Vite frontend and Express/Sequelize API for USAM Communities. Updated 2026
 - Roles: `member` < `moderator` < `admin` < `super_admin` (see `documentation/04-Backend/RBAC.md`). Staff sessions are shorter (30 min idle, 8 h max); a role change or suspension ends every session of that user.
 - Communities, feed with cursor paging, comments, reactions, bookmarks, follows, blocks, reports; post images (content checked by magic bytes, metadata stripped).
 - Realtime messages, read receipts and notifications over Server-Sent Events (one server process).
-- Events (free with waitlist; paid tickets need Paymob), groups, curated rooms, mentors, challenges, organizations with team roles.
+- Events (free with waitlist; paid tickets need the card gateway), groups, curated rooms, mentors, challenges, organizations with team roles.
 - Plans from the database, subscriptions, billing history, promo codes, platform analytics.
 - Admin: users, roles, plans, promo codes, CMS, feature flags, audit log, background jobs.
-- Paymob checkout, signed webhooks, refunds and reconciliation are built but off until merchant keys exist (`PAYMOB_ENABLED=false`).
+- Card payments through Bank of Alexandria's MPGS (Hosted Checkout, server-verified orders, notifications, refunds, reconciliation) are built but off until the bank's merchant details exist (`PAYMENTS_ENABLED=false`). Runbook: `DEPLOY.md`.
 - Email goes through a durable outbox; on `EMAIL_PROVIDER=console` it is only logged. S3 storage is optional; local disk by default.
 
 ## Local development
@@ -53,4 +53,4 @@ CI (`.github/workflows/check.yml`) runs a full-history secret scan, lint, both b
 | `docs/INTEGRATIONS.md` | outside systems and their state |
 | `.env.example` | every environment variable (names and safe defaults) |
 
-Nothing here has been exercised with real Paymob, SES, Google or S3 credentials.
+Nothing here has been exercised with the real MPGS gateway, SES, Google or S3 credentials.

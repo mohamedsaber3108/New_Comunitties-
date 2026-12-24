@@ -200,7 +200,7 @@ systemctl enable --now usam-backup.timer usam-health.timer
 
 log "Done. Next steps:"
 cat <<EOF
-  1. Edit $ENV_DIR/env  (DATABASE_URL, APP_ORIGIN=https://${DOMAIN}, EMAIL_*, S3_*, PAYMOB_*).
+  1. Edit $ENV_DIR/env  (DATABASE_URL, APP_ORIGIN=https://${DOMAIN}, EMAIL_*, S3_*; card payments stay off until DEPLOY.md "Bank of Alexandria card payments (MPGS)" is followed).
   2. Point DNS A record for ${DOMAIN} at this instance's Elastic IP.
   3. sudo DOMAIN=${DOMAIN} EMAIL=you@${DOMAIN} ./deploy/ssl-setup.sh
   4. As the deploy user:  ./deploy/deploy.sh <git-ref>

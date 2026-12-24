@@ -6,7 +6,7 @@ Updated 2026-11-27 to match the code on main and `docs/FINAL_PRODUCT_REPORT.md` 
 |---|---|---|
 | USAM Education, Career & Jobs, Freelancing | external links only; Jobs stays the source of truth for jobs | live links; single sign-on and data sharing not built |
 | Unified USAM sign-on | none | blocked: no provider contract |
-| Paymob (cards, refunds, reconciliation) | adapter in `server/paymob.js`, HMAC-verified webhooks, refunds, reconciliation; tested against a stub only | off until merchant keys exist (`PAYMOB_ENABLED=false`) |
+| Bank of Alexandria cards via MPGS (Hosted Checkout, refunds, reconciliation) | client in `server/mpgs.js`, routes in `server/payments.js`, secret-checked notifications plus server-side order retrieval, partial/full refunds, reconcile job; tested against a local mock gateway only | off until the bank gives merchant details (`PAYMENTS_ENABLED=false`); runbook in `DEPLOY.md` |
 | Email (SES or SMTP) | durable outbox and templates; `EMAIL_PROVIDER=console` only logs | needs a verified sender and a branded domain |
 | Google sign-in (OIDC + PKCE) | built in `server/google.js`; tested against a stub | needs an OAuth client |
 | S3 storage and off-host backups | optional driver in `server/storage.js`; local disk by default | needs a bucket and an IAM role |

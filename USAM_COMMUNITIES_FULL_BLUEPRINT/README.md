@@ -26,5 +26,5 @@ Start with 00–06 for product and commercial decisions; 09–15 for architectur
 
 ## Boundary
 
-The hosted Site is a public, device-local product experience. The EC2 package provides the shared Express/database system. Live email, SSO, Paymob checkout/webhooks, NomadAI, RDS/Redis operations and AWS production verification remain gated by credentials, contracts or infrastructure access. Documentation never upgrades those items to “built”.
+The hosted Site is a public, device-local product experience. The EC2 package provides the shared Express/database system. Live email, SSO, card checkout/notifications (the owner replaced Paymob with the Bank of Alexandria MPGS gateway; the other blueprint files still name Paymob as written before that decision), NomadAI, RDS/Redis operations and AWS production verification remain gated by credentials, contracts or infrastructure access. Documentation never upgrades those items to “built”.
 

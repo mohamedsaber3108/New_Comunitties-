@@ -11,7 +11,7 @@ export default function PaymentsPage() {
   const { L, lang } = useLang();
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
-  const state = useLoad(`/payments${query({ status, page, pageSize: 25 })}`);
+  const state = useLoad(`/payments${query(status === "flagged" ? { flagged: 1, page, pageSize: 25 } : { status, page, pageSize: 25 })}`);
   const items = state.data?.items || [];
   const what = (p) => (p.event ? p.event.title : p.plan ? (lang === "ar" ? p.plan.nameAr : p.plan.nameEn) : "—");
   return (
@@ -32,6 +32,7 @@ export default function PaymentsPage() {
                 {{ created: L("تم الإنشاء", "Created"), pending: L("قيد الانتظار", "Pending"), paid: L("مدفوع", "Paid"), failed: L("فشل", "Failed"), refunded: L("مسترد", "Refunded"), canceled: L("ملغي", "Canceled") }[s]}
               </option>
             ))}
+            <option value="flagged">{L("تحتاج مراجعة", "Needs review")}</option>
           </select>
         </label>
       </div>
@@ -65,6 +66,11 @@ export default function PaymentsPage() {
                 <td className="bill-num" data-label={L("المسترد", "Refunded")}>{fmtEgp(p.refundedAmountEgp, lang)}</td>
                 <td data-label={L("الحالة", "Status")}>
                   <Chip status={p.status} />
+                  {p.needsReview && (
+                    <small style={{ display: "block", overflowWrap: "anywhere" }}>
+                      <strong>{L("تحتاج مراجعة", "Needs review")}</strong> · {p.failureCode}
+                    </small>
+                  )}
                 </td>
                 <td data-label={L("الإيصال", "Receipt")}>
                   <a

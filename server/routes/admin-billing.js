@@ -14,7 +14,7 @@
 //   GET  /api/v1/admin/reports/revenue          admin+  by day or month, by plan, refunds, counts; format=csv&reason=...
 // Plan list, create and edit already exist in server/account.js (/admin/plans).
 // Every write is audited with before, after, ip and request id (JSON in AuditLog.details).
-// The payment provider is never called from here, so PAYMOB_ENABLED stays untouched.
+// The payment provider is never called from here, so PAYMENTS_ENABLED stays untouched.
 import { createLimiter } from "../ratelimit.js";
 import { toCsv } from "../exports.js";
 

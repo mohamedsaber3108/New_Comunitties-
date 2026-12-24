@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useDocumentMeta, metaFor } from "./seo/useDocumentMeta.js";
 import { pickText, bannerFor, legalParagraphs } from "./siteSettings.js";
 import { createRoot } from "react-dom/client";
@@ -2117,7 +2117,7 @@ function Auth({ mode = "login" }) {
     </div>
   );
 }
-function AppHeading({ eyebrow, title, description, action }) {
+function AppHeading({ eyebrow, title, description, action, headingRef }) {
   return (
     <div className="app-heading">
       <div>
@@ -2125,7 +2125,13 @@ function AppHeading({ eyebrow, title, description, action }) {
           <span className="eyebrow-line" />
           {eyebrow}
         </span>
-        <h1>{title}</h1>
+        {headingRef ? (
+          <h1 ref={headingRef} tabIndex={-1} style={{ outline: "none" }}>
+            {title}
+          </h1>
+        ) : (
+          <h1>{title}</h1>
+        )}
         {description && <p>{description}</p>}
       </div>
       {action}
@@ -3682,7 +3688,7 @@ function EventDetail() {
         "لإلغاء تذكرة مدفوعة تواصل معنا لطلب استرداد المبلغ.",
         "To cancel a paid ticket, contact us to request a refund.",
       ),
-      payment_provider_activation_required: L(
+      payments_not_enabled: L(
         "الدفع الإلكتروني غير مفعّل حاليًا. لم يتم خصم أي مبلغ.",
         "Online payment is not active right now. Nothing was charged.",
       ),
@@ -3702,7 +3708,7 @@ function EventDetail() {
         ...(!cancelling && coupon ? { body: JSON.stringify({ couponCode: coupon.code }) } : {}),
       });
       if (r.checkoutUrl) {
-        // Paid ticket: the seat is held while the member pays on Paymob.
+        // Paid ticket: the seat is held while the member pays on the bank's page.
         window.location.assign(r.checkoutUrl);
         return;
       }
@@ -7903,7 +7909,7 @@ function AdminPaymentsPanel() {
   const [status, setStatus] = useState("");
   const [refresh, setRefresh] = useState(0);
   const { data, loading, error, stale, updatedAt, reload } = useData(
-    `/admin/payments?page=${page}${status ? `&status=${status}` : ""}`,
+    `/admin/payments?page=${page}${status === "flagged" ? "&flagged=1" : status ? `&status=${status}` : ""}`,
     refresh,
   );
   async function refund(p, reason, amount) {
@@ -7930,10 +7936,10 @@ function AdminPaymentsPanel() {
       const r = await api(`/admin/payments/${p.id}/reconcile`, { method: "POST" });
       setToast(
         r.configured === false
-          ? L("Paymob غير مفعّل", "Paymob is not configured")
+          ? L("الدفع بالبطاقة غير مفعّل", "Card payments are not enabled")
           : r.found
             ? L("تمت المطابقة", "Reconciled")
-            : L("لا توجد عملية لدى Paymob", "No provider transaction found"),
+            : L("لا توجد عملية لدى البوابة", "No gateway order found"),
       );
       setRefresh((x) => x + 1);
     } catch (e) {
@@ -7951,6 +7957,7 @@ function AdminPaymentsPanel() {
           {["pending", "paid", "failed", "refunded", "canceled"].map((s) => (
             <option key={s} value={s}>{s}</option>
           ))}
+          <option value="flagged">{L("تحتاج مراجعة", "Needs review")}</option>
         </select>
       </label>
       <Loadable loading={loading} error={error} stale={stale} updatedAt={updatedAt} onRetry={reload}>
@@ -7961,6 +7968,11 @@ function AdminPaymentsPanel() {
                 {p.user?.name} · {p.plan?.nameEn} · {formatEgp(p.amountEgp, lang)}
               </strong>
               <p>{p.user?.email}</p>
+              {p.needsReview && (
+                <p role="note" style={{ overflowWrap: "anywhere" }}>
+                  <strong>{L("تحتاج مراجعة: قد يحتفظ البنك بمبلغ لم يُطبَّق. راجع البنك واستردّه عند الحاجة.", "Needs review: the bank may hold money that was not applied. Check the bank and refund if needed.")}</strong>
+                </p>
+              )}
               <small>
                 {p.status}
                 {p.failureCode ? ` · ${p.failureCode}` : ""}
@@ -9001,7 +9013,7 @@ function AdminStatusPanel() {
   const when = (iso) => (iso ? new Date(iso).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB") : "—");
   const names = {
     email: L("البريد", "Email"),
-    paymob: L("الدفع (Paymob)", "Payments (Paymob)"),
+    payments: L("الدفع بالبطاقة (MPGS)", "Card payments (MPGS)"),
     google_sign_in: L("الدخول بجوجل", "Google sign-in"),
     s3_storage: L("تخزين S3", "S3 storage"),
     staff_mfa: L("التحقق بخطوتين للطاقم", "Staff two-factor"),
@@ -11854,6 +11866,22 @@ function RouteApp() {
         }
       />
       <Route
+        path="/pay/return"
+        element={
+          <Protected>
+            <PayReturnPage />
+          </Protected>
+        }
+      />
+      <Route
+        path="/pay/:attemptId"
+        element={
+          <Protected>
+            <PayPage />
+          </Protected>
+        }
+      />
+      <Route
         path="/saved"
         element={
           <Protected>
@@ -13469,8 +13497,8 @@ function PricingPage() {
           <strong>{L("دفع آمن خارج المنصة", "Hosted secure payment")}</strong>
           <p>
             {L(
-              "عند التفعيل التجاري سينتقل الدفع إلى Paymob؛ لا نخزن بيانات البطاقات.",
-              "When live billing is enabled, payment is handled by Paymob; card data is never stored here.",
+              "عند التفعيل التجاري سيتم الدفع عبر بوابة بنك الإسكندرية؛ لا نخزن بيانات البطاقات.",
+              "When live billing is enabled, payment is handled by Bank of Alexandria's payment gateway; card data is never stored here.",
             )}
           </p>
         </div>
@@ -13622,7 +13650,7 @@ function CheckoutPage() {
       // page. Nothing is activated here; only the server (after a verified
       // provider callback) can activate a paid plan.
       if (result.status === "pending_payment" && result.checkout?.checkoutUrl) {
-        window.location.assign(result.checkout.checkoutUrl);
+        navigate(result.checkout.checkoutUrl);
         return;
       }
       if (result.status === "pending_payment") {
@@ -13731,8 +13759,8 @@ function CheckoutPage() {
           <p>
             {amount
               ? L(
-                  "ستنتقل إلى صفحة دفع آمنة لدى Paymob. لا نطلب ولا نخزن بيانات بطاقتك، ولا تُفعَّل العضوية إلا بعد تأكيد الدفع من المزود.",
-                  "You'll be taken to Paymob's secure payment page. We never see or store your card, and membership activates only after the provider confirms payment.",
+                  "ستنتقل إلى صفحة دفع آمنة لدى بنك الإسكندرية. لا نطلب ولا نخزن بيانات بطاقتك، ولا تُفعَّل العضوية إلا بعد تأكيد الدفع من البنك.",
+                  "You'll be taken to Bank of Alexandria's secure payment page. We never see or store your card, and membership activates only after the bank confirms payment.",
                 )
               : L(
                   "يمكنك استخدام الخطة المجانية فورًا والانتقال لخطة أخرى لاحقًا.",
@@ -13783,6 +13811,242 @@ function CheckoutPage() {
   );
 }
 
+// Loads the bank gateway's Checkout.js. Called only from the pay page, only
+// after OUR server created a session, and only with the script URL the server
+// returned (the gateway host the CSP allows). No card field exists in our own
+// pages: the card is typed on the bank's page.
+function loadGatewayScript(src) {
+  return new Promise((resolve, reject) => {
+    if (window.Checkout) return resolve();
+    if (!/^https?:\/\//.test(String(src))) return reject(new Error("gateway_script_failed"));
+    const s = document.createElement("script");
+    s.src = src;
+    s.async = true;
+    s.onload = () => (window.Checkout ? resolve() : reject(new Error("gateway_script_failed")));
+    s.onerror = () => reject(new Error("gateway_script_failed"));
+    document.head.appendChild(s);
+  });
+}
+
+// /pay/:attemptId. Creates the gateway session through OUR server, then hands
+// the browser to the bank's secure page (Hosted Checkout).
+// A payment id is always a UUID. Anything else (for example "../../x" in a
+// crafted link) is refused before any API call is made.
+const PAY_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function PayPage() {
+  const { attemptId } = useParams(),
+    [, L] = useText(),
+    [state, setState] = useState("starting"),
+    started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    if (!PAY_ID_RE.test(String(attemptId || ""))) {
+      setState("not_found");
+      return;
+    }
+    (async () => {
+      try {
+        const r = await api(`/payments/checkout/${encodeURIComponent(attemptId)}`, { method: "POST" });
+        if (r.configured === false) return setState("not_enabled");
+        await loadGatewayScript(r.scriptUrl);
+        window.Checkout.configure({
+          session: { id: r.sessionId },
+          ...(r.successIndicator ? { merchant: r.merchant } : {}),
+        });
+        setState("ready");
+        window.Checkout.showPaymentPage();
+      } catch (e) {
+        setState(
+          e.message === "payment_not_pending"
+            ? "not_pending"
+            : e.message === "seat_hold_expired"
+              ? "expired"
+              : e.message === "gateway_script_failed"
+                ? "script"
+                : e.message === "payment_attempt_not_found"
+                  ? "not_found"
+                  : "error",
+        );
+      }
+    })();
+  }, [attemptId]);
+  const text = {
+    starting: L("نجهّز صفحة الدفع الآمنة…", "Preparing the secure payment page…"),
+    ready: L(
+      "سننقلك الآن إلى صفحة الدفع الآمنة لدى بنك الإسكندرية. لا تُدخل بيانات البطاقة إلا هناك.",
+      "Taking you to Bank of Alexandria's secure payment page. Enter card details only there.",
+    ),
+    not_enabled: L(
+      "الدفع الإلكتروني غير مفعّل حاليًا. لم يتم خصم أي مبلغ.",
+      "Online payment is not active right now. Nothing was charged.",
+    ),
+    not_pending: L(
+      "هذا الطلب لم يعد بانتظار الدفع. راجع صفحة الفوترة.",
+      "This request is no longer waiting for payment. Check your billing page.",
+    ),
+    expired: L("انتهت مهلة حجز المقعد. ابدأ التسجيل من جديد.", "The seat hold expired. Please start the registration again."),
+    script: L(
+      "تعذّر تحميل صفحة الدفع من البنك. جرّب مرة أخرى بعد قليل.",
+      "Could not load the bank's payment page. Please try again shortly.",
+    ),
+    not_found: L("لم نجد طلب الدفع هذا.", "We could not find this payment request."),
+    error: L("تعذّر فتح صفحة الدفع، حاول مرة أخرى.", "Could not open the payment page, please try again."),
+  }[state];
+  const bad = ["script", "error", "expired", "not_found"].includes(state);
+  return (
+    <div className="billing-page">
+      <AppHeading
+        eyebrow={L("الدفع", "PAYMENT")}
+        title={L("الدفع الآمن بالبطاقة", "Secure card payment")}
+        description={L("لا نطلب ولا نخزن بيانات بطاقتك داخل هذا الموقع.", "We never ask for or store your card details on this site.")}
+      />
+      <div className="billing-card">
+        <div className="billing-alert" role={bad ? "alert" : "status"} data-pay-state={state}>
+          <Info size={19} />
+          <p style={{ overflowWrap: "anywhere" }}>{text}</p>
+        </div>
+        <div className="checkout-links">
+          {state === "ready" && (
+            <button className="button button-accent" onClick={() => window.Checkout?.showPaymentPage()}>
+              {L("افتح صفحة الدفع", "Open the payment page")}
+            </button>
+          )}
+          {bad && state !== "expired" && state !== "not_found" && (
+            <button className="button button-accent" onClick={() => window.location.reload()}>
+              {L("حاول مرة أخرى", "Try again")}
+            </button>
+          )}
+          <Link className="button button-outline" to="/billing">
+            {L("الفوترة", "Billing")}
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// /pay/return?attempt=<id>. The bank sends the browser back here. The URL says
+// nothing we trust: the server retrieves the order from the gateway and tells
+// us the real state. While it is still pending we ask again for about 30 s.
+function PayReturnPage() {
+  const q = new URLSearchParams(useLocation().search),
+    attemptId = q.get("attempt") || "",
+    validId = PAY_ID_RE.test(attemptId),
+    cancelledHint = q.get("cancelled") === "1",
+    [, L] = useText(),
+    [res, setRes] = useState(null),
+    [failed, setFailed] = useState(false),
+    headingRef = useRef(null);
+  useEffect(() => {
+    if (!validId) return;
+    let stop = false,
+      tries = 0,
+      timer;
+    const run = async () => {
+      try {
+        const r = await api(`/payments/mpgs/return/${encodeURIComponent(attemptId)}`, { method: "POST" });
+        if (stop) return;
+        setRes(r);
+        // The URL (including ?cancelled=1) proves nothing: keep asking the
+        // server while the bank has not given a final answer.
+        if (r.state === "pending" && r.configured !== false && r.status !== "canceled" && ++tries < 10) timer = setTimeout(run, 3000);
+      } catch {
+        if (!stop) setFailed(true);
+      }
+    };
+    run();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [attemptId, validId]);
+  let kind = "checking";
+  if (attemptId && !validId) kind = "not_found";
+  else if (!attemptId || failed) kind = "error";
+  else if (res?.configured === false) kind = "not_enabled";
+  else if (res)
+    kind =
+      res.state === "paid"
+        ? "success"
+        : res.state === "mismatch"
+          ? "review"
+          : res.state === "failed" || res.status === "canceled"
+            ? cancelledHint || res.status === "canceled"
+              ? "cancelled"
+              : "failure"
+            : cancelledHint
+              ? "cancel_check"
+              : "pending";
+  // Move focus to the result heading whenever the state changes, so a screen
+  // reader user hears the outcome and keyboard users start from it.
+  useEffect(() => {
+    if (kind !== "checking") headingRef.current?.focus();
+  }, [kind]);
+  const copy = {
+    checking: [L("نتأكد من الدفع…", "Confirming your payment…"), L("لحظات ونعرض لك النتيجة.", "One moment while we check with the bank.")],
+    success: [L("تم الدفع بنجاح", "Payment successful"), L("تم تأكيد الدفع من البنك وتفعيل طلبك.", "The bank confirmed your payment and your request is active.")],
+    failure: [L("لم تتم عملية الدفع", "Payment was not completed"), L("رفض البنك العملية ولم يُخصم أي مبلغ. يمكنك المحاولة ببطاقة أخرى.", "The bank declined the payment and nothing was charged. You can try another card.")],
+    cancelled: [L("أُلغيت عملية الدفع", "Payment cancelled"), L("أكّد البنك أنه لم يتم خصم أي مبلغ. يمكنك البدء من جديد في أي وقت.", "The bank confirmed that nothing was charged. You can start again any time.")],
+    cancel_check: [L("نتأكد من حالة الدفع", "Checking your payment"), L("غادرتَ صفحة البنك. نتأكد من البنك إن كان قد تم أي خصم، وتتحدّث هذه الصفحة تلقائيًا.", "You left the bank's page. We are checking with the bank whether anything was charged. This page updates by itself.")],
+    not_found: [L("لم نجد طلب الدفع", "Payment request not found"), L("رابط الدفع غير صالح. راجع صفحة الفوترة لمعرفة حالة طلبك.", "This payment link is not valid. Check your billing page for the status of your request.")],
+    pending: [L("الدفع قيد التأكيد", "Payment is being confirmed"), L("لم يصلنا تأكيد البنك بعد. ستتفعّل عضويتك تلقائيًا فور وصوله، ولا حاجة لإعادة الدفع.", "We have not received the bank's confirmation yet. Your request activates automatically once it arrives; do not pay again.")],
+    review: [L("الدفع تحت المراجعة", "Payment under review"), L("تعذّر التحقق من الدفع تلقائيًا. إن خُصم مبلغ من بطاقتك فتواصل مع الدعم وزوّدنا برقم المرجع أدناه.", "We could not verify this payment automatically. If money left your card, contact support with the reference below.")],
+    not_enabled: [L("الدفع غير مفعّل", "Payments are not enabled"), L("الدفع الإلكتروني غير مفعّل حاليًا. لم يتم خصم أي مبلغ.", "Online payment is not active right now. Nothing was charged.")],
+    error: [L("تعذّر عرض النتيجة", "Could not show the result"), L("راجع صفحة الفوترة لمعرفة حالة طلبك.", "Check your billing page for the status of your request.")],
+  }[kind];
+  const done = res?.status === "paid" || res?.status === "refunded";
+  // Only while we do not know yet whether the member paid and the page does not
+  // say "do not pay again": going back to the bank page is safe (same order).
+  const retryable = kind === "cancel_check" && validId;
+  return (
+    <div className="billing-page">
+      <AppHeading eyebrow={L("الدفع", "PAYMENT")} title={copy[0]} description={copy[1]} headingRef={headingRef} />
+      <div className="billing-card">
+        <div
+          className="billing-alert"
+          role={["failure", "review", "error", "not_found"].includes(kind) ? "alert" : "status"}
+          data-pay-result={kind}
+        >
+          {kind === "success" ? <BadgeCheck size={19} /> : <Info size={19} />}
+          <p style={{ overflowWrap: "anywhere" }}>
+            {copy[1]}
+            {validId && (
+              <>
+                <br />
+                <small>
+                  {L("رقم المرجع", "Reference")}: <bdi>{attemptId}</bdi>
+                </small>
+              </>
+            )}
+          </p>
+        </div>
+        <div className="checkout-links">
+          {done && res?.kind === "event" && res.eventId ? (
+            <Link className="button button-accent" to={`/events/${res.eventId}`}>
+              {L("عرض التذكرة", "View your ticket")}
+            </Link>
+          ) : (
+            <Link className="button button-accent" to="/billing">
+              {L("الفوترة", "Billing")}
+            </Link>
+          )}
+          {retryable && (
+            <Link className="button button-outline" to={`/pay/${attemptId}`}>
+              {L("العودة إلى صفحة الدفع", "Return to the payment page")}
+            </Link>
+          )}
+          {(kind === "failure" || kind === "cancelled") && (
+            <Link className="button button-outline" to="/pricing">
+              {L("حاول مرة أخرى", "Try again")}
+            </Link>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function BillingPage() {
   const { lang, setToast } = useApp(),
     [t, L] = useText(),
@@ -13791,11 +14055,12 @@ function BillingPage() {
     history = useData("/payments/mine", refresh),
     [busy, setBusy] = useState(false),
     [resuming, setResuming] = useState(false),
+    navigate = useNavigate(),
     returnedFromPayment =
       new URLSearchParams(useLocation().search).get("payment") === "return";
-  // After Paymob redirects back, the URL says nothing we can trust. Poll OUR
-  // server (which only changes state after a signature-verified webhook) for
-  // up to ~1 minute until the subscription flips from pending to active.
+  // After the bank redirects back, the URL says nothing we can trust. Poll OUR
+  // server (which only changes state after it retrieved the order from the
+  // gateway) for up to ~1 minute until the subscription flips to active.
   useEffect(() => {
     if (!returnedFromPayment || data?.subscription?.status !== "pending_payment")
       return;
@@ -13837,15 +14102,14 @@ function BillingPage() {
         (p) => ["created", "pending"].includes(p.status),
       )?.id;
       if (!attemptId) throw new Error("payment_attempt_not_found");
-      const r = await api(`/payments/checkout/${attemptId}`, { method: "POST" });
-      if (r.checkoutUrl) window.location.assign(r.checkoutUrl);
-      else
+      if (!data?.paymentsConfigured)
         setToast(
           L(
             "الدفع الإلكتروني غير مفعّل بعد.",
             "Online payment is not active yet.",
           ),
         );
+      else navigate(`/pay/${attemptId}`);
     } catch (e) {
       setToast(t.error);
     } finally {
@@ -13918,8 +14182,8 @@ function BillingPage() {
                 <p>
                   {returnedFromPayment
                     ? L(
-                        "نتأكد من الدفع مع Paymob… ستتفعّل عضويتك تلقائيًا فور التأكيد.",
-                        "Confirming your payment with Paymob… your membership activates automatically once confirmed.",
+                        "نتأكد من الدفع مع البنك… ستتفعّل عضويتك تلقائيًا فور التأكيد.",
+                        "Confirming your payment with the bank… your membership activates automatically once confirmed.",
                       )
                     : data.paymentsConfigured
                       ? L(

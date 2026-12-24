@@ -14,7 +14,7 @@ Tick each line, or write "n/a" with a reason.
 - [ ] `npm run docs:api` matches when a route is added or changed
 - [ ] Real data only: no fake, sample or static numbers on screen
 - [ ] No secrets in code, logs or the PR; new settings go in `.env.example` with no value
-- [ ] Payments stay behind `PAYMOB_ENABLED` (off by default)
+- [ ] Payments stay behind `PAYMENTS_ENABLED` (off by default)
 - [ ] Admin or staff action: role checked on the server and written to the audit log
 - [ ] Migration: has a down step, and is listed in `.usam-ops/plan/DEPLOY_BATCH.md` (ops plan, kept outside git) with the run order
 - [ ] No runtime or framework version change (node, vite, react, sequelize); if one is needed, say so here
