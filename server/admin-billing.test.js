@@ -150,16 +150,18 @@ test("plan create and edit are audited with before/after", async () => {
 });
 
 test("comp: free plan acts at once, a PAID plan needs a different super_admin", async () => {
-  await mkPlan("comp-free", { monthlyEgp: 0, yearlyEgp: 0 });
+  await mkPlan("comp-unpriced", { monthlyEgp: 0, yearlyEgp: 0 });
+  // The free plan is the seeded one (code "free"); a 0-priced plan with another code has NO price.
+  assert.equal((await A("/admin/subscriptions/comp", "POST", { userId: ids.member, planCode: "comp-unpriced", reason: REASON })).body.error, "price_not_set");
   const paid = await mkPlan("comp-paid", { monthlyEgp: 200, yearlyEgp: 2000 });
   const body = (planCode, extra = {}) => ({ userId: ids.member, planCode, reason: REASON, ...extra });
 
-  assert.equal((await A("/admin/subscriptions/comp", "POST", { ...body("comp-free"), reason: "short" })).status, 400);
+  assert.equal((await A("/admin/subscriptions/comp", "POST", { ...body("free"), reason: "short" })).status, 400);
   assert.equal((await A("/admin/subscriptions/comp", "POST", body("nope"))).status, 400);
-  assert.equal((await A("/admin/subscriptions/comp", "POST", { ...body("comp-free"), userId: NO_ROW })).status, 404);
-  assert.equal((await A("/admin/subscriptions/comp", "POST", { ...body("comp-free"), months: 99 })).status, 400);
+  assert.equal((await A("/admin/subscriptions/comp", "POST", { ...body("free"), userId: NO_ROW })).status, 404);
+  assert.equal((await A("/admin/subscriptions/comp", "POST", { ...body("free"), months: 99 })).status, 400);
 
-  const f = await A("/admin/subscriptions/comp", "POST", body("comp-free"));
+  const f = await A("/admin/subscriptions/comp", "POST", body("free"));
   assert.equal(f.status, 201);
   const fs1 = await Subscription.findByPk(f.body.id);
   assert.equal(fs1.status, "free");
@@ -381,4 +383,29 @@ test("CSV: needs a reason, strips formula starts, is audited with the reason", a
   assert.equal(rev.status, 200);
   assert.ok((await rev.text()).startsWith("section,key,grossEgp"));
   assert.equal(JSON.parse((await lastAudit("export_revenue")).details).reason, REASON);
+});
+
+test("receipts are bilingual: Arabic RTL page with an English line for every label, LTR English lines, print CSS, never cached", async () => {
+  const m = await User.findOne({ where: { email: "bill-member@example.test" } });
+  const memberCookie = (await req("/auth/login", "POST", { email: "bill-member@example.test", password: "abcdef1234" })).cookie;
+  const plan = await mkPlan("rcpt-b", { nameEn: "Gold B", nameAr: "ذهبي ب" });
+  const sub = await mkSub(m.id, plan);
+  const pay = await mkPay(m.id, sub, { amountEgp: 300, refundedAmountEgp: 100, status: "refunded" });
+  for (const [cookie, path] of [[cookies.admin, `/admin/payments/${pay.id}/receipt.html`], [memberCookie, `/payments/${pay.id}/receipt.html`]]) {
+    const r = await raw(path, "GET", undefined, cookie);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+    assert.match(r.headers.get("content-type"), /charset=utf-8/);
+    const html = await r.text();
+    for (const [ar, en] of [["رقم الإيصال", "Receipt no."], ["التاريخ", "Date"], ["العضو", "Member"], ["المبلغ", "Amount"], ["المبلغ المسترد", "Refunded"], ["الصافي", "Net"], ["الحالة", "Status"]]) {
+      assert.ok(html.includes(ar), `Arabic label ${ar}`);
+      assert.ok(html.includes(en), `English label ${en}`);
+    }
+    assert.match(html, /\.en\{[^}]*direction:ltr/, "English lines are left-to-right inside the RTL page");
+    assert.match(html, /<meta charset="utf-8">/);
+    assert.match(html, /@page\{margin/);
+    assert.ok(html.includes("300 EGP") && html.includes("100 EGP") && html.includes("200 EGP"), "amount, refunded, net");
+    assert.ok(html.includes("Gold B") && html.includes("ذهبي ب"));
+  }
+  assert.equal((await raw(`/admin/payments/${pay.id}/receipt.html`, "GET", undefined, memberCookie)).status, 403, "a member cannot open the admin receipt");
 });

@@ -21,3 +21,9 @@
 @media (max-width: 640px) {
   .ops-row > label, .ops-row button { flex: 1 1 100%; }
 }
+
+/* Payment gateway page: label / value pairs that wrap inside the card. */
+.gw-kv { display: grid; grid-template-columns: minmax(0, 14rem) minmax(0, 1fr); gap: 6px var(--space-3, 12px); margin: 0; }
+.gw-kv dt { color: var(--muted); font-size: 13px; }
+.gw-kv dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .gw-kv { grid-template-columns: minmax(0, 1fr); } .gw-kv dd { margin-block-end: 6px; } }

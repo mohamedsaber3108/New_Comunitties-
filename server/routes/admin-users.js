@@ -30,6 +30,7 @@ import crypto from "node:crypto";
 import { Membership, UserNote, Post } from "../db.js";
 import { config } from "../config.js";
 import { adminUsersLimiter } from "../ratelimit.js";
+import { isFreePlan, isListed } from "../plan-pricing.js";
 import { hashPassword, issueVerificationToken, VERIFY_TTL_MS, RESET_TTL_MS } from "../security.js";
 
 export const INVITE_TTL_MS = VERIFY_TTL_MS; // 24 h
@@ -214,6 +215,7 @@ export function registerAdminUserRoutes(app, deps) {
       if (tags.length !== tagIds.length) return fail(res, 400, "unknown_tag");
       const plan = b.plan ? await Plan.findOne({ where: { code: b.plan, active: true } }) : null;
       if (b.plan && !plan) return fail(res, 400, "unknown_plan");
+      if (plan && !isListed(plan)) return fail(res, 400, "price_not_set");
       if (await User.findOne({ where: { email }, attributes: ["id"] })) return fail(res, 409, "email_taken");
       if (await User.findOne({ where: { username }, attributes: ["id"] })) return fail(res, 409, "username_taken");
 
@@ -237,7 +239,7 @@ export function registerAdminUserRoutes(app, deps) {
           if (plan)
             await Subscription.create(
               {
-                UserId: u.id, PlanId: plan.id, billingCycle: "monthly", status: plan.monthlyEgp === 0 ? "free" : "active",
+                UserId: u.id, PlanId: plan.id, billingCycle: "monthly", status: isFreePlan(plan) ? "free" : "active",
                 amountEgp: 0, provider: "admin", startsAt: new Date(),
               },
               { transaction },

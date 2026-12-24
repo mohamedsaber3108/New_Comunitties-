@@ -119,6 +119,17 @@ export function CheckoutPage() {
         error={error || (!loading && !plan ? "not_found" : null)}
       />
     );
+  // No price set for this plan or cycle: never show it as free. (The server refuses it too.)
+  if ((cycle === "yearly" ? plan.yearlyAvailable : plan.monthlyAvailable) === false)
+    return (
+      <Empty
+        icon={CreditCard}
+        title={L("هذه الخطة غير متاحة بهذه الدورة", "This plan is not available for this billing cycle")}
+        body={L("لم يُحدد سعر لهذه الدورة بعد. اختر خطة أخرى.", "No price has been set for this cycle yet. Choose another plan.")}
+        action={L("عرض الخطط", "View plans")}
+        href="/pricing"
+      />
+    );
   const listAmount = cycle === "yearly" ? plan.yearlyEgp : plan.monthlyEgp;
   const amount = coupon ? coupon.finalEgp : listAmount;
   return (

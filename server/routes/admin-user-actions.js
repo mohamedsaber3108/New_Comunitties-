@@ -31,6 +31,7 @@ import express from "express";
 import { Membership } from "../db.js";
 import { config } from "../config.js";
 import { adminUsersLimiter } from "../ratelimit.js";
+import { isFreePlan, isListed } from "../plan-pricing.js";
 import { SESSION_COOKIE, cookieOptions, hashPassword, issueVerificationToken, sha256 } from "../security.js";
 import { INVITE_TTL_MS, ROLE_LIST, PERSONAS, LANGUAGES, maskEmail, maskPhone } from "./admin-users.js";
 
@@ -445,7 +446,8 @@ export function registerAdminUserActionRoutes(app, deps) {
         plan = typeof b.plan === "string" ? await Plan.findOne({ where: { code: b.plan, active: true } }) : null;
         if (!plan) return fail(res, 400, "unknown_plan");
         // A paid plan given for free is a comp and needs its own approval (admin billing).
-        if (plan.monthlyEgp !== 0) return fail(res, 400, "paid_plan_requires_comp_approval");
+        if (!isListed(plan)) return fail(res, 400, "price_not_set");
+        if (!isFreePlan(plan)) return fail(res, 400, "paid_plan_requires_comp_approval");
         params.plan = plan.code;
       }
       const targets = await User.findAll({ where: { id: { [Op.in]: ids } } });
@@ -558,7 +560,8 @@ export function registerAdminUserActionRoutes(app, deps) {
       if (o.plan) {
         plan = plans.get(o.plan) || null;
         if (!plan) errors.push("unknown_plan");
-        else if (plan.monthlyEgp !== 0) errors.push("paid_plan_not_allowed");
+        else if (!isListed(plan)) errors.push("price_not_set");
+        else if (!isFreePlan(plan)) errors.push("paid_plan_not_allowed");
       }
       return {
         row: i + 2, ok: !errors.length, errors, email: email || o.email.slice(0, 254),

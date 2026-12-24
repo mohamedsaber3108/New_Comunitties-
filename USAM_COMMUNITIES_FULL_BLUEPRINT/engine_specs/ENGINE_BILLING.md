@@ -6,7 +6,7 @@
 **Status:** CURRENT + TARGET
 
 - **Classification:** Required now
-- **Current/target:** plans/subscriptions/attempts/admin activation; Paymob gated.
+- **Current/target:** plans/subscriptions/attempts/admin activation; the payment gateway gated.
 - **Contract:** versioned REST, explicit data ownership and server-side authorization.
 - **Failure behavior:** fail closed for invalid permissions/payment/provider state; retry only idempotent operations; expose an actionable operator state.
 - **Observability:** success/failure/latency/authorization metrics without message bodies, secrets or raw payment data.

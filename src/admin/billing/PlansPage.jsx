@@ -7,7 +7,7 @@ import { Dialog } from "../../ui.jsx";
 import { billingApi, errorText, fmtEgp, post } from "./api.js";
 import { ActionDialog, BillingPage, Chip, Loadable, Notice, useLang, useLoad } from "./shared.jsx";
 
-const blank = { code: "", nameAr: "", nameEn: "", audience: "individual", monthlyEgp: 0, yearlyEgp: 0, descriptionAr: "", descriptionEn: "", featuresAr: "", featuresEn: "", featured: false };
+const blank = { code: "", nameAr: "", nameEn: "", audience: "individual", monthlyEgp: "", yearlyEgp: "", descriptionAr: "", descriptionEn: "", featuresAr: "", featuresEn: "", featured: false };
 const lines = (s) => s.split("\n").map((x) => x.trim()).filter(Boolean);
 
 function PlanForm({ plan, onClose, onSaved }) {
@@ -15,7 +15,14 @@ function PlanForm({ plan, onClose, onSaved }) {
   const editing = !!plan;
   const [f, setF] = useState(
     editing
-      ? { ...plan, featuresAr: (plan.featuresAr || []).join("\n"), featuresEn: (plan.featuresEn || []).join("\n") }
+      ? {
+          ...plan,
+          // "Price not set" is an empty field (0 on a plan that is not the free plan), never a 0.
+          monthlyEgp: plan.isFree || plan.monthlyEgp > 0 ? plan.monthlyEgp : "",
+          yearlyEgp: plan.isFree || plan.yearlyEgp > 0 ? plan.yearlyEgp : "",
+          featuresAr: (plan.featuresAr || []).join("\n"),
+          featuresEn: (plan.featuresEn || []).join("\n"),
+        }
       : blank,
   );
   const [busy, setBusy] = useState(false);
@@ -73,13 +80,19 @@ function PlanForm({ plan, onClose, onSaved }) {
         <div className="bill-row">
           <label>
             {L("السعر الشهري (جنيه)", "Monthly price (EGP)")}
-            <input type="number" min="0" dir="ltr" value={f.monthlyEgp} onChange={set("monthlyEgp")} required />
+            <input type="number" min="0" dir="ltr" value={f.monthlyEgp} onChange={set("monthlyEgp")} aria-describedby="plan-price-hint" />
           </label>
           <label>
             {L("السعر السنوي (جنيه)", "Yearly price (EGP)")}
-            <input type="number" min="0" dir="ltr" value={f.yearlyEgp} onChange={set("yearlyEgp")} required />
+            <input type="number" min="0" dir="ltr" value={f.yearlyEgp} onChange={set("yearlyEgp")} aria-describedby="plan-price-hint" />
           </label>
         </div>
+        <p className="bill-note" id="plan-price-hint">
+          {L(
+            "اترك السعر فارغًا إذا لم يُحدد بعد. الخطة بلا سعر تبقى مخفية عن الموقع ولا يمكن شراؤها. الخطة المجانية فقط (الرمز free) تظهر بسعر صفر.",
+            "Leave a price empty if it is not set yet. A plan with no price stays hidden from the site and cannot be bought. Only the free plan (code free) shows at zero.",
+          )}
+        </p>
         <label>
           {L("الوصف بالعربية", "Description (Arabic)")}
           <textarea rows={2} dir="rtl" maxLength={2000} value={f.descriptionAr} onChange={set("descriptionAr")} />
@@ -162,10 +175,19 @@ export default function PlansPage() {
                 <td data-label={L("الخطة", "Plan")}>
                   <strong>{name(p)}</strong> <small dir="ltr">({p.code})</small>
                 </td>
-                <td className="bill-num" data-label={L("شهري", "Monthly")}>{fmtEgp(p.monthlyEgp, lang)}</td>
-                <td className="bill-num" data-label={L("سنوي", "Yearly")}>{fmtEgp(p.yearlyEgp, lang)}</td>
+                <td className="bill-num" data-label={L("شهري", "Monthly")}>
+                  {p.monthlyAvailable ? fmtEgp(p.monthlyEgp, lang) : <span className="bill-unset">{L("غير محدد", "Not set")}</span>}
+                </td>
+                <td className="bill-num" data-label={L("سنوي", "Yearly")}>
+                  {p.yearlyAvailable ? fmtEgp(p.yearlyEgp, lang) : <span className="bill-unset">{L("غير محدد", "Not set")}</span>}
+                </td>
                 <td data-label={L("الحالة", "Status")}>
                   <Chip status={p.active ? "active" : "archived"} />
+                  {!p.priceSet && (
+                    <small style={{ display: "block" }}>
+                      <span className="bill-chip bill-chip-failed">{L("بلا سعر: مخفية عن الموقع", "No price - hidden from the site")}</span>
+                    </small>
+                  )}
                 </td>
                 <td data-label={L("إجراءات", "Actions")}>
                   <div className="bill-cell-actions">

@@ -20,5 +20,5 @@
 - Currency is EGP and primary market is Egypt.
 - Annual plans charge the equivalent of ten months.
 - Prices are launch experiments reviewed after real activation/retention data.
-- Paymob merchant enablement is a release dependency, not assumed.
+- the payment gateway merchant enablement is a release dependency, not assumed.
 

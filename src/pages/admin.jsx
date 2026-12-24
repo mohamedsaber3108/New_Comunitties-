@@ -3036,6 +3036,7 @@ function adminNavGroups(L, t) {
         ["plans", L("الخطط", "Plans")],
         ["coupons", L("أكواد الخصم", "Promo codes")],
         ["revenue", L("الإيرادات", "Revenue")],
+        ["gateway", L("بوابة الدفع", "Payment gateway")],
       ],
     ],
     [

@@ -36,7 +36,7 @@ Browser (React 19 SPA, AR/EN, RTL/LTR, light/dark)
                                              │  PostgreSQL 16 (local) · media on disk           │
                                              │  daily pg_dump (14 kept) · backup before deploy  │
                                              └───────────────────────────────────────────────────┘
-External (optional, credential-gated): Paymob · AWS SES/SMTP · AWS S3 · Google OIDC
+External (optional, credential-gated): the payment gateway · AWS SES/SMTP · AWS S3 · Google OIDC
 ```
 
 * **Monolith by design.** One Node process serves API + SPA. Feature areas live in modules
@@ -92,13 +92,13 @@ offering from `src/hub-content.js`; joining happens through real, database-backe
 | Communities, feed (cursor paging), comments, reactions, bookmarks, reports | Built, Tested, Live | |
 | Post images | Built, Tested, Live | magic-byte check, EXIF/GPS stripped, max 4, orphan cleanup |
 | Realtime messages, read receipts, notifications (SSE) | Built, Tested, Live | Nginx unbuffered stream verified |
-| Events: free (waitlist) + paid tickets, admin cancel with refunds | Built, Tested; payment leg **needs Paymob** | seat hold 30 min |
+| Events: free (waitlist) + paid tickets, admin cancel with refunds | Built, Tested; payment leg **needs the payment gateway** | seat hold 30 min |
 | Groups, curated rooms (apply/accept/check-in/feedback), mentors, challenges | Built, Tested, Live | |
 | Organizations: submit/approve, team admins, roles, leave, analytics | Built, Tested, Live | |
 | Plans (DB-driven pricing), subscriptions, billing history | Built, Tested, Live | |
-| **Promo codes / coupons** | Built, Tested, Live (100% codes); partial codes **need Paymob** | see §6 |
+| **Promo codes / coupons** | Built, Tested, Live (100% codes); partial codes **need the payment gateway** | see §6 |
 | **Platform analytics + segments + funnel + CSV** | Built, Tested, Live | real counts only |
-| Paymob checkout, HMAC webhook, refunds, reconciliation | Built, Tested against a stub | **Needs external setup** |
+| the payment gateway checkout, HMAC webhook, refunds, reconciliation | Built, Tested against a stub | **Needs external setup** |
 | Email (SES/SMTP) via durable outbox | Built, Tested against a stub | **Needs external setup**; console transport today |
 | Google sign-in (OIDC + PKCE) | Built, Tested against a stub | **Needs external setup** (OAuth client) |
 | S3 storage | Built, Tested against a stub | **Needs external setup**; local disk today |
@@ -139,7 +139,7 @@ Summary (details and evidence in `SECURITY_AUDIT.md`):
 * All input cleaned/validated; parameterised queries; malformed UUIDs → 404, never 500; a fuzz
   sweep posts junk to every route and asserts no 5xx.
 * Passwords bcrypt (cost 12); two-factor secrets AES-256-GCM; recovery codes hashed; tokens hashed.
-* Prices, discounts and amounts are always computed on the server; Paymob webhooks are HMAC
+* Prices, discounts and amounts are always computed on the server; the payment gateway webhooks are HMAC
   verified and amount/currency checked; refunded payments can never re-activate.
 * Ownership checks on every member resource; public event JSON never exposes attendees or ticket codes.
 * Secrets live in `/etc/usam-communities/env` (root:usam 0640), never in the repository.
@@ -161,7 +161,7 @@ penetration test before a large public launch.
   checkouts cannot over-redeem (tested with 6 concurrent buyers on a 2-use code, on SQLite and
   PostgreSQL). An abandoned/failed checkout releases its use automatically.
 * A 100% code activates the plan / issues the ticket immediately with **no payment provider**,
-  so it works today. A partial code needs Paymob to collect the remainder.
+  so it works today. A partial code needs the payment gateway to collect the remainder.
 * Once a code has been used, its code and value are locked (past receipts stay true); limits,
   dates and on/off remain editable.
 
@@ -200,7 +200,7 @@ live third-party services (§9).
 
 | Needs | Unblocks | Owner action |
 |---|---|---|
-| Paymob merchant account (API key, secret/public keys, integration id, iframe id, HMAC) | real card payments for plans, paid tickets, partial promo codes, refunds | create the account and send the keys; set the callback URLs from `PRODUCTION_DEPLOYMENT_GUIDE.md` §8 |
+| the payment gateway merchant account (API key, secret/public keys, integration id, iframe id, HMAC) | real card payments for plans, paid tickets, partial promo codes, refunds | create the account and send the keys; set the callback URLs from `PRODUCTION_DEPLOYMENT_GUIDE.md` §8 |
 | AWS SES (verified sender/domain, production access) or SMTP | verification + reset emails, notifications, receipts | verify the domain in SES; then `REQUIRE_EMAIL_VERIFICATION=true` |
 | Google Cloud OAuth client | "Continue with Google" | create the client with redirect `https://<host>/api/v1/auth/google/callback` |
 | Own domain | branded URL instead of sslip.io | add an A record → 13.48.137.19, run `enable-https.sh` with `DOMAIN=` |
@@ -235,4 +235,4 @@ sudo nano /etc/usam-communities/env && sudo systemctl restart usam-communities  
 
 **Turning on an integration** = add its variables to `/etc/usam-communities/env` (names in
 `.env.example`), then restart. The app refuses to start on unsafe production combinations
-(e.g. Paymob without an HMAC secret), so a mistake is caught at boot, not by users.
+(e.g. the payment gateway without an HMAC secret), so a mistake is caught at boot, not by users.

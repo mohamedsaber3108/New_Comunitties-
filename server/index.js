@@ -124,6 +124,8 @@ import { registerAdminUserActionRoutes, impersonationGuard } from "./routes/admi
 import { registerAdminBroadcastRoutes } from "./routes/admin-broadcasts.js";
 import { registerAdminBillingRoutes, LIST_KEYS as BILLING_LIST_KEYS } from "./routes/admin-billing.js";
 import { registerAdminOpsRoutes } from "./routes/admin-ops.js";
+import { pricingFlags, isListed, hasPrice } from "./plan-pricing.js";
+import { registerAdminGatewayRoutes } from "./routes/admin-gateway.js";
 import { registerStatusRoutes } from "./status.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
 import { notifyMentions } from "./mentions.js";
@@ -315,6 +317,8 @@ const publicPlan = (p) => ({
   featuresAr: JSON.parse(p.featuresAr || "[]"),
   featuresEn: JSON.parse(p.featuresEn || "[]"),
   featured: p.featured,
+  // isFree, monthlyAvailable, yearlyAvailable, priceSet (see server/plan-pricing.js)
+  ...pricingFlags(p),
 });
 // ROLE_RANK comes from server/roles.js.
 function staffSessionExpired(session) {
@@ -1014,12 +1018,15 @@ app.get("/api/v1/plans", async (req, res, next) => {
     res.json({
       currency: "EGP",
       annualDiscountMonths: 2,
+      // A plan with no price is hidden from the site; only the free plan shows at 0.
       items: (
         await Plan.findAll({
           where: { active: true },
           order: [["monthlyEgp", "ASC"]],
         })
-      ).map(publicPlan),
+      )
+        .filter(isListed)
+        .map(publicPlan),
     });
   } catch (e) {
     next(e);
@@ -1064,6 +1071,8 @@ app.post("/api/v1/subscriptions", auth, requireVerified, async (req, res, next) 
       cycle = clean(req.body.billingCycle, 12);
     if (!plan || !["monthly", "yearly"].includes(cycle))
       return fail(res, 400, "invalid_plan");
+    // No price set for this plan or cycle: never treat it as free.
+    if (!hasPrice(plan, cycle)) return fail(res, 400, "price_not_set");
     const listAmount = cycle === "yearly" ? plan.yearlyEgp : plan.monthlyEgp;
     let amount = listAmount;
     const couponCode = clean(req.body.couponCode, 40);
@@ -4750,6 +4759,7 @@ registerAccountRoutes(app, routeDeps);
 registerTagRoutes(app, routeDeps);
 registerAdminBillingRoutes(app, routeDeps);
 registerAdminOpsRoutes(app, routeDeps);
+registerAdminGatewayRoutes(app, routeDeps);
 registerAdminBroadcastRoutes(app, routeDeps);
 registerStatusRoutes(app, routeDeps);
 registerModerationRoutes(app, routeDeps);
