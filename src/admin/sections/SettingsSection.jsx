@@ -259,10 +259,10 @@ function SettingsForm({ initial, options, logoUrl: initialLogoUrl }) {
                 </Field>
               </div>
               <div className="form-columns">
-                <Field id="f-bannerStart" label={L("يبدأ (اختياري)", "Starts (optional)")} error={errFor("bannerStart")}>
+                <Field id="f-bannerStart" label={L("يبدأ (اختياري) · بتوقيتك المحلي", "Starts (optional) · your local time")} error={errFor("bannerStart")}>
                   <input id="f-bannerStart" type="datetime-local" value={toLocalInput(v.bannerStart)} onChange={(e) => setV((x) => ({ ...x, bannerStart: fromLocalInput(e.target.value) }))} />
                 </Field>
-                <Field id="f-bannerEnd" label={L("ينتهي (اختياري)", "Ends (optional)")} error={errFor("bannerEnd")}>
+                <Field id="f-bannerEnd" label={L("ينتهي (اختياري) · بتوقيتك المحلي", "Ends (optional) · your local time")} error={errFor("bannerEnd")}>
                   <input id="f-bannerEnd" type="datetime-local" value={toLocalInput(v.bannerEnd)} onChange={(e) => setV((x) => ({ ...x, bannerEnd: fromLocalInput(e.target.value) }))} />
                 </Field>
               </div>

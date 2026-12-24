@@ -3,16 +3,35 @@
 // moderation, Audit trail, Notes, Tags. Actions come from actions.js.
 // eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
 import React, { useState } from "react";
-import { useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import { UserX } from "lucide-react";
 import { adminDeps } from "../bridge.js";
 import { TabPanel, useToast } from "../../ui.jsx";
 import { UsersTrail } from "./UsersTrail.jsx";
 import { ActionDialog } from "./ActionDialog.jsx";
-import { USER_ACTIONS } from "./actions.js";
+import { USER_ACTIONS, isPendingApproval, needsApproval } from "./actions.js";
 import { SessionsTab, BillingTab, ReportsTab, AuditTab, NotesTab, TagsTab } from "./UserTabs.jsx";
-import { ROLES, STAFF_ROLES, PERSONAS, roleLabel, personaLabel, statusLabel, errMsg, fmtDate } from "./text.js";
+import { ROLES, STAFF_ROLES, PERSONAS, roleLabel, personaLabel, statusLabel, errMsg, fmtDate, APPROVALS_PATH } from "./text.js";
 import "./users.css";
+
+// Approval requests this browser asked for, so the requester can come back and finish.
+const WAIT_KEY = "usam-user-approvals";
+const APPROVAL_GONE = ["approval_not_found", "approval_expired", "approval_used", "approval_mismatch", "approval_not_approved"];
+function loadWaiting() {
+  try {
+    const v = JSON.parse(window.sessionStorage.getItem(WAIT_KEY) || "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch {
+    return {};
+  }
+}
+function saveWaiting(v) {
+  try {
+    window.sessionStorage.setItem(WAIT_KEY, JSON.stringify(v));
+  } catch {
+    /* storage blocked: the requester can ask again */
+  }
+}
 
 const TAB_KEYS = ["profile", "sessions", "billing", "reports", "audit", "notes", "tags"];
 const EDITABLE = ["name", "username", "email", "phone", "persona", "language", "bio", "location"];
@@ -190,17 +209,55 @@ export default function UserDetail() {
   const data = detail.data;
   const profile = data?.profile;
 
-  async function execute(def, extra) {
+  const [finishId, setFinishId] = useState(null);
+  const [waiting, setWaiting] = useState(loadWaiting);
+  const forget = (key) => {
+    setWaiting((w) => {
+      const next = { ...w };
+      delete next[`${id}:${key}`];
+      saveWaiting(next);
+      return next;
+    });
+  };
+  // Returns "" on success, or the error sentence. A dialog stays open on an error and shows it.
+  async function execute(def, extra, fromDialog) {
     try {
-      await def.run(api, profile, extra);
+      const r = await def.run(api, profile, extra);
+      if (needsApproval(def, profile) && isPendingApproval(r)) {
+        setWaiting((w) => {
+          const next = { ...w, [`${id}:${def.key}`]: r.id };
+          saveWaiting(next);
+          return next;
+        });
+        toast.show({ kind: "info", text: L("أُرسل طلب الموافقة. ننتظر مديرًا عامًا ثانيًا.", "Approval request sent. Waiting for a second super admin.") });
+        setPending(null);
+        return "";
+      }
+      forget(def.key);
+      setPending(null);
+      setFinishId(null);
+      if (def.after === "impersonate") {
+        // A full load, so the red banner and the new session start clean.
+        window.location.assign(profile.role === "member" ? "/home" : "/admin");
+        return "";
+      }
       toast.show({ kind: "success", text: L(def.doneAr, def.doneEn) });
       reload();
+      return "";
     } catch (x) {
-      toast.show({ kind: "error", text: errMsg(x.message, L, lang) });
+      if (APPROVAL_GONE.includes(x.message)) forget(def.key);
+      const m = errMsg(x.message, L, lang);
+      if (fromDialog) return m;
+      toast.show({ kind: "error", text: m });
+      setPending(null);
+      return m;
     }
-    setPending(null);
   }
-  const start = (def) => (def.confirm ? setPending(def) : execute(def, {}));
+  const start = (def) => {
+    setFinishId(null);
+    if (def.confirm) setPending(def);
+    else execute(def, {});
+  };
   const actions = profile ? USER_ACTIONS.filter((a) => a.visible(profile, viewer)) : [];
   const logoutDef = USER_ACTIONS.find((a) => a.key === "force-logout");
   const logoutBtn =
@@ -241,6 +298,8 @@ export default function UserDetail() {
                 <span className="au-pill">{roleLabel(profile.role, L)}</span>
                 <span className={`au-pill${profile.status !== "active" ? " au-pill-warn" : ""}`}>{statusLabel(profile.status, L)}</span>
                 {!profile.emailVerified && <span className="au-pill au-pill-warn">{L("غير موثّق", "Unverified")}</span>}
+                {profile.bannedAt && <span className="au-pill au-pill-warn" data-testid="banned-pill">{L("محظور", "Banned")}</span>}
+                {profile.purgedAt && <span className="au-pill au-pill-warn">{L("مُحي نهائيًا", "Erased")}</span>}
                 {profile.lockedUntil && new Date(profile.lockedUntil) > new Date() && <span className="au-pill au-pill-warn">{L("مقفل", "Locked")}</span>}
               </span>
             </div>
@@ -258,6 +317,35 @@ export default function UserDetail() {
                 ))}
               </div>
             )}
+            {USER_ACTIONS.filter((a) => waiting[`${id}:${a.key}`] && a.visible(profile, viewer)).map((a) => (
+              <div className="au-notice au-waiting" key={a.key} role="status" data-testid={`approval-waiting-${a.key}`}>
+                <p>
+                  {L(
+                    `بانتظار مدير عام ثانٍ ليوافق على «${a.ar}». بعد موافقته اضغط «إكمال الآن».`,
+                    `Waiting for a second super admin to approve “${a.en}”. After they approve it, press Finish now.`,
+                  )}
+                </p>
+                <div className="au-actions">
+                  <Link className="button button-outline" to={APPROVALS_PATH} data-testid="open-approvals">
+                    {L("افتح صفحة الموافقات", "Open approvals")}
+                  </Link>
+                  <button
+                    type="button"
+                    className="button button-accent"
+                    data-testid={`approval-finish-${a.key}`}
+                    onClick={() => {
+                      setFinishId(waiting[`${id}:${a.key}`]);
+                      setPending(a);
+                    }}
+                  >
+                    {L("إكمال الآن", "Finish now")}
+                  </button>
+                  <button type="button" className="button button-outline" onClick={() => forget(a.key)}>
+                    {L("إلغاء الانتظار", "Stop waiting")}
+                  </button>
+                </div>
+              </div>
+            ))}
             <Tabs id="ud" label={L("أقسام المستخدم", "User sections")} tabs={tabs} value={tab} onChange={setTab} />
             <TabPanel id="ud" value={tab}>
               {tab === "profile" && (
@@ -284,8 +372,20 @@ export default function UserDetail() {
           title={L(pending.ar, pending.en)}
           body={L(pending.confirm.ar, pending.confirm.en)}
           askReason={!!pending.reason}
-          confirmLabel={L(pending.ar, pending.en)}
-          onConfirm={(extra) => execute(pending, extra)}
+          reasonRequired={pending.reason === "required"}
+          stepUp={!!pending.stepUp}
+          danger={!!pending.danger}
+          note={
+            needsApproval(pending, profile)
+              ? finishId
+                ? L("تمت الموافقة على الطلب. أكّد هويتك لإكمال الإجراء.", "The request was approved. Confirm it is you to finish.")
+                : L("هذا الإجراء يحتاج موافقة مدير عام ثانٍ. سيُرسل طلب الموافقة الآن.", "A second super admin must approve this. The approval request is sent now.")
+              : null
+          }
+          confirmLabel={
+            needsApproval(pending, profile) && !finishId ? L("إرسال طلب الموافقة", "Send approval request") : L(pending.ar, pending.en)
+          }
+          onConfirm={(extra) => execute(pending, finishId ? { ...extra, approvalId: finishId } : extra, true)}
           onClose={() => setPending(null)}
         />
       )}

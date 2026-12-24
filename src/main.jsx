@@ -91,6 +91,7 @@ import { FOOTER_EXPLORE, FOOTER_PLATFORM, SIDEBAR_ACCOUNT, SIDEBAR_MAIN } from "
 import { normalizeAr } from "./normalizeAr.js";
 import { canAccess } from "./admin/access.js";
 import { AdminRoutes, configureAdmin } from "./admin/AdminRoutes.jsx";
+import { ImpersonationBanner } from "./admin/users/ImpersonationBanner.jsx";
 import FlagsPage from "./admin/flags/FlagsPage.jsx";
 import { landingFor, safeReturnPath } from "./auth/authFlow.js";
 import { AuthBackLinks, GateLink, SignInLink, SignedInPanel } from "./auth/AuthParts.jsx";
@@ -147,6 +148,9 @@ async function api(url, options = {}) {
   // reason, the end date and where to appeal (COM-ADM-07).
   if (r.status === 403 && (json.error === "muted" || json.error === "banned_from_community"))
     window.dispatchEvent(new CustomEvent("usam:restricted", { detail: json }));
+  // A write while an admin views the site as a member: the red banner explains it.
+  if (r.status === 403 && json.error === "impersonation_read_only")
+    window.dispatchEvent(new Event("usam:impersonation-readonly"));
   if (!r.ok) throw Object.assign(new Error(json.error || "request_failed"), { body: json });
   return json;
 }
@@ -357,6 +361,8 @@ function AppState({ lang, setLang, children }) {
       (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
   );
   const [user, setUser] = useState(null);
+  // From GET /me while an admin views the site as this member (read-only).
+  const [impersonation, setImpersonation] = useState(null);
   const [ready, setReady] = useState(false);
   // setToast: a string (plain notice) or { text, kind } with kind "success" or
   // "error" (celebrate() is the success one, FE-09). Errors stay until closed.
@@ -427,7 +433,10 @@ function AppState({ lang, setLang, children }) {
   }, [theme]);
   useEffect(() => {
     api("/me")
-      .then((x) => setUser(x.user))
+      .then((x) => {
+        setUser(x.user);
+        setImpersonation(x.impersonation?.active ? x.impersonation : null);
+      })
       .catch(() => {})
       .finally(() => setReady(true));
   }, []);
@@ -488,6 +497,7 @@ function AppState({ lang, setLang, children }) {
         setTheme,
         user,
         setUser,
+        impersonation,
         ready,
         setToast,
         celebrate,
@@ -12509,6 +12519,7 @@ configureAdmin({ useApp, useText, Empty, AdminTabContent, AdminPalette, adminNav
 createRoot(document.getElementById("root")).render(
   <Router>
     <AppProvider>
+      <ImpersonationBanner />
       <AppErrorBoundary>
         <RouteApp />
       </AppErrorBoundary>

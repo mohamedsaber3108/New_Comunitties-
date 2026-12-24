@@ -219,7 +219,85 @@
 .au-notice-ok {
   border-color: #15803d;
 }
+.au-selcol {
+  inline-size: 44px;
+}
+.au-selcol input,
+.au-card .au-check input {
+  inline-size: 24px;
+  min-block-size: 24px;
+  block-size: 24px;
+}
+.au-bulkbar {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 2px solid var(--ink);
+  background: var(--soft);
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+}
+.au-waiting p {
+  margin: 0 0 8px;
+}
+.au-dialog {
+  display: grid;
+  gap: 14px;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+.au-dialog label {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 800;
+}
+.au-dialog input,
+.au-dialog select,
+.au-dialog textarea {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  padding: 10px 12px;
+  min-height: 44px;
+  max-inline-size: 100%;
+  inline-size: 100%;
+  box-sizing: border-box;
+}
+.au-dialog input[type="file"] {
+  padding: 8px;
+}
+.au-stepup {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  min-inline-size: 0;
+}
+.au-danger {
+  background: #b42318;
+  color: #fff;
+  border: 1px solid #7a1710;
+  min-height: 44px;
+  padding: 0 18px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.au-scroll {
+  max-block-size: 40vh;
+  overflow: auto;
+  max-inline-size: 100%;
+}
+.au-table.au-report {
+  display: table;
+}
 @media (max-width: 760px) {
+  .au-table.au-report {
+    display: table;
+    font-size: 13px;
+  }
   .au-table {
     display: none;
   }
