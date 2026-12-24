@@ -12,6 +12,7 @@ import { BottomSheet, useIsMobile } from "../BottomSheet.jsx";
 import { usePullToRefresh, PullIndicator, RefreshButton } from "../pullRefresh.jsx";
 import { api, useApp, useText, personaData } from "../core.jsx";
 import { useData, AppHeading, Loadable, PostList, Empty, resizeToDataUrl } from "./common.jsx";
+import { cairoDay } from "../dates.js";
 
 // @mention autocomplete: the existing directory search, at most 5 hits.
 async function searchMembers(q) {
@@ -188,7 +189,7 @@ export function Dashboard() {
               events.items.slice(0, 2).map((e) => (
                 <Link className="tiny-event" to={`/events/${e.id}`} key={e.id}>
                   <bdi>{e.title}</bdi>
-                  <small>{new Date(e.startsAt).toLocaleDateString()}</small>
+                  <small>{cairoDay(e.startsAt, L)}</small>
                 </Link>
               ))
             ) : (

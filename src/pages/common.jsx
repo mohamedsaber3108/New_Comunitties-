@@ -11,6 +11,8 @@ import { BottomSheet, useIsMobile } from "../BottomSheet.jsx";
 import { PollCard } from "../PollCard.jsx";
 import { programs, rooms, partners } from "../hub-content.js";
 import { useApp, useText, api, PREVIEW_MODE, personaData, AvatarImage } from "../core.jsx";
+import { ask } from "../ask.jsx";
+import { day, eventTime } from "../dates.js";
 
 export // FE-01b: a page tab kept in the address (?tab=), so browser Back and
 // Forward move between tabs. Only a key in `allowed` is used; anything else
@@ -293,7 +295,11 @@ export function PostList({ posts, onChange, stagger }) {
     }
   }
   async function report(p) {
-    const reason = window.prompt(L("سبب الإبلاغ (٨ أحرف على الأقل)", "Reason for report (at least 8 characters)"));
+    const reason = await ask({
+      title: L("الإبلاغ عن المنشور", "Report this post"),
+      confirm: L("إرسال البلاغ", "Send report"),
+      field: { label: L("سبب الإبلاغ", "Reason for report"), hint: L("٨ أحرف على الأقل", "At least 8 characters"), min: 8, max: 400 },
+    });
     if (!reason) return;
     try {
       await api("/reports", { method: "POST", body: JSON.stringify({ postId: p.id, reason }) });
@@ -334,7 +340,7 @@ export function PostList({ posts, onChange, stagger }) {
               </Link>
               <div className="post-meta">
                 {p.community?.nameEn} <span>·</span>{" "}
-                {new Date(p.createdAt).toLocaleDateString()}
+                {day(p.createdAt, L)}
                 {p.pinned && (
                   <span className="pinned-badge">
                     <Pin size={12} aria-hidden="true" /> {L("مثبّت", "Pinned")}
@@ -347,7 +353,7 @@ export function PostList({ posts, onChange, stagger }) {
                 className="icon-btn post-more"
                 aria-label={L("حذف المنشور", "Delete post")}
                 onClick={async () => {
-                  if (window.confirm(L("حذف المنشور؟", "Delete this post?"))) {
+                  if (await ask({ title: L("حذف المنشور؟", "Delete this post?"), confirm: L("حذف", "Delete") })) {
                     await api(`/posts/${p.id}`, { method: "DELETE" });
                     onChange?.();
                   }
@@ -756,7 +762,7 @@ export function Directory({ kind, embedded = false }) {
                     <>
                       <span>
                         <CalendarDays size={15} />
-                        {new Date(item.startsAt).toLocaleString()}
+                        {eventTime(item.startsAt, L)}
                       </span>
                       <span>
                         <MapPin size={15} />

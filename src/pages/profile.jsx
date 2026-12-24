@@ -6,6 +6,8 @@ import { MapPin, Users, GraduationCap, Shield, Mail, Check, PenLine, LockKeyhole
 import { useApp, useText, AvatarImage, api, personaData, PREVIEW_MODE } from "../core.jsx";
 import "../styles/account-growth.css";
 import { useData, AppHeading, Loadable, Empty, ProfileEditForm, AvatarCard, useMorePages, stateOf, loadMoreRow } from "./common.jsx";
+import { ask } from "../ask.jsx";
+import { statusLabel } from "../statusLabels.js";
 
 export function MemberProfile() {
   const { username } = useParams();
@@ -65,26 +67,16 @@ export function MemberProfile() {
                 className="button button-accent profile-action"
                 disabled={data.mentor.requested}
                 onClick={async () => {
-                  const message = window.prompt(
-                    L(
-                      "اكتب رسالة قصيرة لطلب الإرشاد",
-                      "Write a short message for your mentorship request",
-                    ),
-                  );
-                  if (!message || message.trim().length < 10) {
-                    if (message !== null)
-                      setToast(
-                        L(
-                          "الرسالة قصيرة جدًا (١٠ أحرف على الأقل)",
-                          "Message too short (min 10 characters)",
-                        ),
-                      );
-                    return;
-                  }
+                  const message = await ask({
+                    title: L("اطلب الإرشاد", "Request mentorship"),
+                    confirm: L("إرسال الطلب", "Send request"),
+                    field: { label: L("رسالة قصيرة للمرشد", "A short message for the mentor"), hint: L("١٠ أحرف على الأقل", "At least 10 characters"), min: 10, max: 1000 },
+                  });
+                  if (!message) return;
                   try {
                     await api(`/mentors/${data.mentor.id}/request`, {
                       method: "POST",
-                      body: JSON.stringify({ message: message.trim() }),
+                      body: JSON.stringify({ message }),
                     });
                     setRefresh((x) => x + 1);
                     setToast(
@@ -110,12 +102,7 @@ export function MemberProfile() {
                 className="button button-outline profile-action"
                 onClick={async () => {
                   if (
-                    !window.confirm(
-                      L(
-                        "حظر هذا العضو وإيقاف التواصل؟",
-                        "Block this member and stop contact?",
-                      ),
-                    )
+                    !(await ask({ title: L("حظر هذا العضو وإيقاف التواصل؟", "Block this member and stop contact?"), confirm: L("حظر", "Block") }))
                   )
                     return;
                   try {
@@ -267,13 +254,6 @@ function MyConnectionsCard() {
     networkList = useMorePages("/me/network", network.data, 0),
     groups = useData("/me/groups"),
     rooms = useData("/me/room-applications");
-  const roomStatus = {
-    pending: L("قيد المراجعة", "Under review"),
-    accepted: L("مقبول", "Accepted"),
-    rejected: L("غير مقبول", "Not accepted"),
-    cancelled: L("ملغي", "Cancelled"),
-  };
-  const groupStatus = { pending: L("بانتظار الموافقة", "Awaiting approval"), active: L("عضو", "Member") };
   return (
     <div className="settings-form security-box">
       <h2>{L("اتصالاتي", "My connections")}</h2>
@@ -304,7 +284,7 @@ function MyConnectionsCard() {
             {groups.data.items.map((g) => (
               <div className="session-row" key={g.id}>
                 <strong>{L(g.Group?.nameAr, g.Group?.nameEn)}</strong>
-                <small>{groupStatus[g.status] || g.status}</small>
+                <small>{statusLabel(g.status, L)}</small>
               </div>
             ))}
           </div>
@@ -322,7 +302,7 @@ function MyConnectionsCard() {
             {rooms.data.items.map((a) => (
               <div className="session-row" key={a.id}>
                 <strong>{a.Room?.title}</strong>
-                <small>{roomStatus[a.status] || a.status}</small>
+                <small>{statusLabel(a.status, L)}</small>
               </div>
             ))}
           </div>

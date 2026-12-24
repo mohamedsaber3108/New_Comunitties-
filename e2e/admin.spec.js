@@ -116,8 +116,8 @@ test.describe.serial("admin operations", () => {
     await admin.page.reload();
     await admin.page.getByRole("tab", { name: "Events", exact: true }).click();
     await expect(admin.page.locator(".admin-row", { hasText: title }).getByText(/1\/30 seats/)).toBeVisible();
-    admin.page.once("dialog", (d) => d.accept());
     await admin.page.locator(".admin-row", { hasText: title }).getByRole("button", { name: "Cancel event" }).click();
+    await admin.page.getByRole("alertdialog").getByRole("button", { name: "Cancel event" }).click();
     await expect(admin.page.getByText("Event cancelled")).toBeVisible();
     await guest.page.reload();
     await expect(guest.page.getByText("This event was cancelled.", { exact: false })).toBeVisible();

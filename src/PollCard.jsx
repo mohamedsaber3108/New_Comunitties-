@@ -4,6 +4,7 @@
 // Arabic (RTL) and English (LTR) both lay out correctly.
 // eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
 import React, { useId, useState } from "react";
+import { dateTime } from "./dates.js";
 
 export const POLL_MIN = 2;
 export const POLL_MAX = 6;
@@ -94,7 +95,7 @@ export function PollCard({ poll, user, onVote, onSignIn, L }) {
   const [busy, setBusy] = useState(false);
   const name = useId();
   if (!poll) return null;
-  const closesText = poll.closesAt ? new Date(poll.closesAt).toLocaleString() : "";
+  const closesText = poll.closesAt ? dateTime(poll.closesAt, L) : "";
   async function submit(e) {
     e.preventDefault();
     if (!user) return onSignIn?.();

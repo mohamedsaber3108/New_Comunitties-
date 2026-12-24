@@ -142,8 +142,8 @@ test("organization: submit, admin approval, team management, promotion and analy
   await mate.page.getByRole("tab", { name: "Organization teams" }).click();
   const mateTeam = mate.page.locator(".admin-content-grid", { hasText: orgName });
   await expect(mateTeam.getByText("Your role: Admin")).toBeVisible();
-  mate.page.once("dialog", (d) => d.accept());
   await mateTeam.getByRole("button", { name: "Leave team" }).click();
+  await mate.page.getByRole("alertdialog").getByRole("button", { name: "Leave" }).click();
   await expect(mate.page.getByText("You left the team")).toBeVisible();
 
   const [m] = await dbAll(
@@ -239,8 +239,8 @@ test("feed: publish a post with images, see them, delete the post", async ({ bro
   // The images really load (not a broken/blocked URL).
   const ok = await post.locator(".post-images img").first().evaluate((img) => img.decode().then(() => img.naturalWidth > 0));
   expect(ok).toBe(true);
-  m.page.once("dialog", (d) => d.accept());
   await post.getByRole("button", { name: "Delete post" }).click();
+  await m.page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(m.page.locator(".post-card", { hasText: "Our first prototype" })).toHaveCount(0);
   await m.ctx.close();
 });
