@@ -121,9 +121,13 @@ test("a new member is sent to /welcome from /home, and the tour waits (the serve
   const { ctx, page } = await member(browser);
   // The server runs with the redirect off for the other specs: answer /me as the live server does.
   await page.route("**/api/v1/me", async (route) => {
-    const r = await route.fetch();
-    const json = await r.json();
-    await route.fulfill({ response: r, json: { ...json, onboarding: { status: "pending", step: 0, pathway: null, pending: true } } });
+    try {
+      const r = await route.fetch();
+      const json = await r.json();
+      await route.fulfill({ response: r, json: { ...json, onboarding: { status: "pending", step: 0, pathway: null, pending: true } } });
+    } catch {
+      // A /me request still in flight when the test ends: the page is already closed.
+    }
   });
   await page.goto("/home");
   await page.waitForURL("**/welcome");
