@@ -1,6 +1,6 @@
 // A signed-in member's page must be drawn once, in the member shell: no public
 // layout first, no remount when GET /me answers, one data fetch, low CLS.
-/* global window, document, PerformanceObserver */ // only inside evaluate() callbacks
+/* global window, document, MutationObserver */ // only inside evaluate() callbacks
 import { test, expect } from "@playwright/test";
 import { uniqueEmail, signUp, verifyEmail } from "./helpers.js";
 
