@@ -115,6 +115,8 @@ import {
 import { registerIdentityRoutes } from "./identity.js";
 import { registerMfaRoutes, checkSecondFactor, hasStrongFactor } from "./mfa.js";
 import { registerPasskeyRoutes } from "./passkeys.js";
+import { registerPushRoutes, queuePush } from "./push.js";
+import { registerReferralRoutes, recordReferral, settleReferral, invitedCount, referralsEnabled } from "./referrals.js";
 import { registerRealtimeRoutes, publish, closeAllStreams } from "./realtime.js";
 import { registerMessagingRoutes, DM_POLICIES, DM_IMAGE_PATH_RE, messagingReplay, visibleConversationIds } from "./routes/messaging.js";
 import { registerGoogleRoutes } from "./google.js";
@@ -591,6 +593,8 @@ async function notify(UserId, kind, text, href) {
         createdAt: n.createdAt,
       });
     }
+    // Web push to the member's devices (queued; a no-op while push is off).
+    await queuePush(UserId, kind, href).catch((err) => logger.warn("push.queue_failed", { UserId, error: String(err) }));
     if (prefs?.email && prefs.digest === "off") {
       const member = await User.findByPk(UserId, {
         attributes: ["email", "name", "isDeleted", "status"],
@@ -924,6 +928,11 @@ app.post("/api/v1/auth/signup", async (req, res, next) => {
       throw createErr;
     }
     track("signup", user, { persona });
+    // Invite link: store the referrer. Without email verification the reward is decided now.
+    if (req.body.ref) {
+      const stored = await recordReferral(req, user, req.body.ref);
+      if (stored && !config.requireEmailVerification) await settleReferral(user.id, { notify });
+    }
     // Issue and email a verification link via the durable outbox.
     try {
       const raw = await issueVerificationToken(
@@ -2891,7 +2900,9 @@ app.get("/api/v1/members/:username", async (req, res, next) => {
         requested: !!requested,
       };
     }
-    res.json({ item: publicUser(u), following, mentor });
+    // Referral badge: the count is public only when the member has at least one rewarded invite.
+    const invited = (await referralsEnabled()) ? await invitedCount(u.id) : 0;
+    res.json({ item: publicUser(u), following, mentor, invited });
   } catch (e) {
     next(e);
   }
@@ -3130,6 +3141,7 @@ app.get("/api/v1/notification-preferences", auth, async (req, res, next) => {
         inApp: item.inApp,
         email: item.email,
         digest: item.digest,
+        push: item.push !== false,
         kinds: JSON.parse(item.kinds || "[]"),
       },
     });
@@ -3150,6 +3162,8 @@ app.put("/api/v1/notification-preferences", auth, async (req, res, next) => {
       inApp: req.body.inApp !== false,
       email: req.body.email === true,
       digest,
+      // Only changed when sent, so older clients keep the saved choice.
+      ...(typeof req.body.push === "boolean" ? { push: req.body.push } : {}),
       kinds: JSON.stringify(
         Array.isArray(req.body.kinds)
           ? req.body.kinds
@@ -4591,6 +4605,8 @@ const routeDeps = {
 registerIdentityRoutes(app, routeDeps);
 registerMfaRoutes(app, routeDeps);
 registerPasskeyRoutes(app, routeDeps);
+registerReferralRoutes(app, routeDeps);
+registerPushRoutes(app, routeDeps);
 registerGoogleRoutes(app, routeDeps);
 registerCouponRoutes(app, routeDeps);
 registerAnalyticsRoutes(app, routeDeps);
