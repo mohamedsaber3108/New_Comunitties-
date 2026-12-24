@@ -6627,3 +6627,9 @@ html[data-theme="dark"][data-accent="rust"] { --accent: #f0a58c; --accent-dark: 
 .page-pending.hub-pending {
   min-height: 100vh;
 }
+
+/* Member shell drawn while GET /me is pending (RouteFrame): same boxes as the
+   real shell, no content, so the swap moves nothing. */
+.shell-skeleton .app-topbar {
+  min-height: 64px;
+}
