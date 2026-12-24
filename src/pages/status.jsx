@@ -1,3 +1,4 @@
+/* eslint-disable react/prop-types -- internal components of this page */
 // /status: public service status. Current status, the components, and the last
 // ten incidents. The server sends text and times only, never internals.
 import React from "react";

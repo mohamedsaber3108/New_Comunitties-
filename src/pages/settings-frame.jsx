@@ -2,6 +2,7 @@
 // The shell shared by every /settings/:section page: PageHeader, the section
 // links (a nav, not tabs, because each section is its own address) and the
 // section content. Each section is a separate lazy page file.
+// eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
 import React from "react";
 import { Link } from "react-router-dom";
 import { useApp, useText } from "../core.jsx";

@@ -1,4 +1,3 @@
-/* eslint-disable react/prop-types */
 // Status page incidents: post an incident, move it through its steps, mark it
 // resolved. What is written here appears on the public /status page, so it is
 // plain text in both languages and never internal detail (no hostnames, no

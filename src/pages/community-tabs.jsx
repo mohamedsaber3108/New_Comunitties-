@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types -- internal components, props documented above each one */
 // The tab bodies of /communities/:slug (Members, Events, About, Rules) and the
 // "I accept the rules" dialog. The Posts tab stays in communities.jsx.
+// eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
 import React, { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpLeft, CalendarDays, MapPin, ScrollText, Users } from "lucide-react";
@@ -138,6 +139,7 @@ export function RulesDialog({ name, rules, busy, onAccept, onClose }) {
         }}
       >
         <h2 id="rules-dialog-title">{L(`قواعد ${name}`, `Rules of ${name}`)}</h2>
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrollable region must be reachable by keyboard */}
         <div className="community-rules-box" tabIndex={0} role="region" aria-label={L("نص القواعد", "Rules text")}>
           <p dir="auto" className="community-text">
             {rules}

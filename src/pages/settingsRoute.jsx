@@ -1,5 +1,6 @@
 // Routing for /settings and /settings/:section. Plain module (not lazy): it only
 // picks which lazy section page to draw. The six pages are separate files.
+// eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
 import React from "react";
 import { Navigate, useLocation, useParams } from "react-router-dom";
 import { NotFound } from "../core.jsx";

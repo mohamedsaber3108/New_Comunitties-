@@ -3,12 +3,13 @@
 // (fatal render errors). Friendly text in Arabic and English, the request id,
 // a Reload button and a link home. Plain links and the document language only,
 // so it still works when the app state itself is what failed.
-import React, { useEffect, useRef } from "react";
+// eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
+import React, { useEffect, useState } from "react";
 import { currentRequestId } from "./requestId.js";
 
 export function ServerErrorView({ requestId, inMain = false, headingRef }) {
   const ar = document.documentElement.lang !== "en";
-  const id = useRef(requestId || currentRequestId()).current;
+  const [id] = useState(() => requestId || currentRequestId());
   const Wrap = inMain ? "div" : "main";
   useEffect(() => {
     // An error page is never indexed.

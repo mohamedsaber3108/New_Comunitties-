@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from "react";
+// eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
+import React, { useState } from "react";
 import { Bell } from "lucide-react";
 import { api, useApp, useText } from "../core.jsx";
 import { Empty, Loadable, stateOf, useData } from "./common.jsx";
@@ -10,11 +11,9 @@ function PreferencesForm() {
   const { setToast } = useApp();
   const [, L] = useText();
   const data = useData("/notification-preferences");
-  const [prefs, setPrefs] = useState(null);
+  const [edit, setPrefs] = useState(null);
+  const prefs = edit || data.data?.item || null;
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (data.data?.item) setPrefs(data.data.item);
-  }, [data.data]);
   async function save(e) {
     e.preventDefault();
     if (busy) return;

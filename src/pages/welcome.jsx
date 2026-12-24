@@ -1,8 +1,10 @@
+/* eslint-disable react/prop-types -- internal components of this page */
 // /welcome: the onboarding wizard. Four steps: choose a pathway, complete the
 // profile, join communities, follow three people. Skippable at every step; the
 // step is saved on the server (PUT /me/onboarding), so closing the tab and
 // coming back resumes where the member stopped. Finishing or skipping is stored
 // server side too, and only then does the first-run tour show (see AutoTour).
+// eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Check, Users } from "lucide-react";
@@ -206,20 +208,17 @@ export function WelcomePage() {
   const navigate = useNavigate();
   const [, L] = useText();
   const state = useData("/me/onboarding");
-  const [step, setStep] = useState(null);
-  const [pathway, setPathway] = useState(user?.persona || "launchpad");
+  // Resume where the member stopped; a finished or skipped wizard is not reopened.
+  const [stepEdit, setStep] = useState(null);
+  const step = stepEdit ?? (state.data ? Math.min(3, state.data.step || 0) : null);
+  const [pathwayEdit, setPathway] = useState(null);
+  const pathway = pathwayEdit || state.data?.pathway || user?.persona || "launchpad";
   const [form, setForm] = useState({ name: user?.name || "", headline: user?.headline || "", language: user?.language || "ar" });
   const [followed, setFollowed] = useState({});
   const [busy, setBusy] = useState(false);
   const headRef = useRef(null);
   const first = useRef(true);
 
-  // Resume where the member stopped; a finished or skipped wizard is not reopened.
-  useEffect(() => {
-    if (!state.data || step !== null) return;
-    setStep(Math.min(3, state.data.step || 0));
-    if (state.data.pathway) setPathway(state.data.pathway);
-  }, [state.data, step]);
   // Move focus to the step heading when the step changes (not on first paint).
   useEffect(() => {
     if (step === null) return;

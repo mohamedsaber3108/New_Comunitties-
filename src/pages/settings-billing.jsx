@@ -1,3 +1,4 @@
+// eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
 import React from "react";
 import { Link } from "react-router-dom";
 import { CreditCard } from "lucide-react";

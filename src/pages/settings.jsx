@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { CheckCircle2, Mail, LockKeyhole, ShieldCheck, LogOut, ArrowUpLeft, AlertCircle } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { useText, PREVIEW_MODE, useApp, api, endSession, tooManyText } from "../core.jsx";
+import { useText, useApp, api, endSession, tooManyText } from "../core.jsx";
 import { useData, Loadable, stateOf, moderationWhere, useMorePages, loadMoreRow } from "./common.jsx";
 
 // --- Settings: email verification status + resend ------------------------
