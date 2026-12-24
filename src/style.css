@@ -6479,3 +6479,145 @@ html[lang="ar"] :is(h1, h2, h3, h4) {
     padding-inline: 10px;
   }
 }
+
+/* Site settings and feature flags (admin), accent palette, banner levels. */
+/* Accent palette: html[data-accent] is set from the saved site setting. Teal is the default (no attribute). */
+html[data-accent="ocean"] { --accent: #1f5f99; --accent-dark: #16466f; }
+html[data-accent="indigo"] { --accent: #4b4fb3; --accent-dark: #373a8a; }
+html[data-accent="plum"] { --accent: #8a3a7a; --accent-dark: #6a2b5d; }
+html[data-accent="rust"] { --accent: #b4472a; --accent-dark: #8c3520; }
+html[data-theme="dark"][data-accent="ocean"] { --accent: #7ab8ee; --accent-dark: #4f98d6; }
+html[data-theme="dark"][data-accent="indigo"] { --accent: #a5a8f0; --accent-dark: #7d81d9; }
+html[data-theme="dark"][data-accent="plum"] { --accent: #e0a0d2; --accent-dark: #c477b3; }
+html[data-theme="dark"][data-accent="rust"] { --accent: #f0a58c; --accent-dark: #d9805f; }
+.announcement-banner a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.announcement-banner span {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.announcement-warning {
+  background: #fff4d6;
+  color: #5c4100;
+}
+.announcement-success {
+  background: #e3f5e7;
+  color: #1d5a2c;
+}
+:root[data-theme="dark"] .announcement-warning {
+  background: #4a3a10;
+  color: #ffe9a8;
+}
+:root[data-theme="dark"] .announcement-success {
+  background: #1c4a2a;
+  color: #c7efd1;
+}
+.brand-logo-custom {
+  width: auto;
+  max-width: 120px;
+  height: 45px;
+}
+.brand-type .brand-name-custom {
+  font-size: 15px;
+  letter-spacing: 0;
+  max-width: 160px;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+.footer-social {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.legal-paragraph {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+.site-settings,
+.flags-admin {
+  min-inline-size: 0;
+}
+.settings-field {
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+}
+.settings-field label,
+.settings-accents legend {
+  font-size: 13px;
+  font-weight: 800;
+}
+.settings-field input,
+.settings-field select,
+.settings-field textarea,
+.flag-form input[type="text"],
+.flag-form input:not([type]),
+.flag-form input[type="number"] {
+  inline-size: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  padding: 10px 12px;
+  min-block-size: 44px;
+}
+.settings-field textarea {
+  resize: vertical;
+  font: inherit;
+}
+.settings-field small,
+.settings-hint {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.field-error {
+  color: #a3201a;
+  font-weight: 700;
+}
+:root[data-theme="dark"] .field-error {
+  color: #ffb4ab;
+}
+.settings-logo-preview {
+  max-inline-size: 160px;
+  max-block-size: 80px;
+  object-fit: contain;
+  background: var(--soft);
+  padding: 6px;
+}
+.settings-accents {
+  border: 1px solid var(--line);
+  padding: 10px 12px;
+  min-inline-size: 0;
+}
+.accent-option span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.accent-swatch {
+  display: inline-block;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+}
+.flag-key,
+.flag-desc {
+  overflow-wrap: anywhere;
+}
+.flag-roles {
+  border: 1px solid var(--line);
+  padding: 8px 12px;
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+}
+.flag-form {
+  display: grid;
+  gap: var(--space-2);
+  max-block-size: 85vh;
+  overflow-y: auto;
+}

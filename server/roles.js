@@ -103,6 +103,15 @@ export const PERMISSIONS = [
     checkedBy: "super admin only, step-up, reason, audit: server/exports.test.js",
   },
   {
+    key: "site_settings",
+    minRole: "super_admin",
+    en: "Change the site name, logo, colour, SEO text, social links, legal pages and announcement banner",
+    ar: "تغيير اسم الموقع والشعار واللون ونصوص محركات البحث وروابط التواصل والصفحات القانونية وشريط الإعلان",
+    noteEn: "Every change is in the audit log with before and after",
+    noteAr: "كل تغيير يُسجَّل في سجل التدقيق قبل وبعد",
+    checkedBy: "super admin only, audit, validation: server/site-settings.test.js",
+  },
+  {
     key: "grant_roles",
     minRole: "super_admin",
     en: "Grant admin or super admin; change an admin\u2019s role",

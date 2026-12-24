@@ -20,6 +20,7 @@ import { Op } from "sequelize";
 import crypto from "node:crypto";
 import { destroyAssets } from "./media.js";
 import { deleteOldEvents } from "./events.js";
+import { protectedAssetIds } from "./site-settings.js";
 
 const DAY = 86_400_000;
 export const PURGE_AFTER_DAYS = 30;
@@ -67,8 +68,14 @@ export async function runHousekeeping({
   // Uploaded images never attached to a post within a day -> file + row.
   let orphanImages = 0;
   if (MediaAsset) {
+    // Assets a saved row points to (site logo, community covers) are not on a post but must stay.
+    const keep = await protectedAssetIds();
     const orphans = await MediaAsset.findAll({
-      where: { PostId: null, createdAt: { [Op.lt]: ago(1) } },
+      where: {
+        PostId: null,
+        createdAt: { [Op.lt]: ago(1) },
+        ...(keep.length ? { id: { [Op.notIn]: keep } } : {}),
+      },
       limit: 500,
     });
     await destroyAssets(orphans);

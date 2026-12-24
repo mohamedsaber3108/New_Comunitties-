@@ -21,3 +21,17 @@ f7bc609f065d6b9d9420ae9323a2f711da02bdd7:server/robustness.test.js:generic-api-k
 f7bc609f065d6b9d9420ae9323a2f711da02bdd7:server/robustness.test.js:generic-api-key:118
 # test fixture: MFA key set inside admin-user-actions.test.js (fixed test value, not a secret)
 ebedac04593f75bc1302db81fce3f0f3031eafb6:server/admin-user-actions.test.js:generic-api-key:18
+# test fixture: fake JWT string used to test the log redaction in admin-ops.test.js (not a credential)
+dea5218a4e6ab739c74b98eeaaacbde6a5d477fd:server/admin-ops.test.js:jwt:257
+# test fixture: fake token=... string used to test the log redaction in admin-ops.test.js (not a credential)
+dea5218a4e6ab739c74b98eeaaacbde6a5d477fd:server/admin-ops.test.js:generic-api-key:261
+# test fixture: fixed fake MFA key in the e2e server env of payments-mpgs.spec.js (not a secret)
+3cf24a7292a09ffad7fe808c2ad4fee039b85d66:e2e/payments-mpgs.spec.js:generic-api-key:42
+# test fixture: legacy idempotency key string in payments.test.js (not a secret)
+3cf24a7292a09ffad7fe808c2ad4fee039b85d66:server/payments.test.js:generic-api-key:604
+# test fixture: idempotency key string in payments.test.js (not a secret)
+3cf24a7292a09ffad7fe808c2ad4fee039b85d66:server/payments.test.js:generic-api-key:632
+# test fixture: fake key string in the redaction tests of admin-ops.test.js (not a credential)
+721c81d4e63206f48b7496318ddb2b305de80d0d:server/admin-ops.test.js:generic-api-key:236
+# test fixture: fixed fake MFA key in admin-impersonation-guard.test.js (not a secret)
+f689a2a0385f8d9ed670e6e41e4933ab3dbf2a51:server/admin-impersonation-guard.test.js:generic-api-key:18
