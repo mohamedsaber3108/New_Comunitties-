@@ -19,7 +19,9 @@ async function member(browser, { lang = "en", name = "Wizard Member", keepTour =
 const status = (page) => page.request.get("/api/v1/me/onboarding").then((r) => r.json());
 
 test("four steps: pathway, profile, communities, people; finish is stored and the tour comes after", async ({ browser }) => {
-  // Three members who opted in to the directory, to be followed in step 4.
+  // Three members who opted in to the directory, to be followed in step 4. Members left opted in
+  // by earlier specs would be suggested too.
+  await dbRun("UPDATE Users SET discoverable = 0 WHERE discoverable = 1");
   for (let i = 1; i <= 3; i++) {
     const other = await member(browser, { name: `Suggest Person ${i}` });
     await dbRun("UPDATE Users SET discoverable = 1 WHERE email = ?", [other.email]);

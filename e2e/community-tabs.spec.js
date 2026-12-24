@@ -97,6 +97,8 @@ test("events tab lists the community's events; About and Rules show the admin-ed
     "INSERT INTO Events (id, title, description, startsAt, timezone, venue, capacity, status, priceType, priceEgp, CommunityId, createdAt, updatedAt) VALUES ('20000000-0000-4000-8000-000000000001', 'HR Hiring Night', 'x', datetime('now', '+3 day'), 'Africa/Cairo', 'Cairo Hub', 40, 'published', 'free', 0, ?, datetime('now'), datetime('now'))",
     [id],
   );
+  // Events that earlier specs left in LaunchPad would hide its empty state.
+  await dbRun("UPDATE Events SET status = 'cancelled' WHERE CommunityId = (SELECT id FROM Communities WHERE slug = 'launchpad')");
   const m = await member(browser);
   await m.page.goto("/communities/hrconnect?tab=events");
   const ev = m.page.getByTestId("community-events");
