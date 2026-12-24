@@ -6656,3 +6656,9 @@ html[data-theme="dark"][data-accent="rust"] { --accent: #f0a58c; --accent-dark: 
   max-width: 100%;
   margin-block-end: var(--space-3, 12px);
 }
+
+/* Member shell drawn while GET /me is pending (RouteFrame): same boxes as the
+   real shell, no content, so the swap moves nothing. */
+.shell-skeleton .app-topbar {
+  min-height: 64px;
+}
