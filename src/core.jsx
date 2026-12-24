@@ -1194,13 +1194,37 @@ export function PublicLayout({ children }) {
     </>
   );
 }
+// True when the server left the readable session hint (server/session-hint.js).
+// Only a hint for the first paint; GET /me decides who is signed in.
+export function hasSessionHint() {
+  return typeof document !== "undefined" && /(?:^|;\s*)usam_s=1(?:;|$)/.test(document.cookie);
+}
+// The member shell without its content, drawn while GET /me is pending for a
+// browser that has a session. Same boxes as AppShell, so nothing moves when the
+// real shell replaces it (no layout flash, CLS stays near 0).
+function ShellSkeleton() {
+  return (
+    <div className="app-shell shell-skeleton" aria-busy="true" data-testid="shell-skeleton">
+      <aside className="sidebar" aria-hidden="true" />
+      <div className="app-body">
+        <header className="app-topbar" aria-hidden="true" />
+        <main id="main" className="app-main" tabIndex="-1">
+          <div className="page-pending" />
+        </main>
+      </div>
+    </div>
+  );
+}
 export // bare: a page that brings its own public layout (hero, sections); a signed-in
 // member sees it inside the app shell, a visitor sees it unchanged.
+// While GET /me is pending, a browser with a session shows the neutral member
+// shell skeleton and the page itself is not mounted yet: it mounts once, in the
+// right layout, so it fetches once and is never re-created.
 function RouteFrame({ children, protectedRoute = false, bare = false }) {
-  const { user } = useApp();
-  return protectedRoute ? (
-    <Protected>{children}</Protected>
-  ) : user ? (
+  const { user, ready } = useApp();
+  if (protectedRoute) return <Protected>{children}</Protected>;
+  if (!ready && hasSessionHint()) return <ShellSkeleton />;
+  return user ? (
     <AppShell>{children}</AppShell>
   ) : (
     <PublicLayout>

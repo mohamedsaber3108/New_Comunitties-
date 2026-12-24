@@ -80,6 +80,7 @@ import { searchTokens, MAX_QUERY_LENGTH } from "./search-text.js";
 import { searchWhere, rankRows, mergeResults, SEARCH_LIMIT, MIN_QUERY_LENGTH } from "./search.js";
 import { config, assertProductionConfig, mpgsConfigErrors } from "./config.js";
 import { logger } from "./logger.js";
+import { sessionHint } from "./session-hint.js";
 import { buildSha, startedAt } from "./version.js";
 import { ROLE_RANK } from "./roles.js";
 import {
@@ -208,6 +209,7 @@ app.use((req, res, next) =>
   UPLOAD_PATHS.has(req.path) ? uploadJson(req, res, next) : smallJson(req, res, next),
 );
 app.use(cookieParser());
+app.use(sessionHint());
 // Every primary key is a UUID. PostgreSQL THROWS ("invalid input syntax for
 // type uuid") when a non-UUID reaches a UUID column, which surfaced as a 500
 // on dozens of routes in production while SQLite quietly returned 404. Validate
