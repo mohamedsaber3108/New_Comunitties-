@@ -14,5 +14,5 @@ USAM Communities is the professional network layer of the USAM ecosystem. It con
 - Official communities are admin-created. Profiles and direct messages are opt-in.
 - Jobs remain a USAM ecosystem handoff; Communities does not duplicate the Jobs product.
 - Four EGP plans are launch hypotheses, not validated willingness-to-pay facts.
-- Paymob is the Egypt-oriented billing candidate; live collection stays disabled until onboarding, HMAC verification and reconciliation tests pass.
+- the payment gateway is the Egypt-oriented billing candidate; live collection stays disabled until onboarding, HMAC verification and reconciliation tests pass.
 

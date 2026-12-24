@@ -17,6 +17,7 @@
 // The payment provider is never called from here, so PAYMENTS_ENABLED stays untouched.
 import { createLimiter } from "../ratelimit.js";
 import { toCsv } from "../exports.js";
+import { hasPrice } from "../plan-pricing.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const STATUSES = ["free", "pending_payment", "active", "past_due", "canceled", "expired"];
@@ -150,6 +151,8 @@ export function registerAdminBillingRoutes(app, deps) {
       if (!member || member.isDeleted) return fail(res, 404, "user_not_found");
       const plan = await Plan.findOne({ where: { code: clean(req.body?.planCode, 32) } });
       if (!plan) return fail(res, 400, "invalid_plan");
+      // A plan with no price for this cycle cannot be granted (it would be a free paid plan).
+      if (!hasPrice(plan, cycle)) return fail(res, 400, "price_not_set");
       // Any paid comp (even of an archived plan) needs a second person.
       if (priceFor(plan, cycle) > 0) {
         // Two-person rule: a different super_admin approves it in /admin/approvals.

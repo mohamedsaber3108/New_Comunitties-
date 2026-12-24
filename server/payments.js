@@ -202,10 +202,32 @@ export function registerPaymentRoutes(app, deps) {
         limit: pageSize,
         offset: (page - 1) * pageSize,
       });
+      // Refund history per payment (gateway refunds: one row each, any status).
+      const refundRows = rows.length
+        ? await PaymentRefund.findAll({
+            where: { PaymentAttemptId: { [Op.in]: rows.map((r) => r.id) } },
+            order: [["createdAt", "ASC"]],
+          })
+        : [];
+      const refundsOf = (id) =>
+        refundRows
+          .filter((r) => r.PaymentAttemptId === id)
+          .map((r) => ({
+            id: r.id,
+            transactionId: r.transactionId,
+            amountEgp: Math.round(r.amountMinor / 100),
+            amountMinor: r.amountMinor,
+            currency: r.currency,
+            status: r.status,
+            failureCode: r.failureCode || null,
+            reason: r.reason || "",
+            createdAt: r.createdAt,
+          }));
       res.json({
         items: rows.map((p) => ({
           id: p.id,
           provider: p.provider,
+          refunds: refundsOf(p.id),
           amountEgp: p.amountEgp,
           status: p.status,
           failureCode: p.failureCode,

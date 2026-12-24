@@ -42,3 +42,6 @@
   .bill-table td::before { content: attr(data-label); color: var(--muted); font-size: 13px; flex: 0 0 38%; }
   .bill-filters label, .bill-filters input, .bill-filters select { width: 100%; }
 }
+
+.bill-unset { color: var(--muted); font-style: italic; }
+.bill-refunds { margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); text-align: start; overflow-wrap: anywhere; }

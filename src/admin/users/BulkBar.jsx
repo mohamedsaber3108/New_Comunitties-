@@ -131,7 +131,7 @@ export function BulkDialog({ action, ids, plans, wait, onPending, onDone, onClos
   const toast = useToast();
   const t = ACTION_TEXT[action];
   const n = ids.length;
-  const freePlans = (plans || []).filter((p) => p.monthlyEgp === 0 && p.active !== false);
+  const freePlans = (plans || []).filter((p) => p.isFree && p.active !== false);
   const [role, setRole] = useState(wait?.params?.role || "member");
   const [plan, setPlan] = useState(wait?.params?.plan || freePlans[0]?.code || "");
   const isSuper = viewer.role === "super_admin";

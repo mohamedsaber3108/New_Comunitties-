@@ -31,7 +31,7 @@ R029,Master §22,"documentation and source ZIPs","delivery archives","n/a","ZIP 
 R030,Master §23,"two-pass verification","documentation/12-QA","tests/build/inventory","9 tests and build",PARTIAL,"MySQL/browser/security/performance/AWS"
 R031,Universal §15,"pricing catalog","/pricing","Plan","subscription suite","IMPLEMENTED_TESTED","validate willingness to pay"
 R032,Universal §15,"monthly and annual subscriptions","/checkout/:planCode /billing","Subscription PaymentAttempt","subscription suite","IMPLEMENTED_TESTED","automatic entitlement middleware"
-R033,Universal §15,"live recurring payments","/checkout/:planCode","Paymob adapter webhook events","provider sandbox",BLOCKED,"merchant credentials HMAC reconciliation legal approval"
+R033,Universal §15,"live recurring payments","/checkout/:planCode","the payment gateway adapter webhook events","provider sandbox",BLOCKED,"merchant credentials HMAC reconciliation legal approval"
 R034,Universal §6,"terms refunds accessibility","/terms /refund-policy /accessibility","static legal summaries","build/browser",PARTIAL,"legal counsel and full accessibility audit"
 R035,Universal §21,"project-specific full blueprint","USAM_COMMUNITIES_FULL_BLUEPRINT","dynamic Markdown inventory","file and content audit","IMPLEMENTED_UNVERIFIED","developer review and cross-link automation"
 R036,Master §10,"groups and chapters","/participation /admin","Group GroupMembership","workflow API suite",IMPLEMENTED_TESTED,"production moderation staffing"

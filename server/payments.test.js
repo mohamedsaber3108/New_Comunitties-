@@ -377,6 +377,14 @@ test("partial then full refund: own transaction id each, membership revoked only
   assert.equal(await subStatus(a.subId), "canceled");
   assert.equal((await req("/perks", "GET", null, a.cookie)).body.access.eligible, false);
 
+  // The admin payments list shows this MPGS payment with its refund history, oldest first.
+  const listed = (await req("/admin/payments?status=refunded&pageSize=100", "GET", null, adminCookie)).body.items.find((i) => i.id === a.attemptId);
+  assert.ok(listed, "a fully refunded MPGS payment is in the admin list");
+  assert.equal(listed.provider, "mpgs");
+  assert.equal(listed.refundedAmountEgp, 149);
+  assert.deepEqual(listed.refunds.map((r) => [r.amountEgp, r.status]), [[49, "succeeded"], [100, "succeeded"]]);
+  assert.ok(listed.refunds.every((r) => /^rf-/.test(r.transactionId) && r.currency === "EGP"));
+
   const puts = refundPuts().slice(putsBefore);
   assert.equal(puts.length, 2);
   assert.notEqual(puts[0].path.split("/").pop(), puts[1].path.split("/").pop(), "a new transaction id per refund");

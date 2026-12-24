@@ -34,6 +34,7 @@ export const ADMIN_SECTIONS = [
   { key: "plans", path: "/admin/billing/plans", group: "billing", min: "admin" },
   { key: "coupons", path: "/admin/billing/coupons", group: "billing", min: "admin" },
   { key: "revenue", path: "/admin/billing/revenue", group: "billing", min: "admin" },
+  { key: "gateway", path: "/admin/billing/gateway", group: "billing", min: "super_admin" },
   { key: "offers", path: "/admin/growth/offers", group: "growth", min: "admin" },
   { key: "perks", path: "/admin/growth/perks", group: "growth", min: "admin" },
   { key: "cms", path: "/admin/growth/cms", group: "growth", min: "admin" },

@@ -195,7 +195,7 @@ export default function UserCreate() {
             <select value={f.plan} onChange={set("plan")}>
               <option value="">{L("بدون خطة", "No plan")}</option>
               {(plans.data?.items || [])
-                .filter((p) => p.active)
+                .filter((p) => p.active && p.priceSet)
                 .map((p) => (
                   <option key={p.code} value={p.code}>
                     {(lang === "ar" ? p.nameAr : p.nameEn) || p.code}

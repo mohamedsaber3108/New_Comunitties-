@@ -24,7 +24,26 @@
 import crypto from "node:crypto";
 import { config } from "./config.js";
 
-const TIMEOUT_MS = 15_000;
+// 15 s by default; MPGS_TIMEOUT_MS (100-60000) exists only so tests can prove the timeout path quickly.
+const TIMEOUT_MS = Math.min(60_000, Math.max(100, Number(process.env.MPGS_TIMEOUT_MS) || 15_000));
+
+// In-memory record of the last successful and last failed gateway call, for
+// the admin "Payment gateway" screen. Only a time and a SAFE code are kept
+// (never a body, an explanation text or a credential). Resets on restart.
+const health = { lastSuccess: null, lastFailure: null };
+const markOk = (op) => {
+  health.lastSuccess = { at: new Date().toISOString(), op };
+};
+const markFail = (op, code) => {
+  health.lastFailure = { at: new Date().toISOString(), op, code: String(code).replace(/[^a-z0-9_]/gi, "").slice(0, 60) };
+};
+export function gatewayHealth() {
+  return { lastSuccess: health.lastSuccess && { ...health.lastSuccess }, lastFailure: health.lastFailure && { ...health.lastFailure } };
+}
+export function resetGatewayHealth() {
+  health.lastSuccess = null;
+  health.lastFailure = null;
+}
 
 export function isConfigured() {
   return !!(config.mpgs.enabled && config.mpgs.configured);
@@ -89,6 +108,7 @@ function authHeader() {
 // `ambiguous` (the gateway may or may not have acted); an HTTP error answer
 // carries the status and the gateway's own cause/explanation, never secrets.
 async function call(method, pathname, body) {
+  const op = `${method} ${pathname.split("/")[1] || ""}`;
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), TIMEOUT_MS);
   let res;
@@ -106,6 +126,7 @@ async function call(method, pathname, body) {
   } catch (e) {
     const err = new Error(e?.name === "AbortError" ? "mpgs_timeout" : "mpgs_network_error");
     err.ambiguous = true;
+    markFail(op, err.message);
     throw err;
   } finally {
     clearTimeout(timer);
@@ -118,9 +139,38 @@ async function call(method, pathname, body) {
     err.mpgsExplanation = String(json?.error?.explanation || "").slice(0, 200);
     // 5xx and 408 leave the outcome unknown; other 4xx are clear refusals.
     err.ambiguous = res.status >= 500 || res.status === 408;
+    // A 404 ("no such order") and other 4xx about OUR request mean the gateway
+    // answered; only auth refusals, timeouts and 5xx count as a failed call.
+    if (res.status === 401 || res.status === 403 || res.status >= 500 || res.status === 408) markFail(op, err.message);
+    else markOk(op);
     throw err;
   }
+  markOk(op);
   return json;
+}
+
+// Harmless read-only check of the credentials and the network path: the
+// "Payment Options Inquiry" of the merchant (GET, no order, no charge, no
+// session). Returns only { ok, code, httpStatus, ms }; no gateway text.
+// Works while PAYMENTS_ENABLED=false and never changes that setting.
+//   codes: ok | not_configured | invalid_gateway_url | unauthorized |
+//          timeout | network_error | gateway_error | http_<n>
+export async function testConnection() {
+  const t0 = Date.now();
+  const done = (ok, code, httpStatus = null) => ({ ok, code, httpStatus, ms: Date.now() - t0 });
+  if (!config.mpgs.configured) return done(false, "not_configured");
+  if (!gatewayOrigin({ ...config.mpgs, enabled: true })) return done(false, "invalid_gateway_url");
+  try {
+    await call("GET", "/paymentOptionsInquiry");
+    return done(true, "ok", 200);
+  } catch (e) {
+    const status = e.mpgsStatus || null;
+    if (e.message === "mpgs_timeout") return done(false, "timeout");
+    if (e.message === "mpgs_network_error") return done(false, "network_error");
+    if (status === 401 || status === 403) return done(false, "unauthorized", status);
+    if (status >= 500) return done(false, "gateway_error", status);
+    return done(false, `http_${status || 0}`, status);
+  }
 }
 
 // API versions from 62 use INITIATE_CHECKOUT; older ones CREATE_CHECKOUT_SESSION.
@@ -258,6 +308,9 @@ export default {
   retrieveOrder,
   retrieveTransaction,
   refund,
+  testConnection,
+  gatewayHealth,
+  resetGatewayHealth,
   verifyNotificationSecret,
   assessOrder,
   summarizeOrder,

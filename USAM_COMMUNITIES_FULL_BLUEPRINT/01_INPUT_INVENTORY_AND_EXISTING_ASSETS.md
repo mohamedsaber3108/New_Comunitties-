@@ -13,7 +13,7 @@
 | Existing Site checkout | Audited | routes, UI, preview adapter, docs, build |
 | EC2 server source | Audited | Express endpoints, models, tests, runbooks |
 | Existing USAM master prompt | Audited earlier and retained | product-specific requirements |
-| Official pricing/payment sources | Verified 2026-10-26 | Circle, Mighty Networks, Paymob, Stripe availability |
+| Official pricing/payment sources | Verified 2026-10-26 | Circle, Mighty Networks, the payment gateway, Stripe availability |
 
-No historical GitHub repository, production AWS account, RDS, Redis, SES, Paymob merchant dashboard or NomadAI credentials were accessible.
+No historical GitHub repository, production AWS account, RDS, Redis, SES, the payment gateway merchant dashboard or NomadAI credentials were accessible.
 

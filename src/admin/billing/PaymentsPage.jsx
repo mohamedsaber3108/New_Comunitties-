@@ -5,6 +5,12 @@ import React, { useState } from "react";
 import { fmtDate, fmtEgp, query } from "./api.js";
 import { BillingPage, Chip, Loadable, Pager, useLang, useLoad } from "./shared.jsx";
 
+const REFUND_STATUS = {
+  pending: ["قيد التنفيذ", "Pending"],
+  succeeded: ["تم", "Succeeded"],
+  failed: ["رُفض", "Failed"],
+  unknown: ["غير معروف (قيد التسوية)", "Unknown (being reconciled)"],
+};
 const STATUSES = ["created", "pending", "paid", "failed", "refunded", "canceled"];
 
 export default function PaymentsPage() {
@@ -63,7 +69,19 @@ export default function PaymentsPage() {
                 </td>
                 <td data-label={L("البند", "Item")}>{what(p)}</td>
                 <td className="bill-num" data-label={L("المبلغ", "Amount")}>{fmtEgp(p.amountEgp, lang)}</td>
-                <td className="bill-num" data-label={L("المسترد", "Refunded")}>{fmtEgp(p.refundedAmountEgp, lang)}</td>
+                <td className="bill-num" data-label={L("المسترد", "Refunded")}>
+                  {fmtEgp(p.refundedAmountEgp, lang)}
+                  {p.refunds?.length > 0 && (
+                    <ul className="bill-refunds" aria-label={L("سجل الاسترداد", "Refund history")}>
+                      {p.refunds.map((r) => (
+                        <li key={r.id}>
+                          {fmtDate(r.createdAt, lang)} · {fmtEgp(r.amountEgp, lang)} · {REFUND_STATUS[r.status] ? L(...REFUND_STATUS[r.status]) : r.status}
+                          {r.failureCode ? ` · ${r.failureCode}` : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </td>
                 <td data-label={L("الحالة", "Status")}>
                   <Chip status={p.status} />
                   {p.needsReview && (

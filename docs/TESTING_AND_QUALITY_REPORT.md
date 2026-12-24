@@ -20,7 +20,7 @@ All scripts are in `package.json:6-29`.
 | Dependency scan | `npm run audit:deps` | `scripts/dep-scan.mjs` | network |
 | Migration status | `npm run db:migrate:status` | `node server/migrate.js status` | DB env |
 
-Playwright: Chromium via `PLAYWRIGHT_CHANNEL=chromium` (default `msedge`, `playwright.config.js:4-5`, `:28`). One worker, no parallel, no retries (`:23-24`) because tests share one server and DB. The config starts `node server/index.js` on port 3111 with a temp SQLite DB, `EMAIL_PROVIDER=console`, `RATE_LIMIT_DISABLED=true`, `PAYMOB_ENABLED=false`, `WORKER_ENABLED=false` (`:37-56`). `e2e/global-setup.js:7-8` runs `npm run build:ec2` first, so `dist` is always the real build. Run one spec: `npx playwright test e2e/a11y.spec.js`.
+Playwright: Chromium via `PLAYWRIGHT_CHANNEL=chromium` (default `msedge`, `playwright.config.js:4-5`, `:28`). One worker, no parallel, no retries (`:23-24`) because tests share one server and DB. The config starts `node server/index.js` on port 3111 with a temp SQLite DB, `EMAIL_PROVIDER=console`, `RATE_LIMIT_DISABLED=true`, `PAYMENTS_ENABLED=false`, `WORKER_ENABLED=false` (`:37-56`). `e2e/global-setup.js:7-8` runs `npm run build:ec2` first, so `dist` is always the real build. Run one spec: `npx playwright test e2e/a11y.spec.js`.
 
 On a small host run one heavy command at a time and check `free -m` first.
 

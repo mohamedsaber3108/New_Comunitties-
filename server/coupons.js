@@ -22,6 +22,7 @@
 // -------------------------------------------------------------------------
 import { createLimiter } from "./ratelimit.js";
 import { config } from "./config.js";
+import { hasPrice } from "./plan-pricing.js";
 
 // Guardrails (P-05). A full grant (final price 0) is a scholarship and is
 // allowed; any discount that still leaves something to pay must stay within
@@ -190,6 +191,7 @@ export function registerCouponRoutes(app, deps) {
         const plan = await Plan.findOne({ where: { code: clean(req.body.planCode, 32), active: true } });
         const cycle = clean(req.body.billingCycle, 12);
         if (!plan || !["monthly", "yearly"].includes(cycle)) return fail(res, 400, "invalid_plan");
+        if (!hasPrice(plan, cycle)) return fail(res, 400, "price_not_set");
         target = { kind: "subscription", planCode: plan.code, cycle };
         baseAmount = cycle === "yearly" ? plan.yearlyEgp : plan.monthlyEgp;
       }

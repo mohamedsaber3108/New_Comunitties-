@@ -1,7 +1,7 @@
 # USAM Communities — Project Audit, Integration Matrix & Roadmap
 
 > ## STATUS UPDATE - 2026-11-04 (supersedes the "open decisions" below)
-> The owner's decisions are made and implemented: **keep Express/Sequelize**, **PostgreSQL in production** (SQLite for dev/tests), **AWS SES email**, **Paymob payments**, **dynamic plans from the database**, **email-verified registration**, **S3 storage**, **EC2 + RDS + Nginx + systemd**.
+> The owner's decisions are made and implemented: **keep Express/Sequelize**, **PostgreSQL in production** (SQLite for dev/tests), **AWS SES email**, **the payment gateway payments**, **dynamic plans from the database**, **email-verified registration**, **S3 storage**, **EC2 + RDS + Nginx + systemd**.
 >
 > | Roadmap phase (section 10) | State |
 > |---|---|
@@ -10,7 +10,7 @@
 > | 2 Production hardening (migrations, logging, security headers, config guard, audit) | **done and tested** |
 > | 3 Identity P0 (verification, reset, sessions, deletion) | **done and tested** (email delivery through SES unverified - no AWS account) |
 > | 4 Core workflow depth | partly: rooms/teams/perks/notifications done; paid events, uploads beyond avatars, mentorship scheduling **not** done |
-> | 5 Live monetization (Paymob) | **built and mock-tested; not verified against Paymob** |
+> | 5 Live monetization (the payment gateway) | **built and mock-tested; not verified against the payment gateway** |
 > | 6 Realtime + delivery | email outbox/digests done; **realtime not done** |
 > | 7 AWS cutover | **artifacts written and partly rehearsed locally; nothing deployed** |
 > | 8 AI | not started (deliberately - no fake implementation) |
@@ -76,7 +76,7 @@ React 19 + React Router 7 (single file: src/main.jsx, ~6500 lines)
 
 - **Two runtime modes.** `VITE_SITE_PREVIEW=true` ships a fully client-side demo (localStorage). The EC2 build talks to the real Express API. The frontend `api()` wrapper (`src/main.jsx`) transparently switches between them.
 - **Auth.** Opaque 32-byte session token in an `httpOnly` `usam_session` cookie; only its SHA-256 hash is stored in the `Session` table. Middleware `withUser` → `auth` (401) → `admin` (403). Origin check on mutating `/api` requests as CSRF defense.
-- **Billing.** Four EGP plans, free activation, idempotent paid-request creation (`PaymentAttempt` + `Idempotency-Key`), audited manual activation. **Paymob is intentionally not connected** (no live charges).
+- **Billing.** Four EGP plans, free activation, idempotent paid-request creation (`PaymentAttempt` + `Idempotency-Key`), audited manual activation. **the payment gateway is intentionally not connected** (no live charges).
 - **i18n/theme.** Arabic default, RTL/LTR via `document.dir`, light/dark via `[data-theme]`, both persisted in localStorage. Inline `L("ع","en")` helper throughout.
 
 ---
@@ -168,7 +168,7 @@ Grounded in what already exists vs. what is genuinely missing:
 - **Search/discovery** — DB `LIKE` search + saved searches exist. A dedicated index (Meilisearch/OpenSearch) is a scale decision, not an MVP need.
 - **Analytics** — honest DB-count overview only. Real analytics needs an event schema + a store; defer.
 - **AI (NomadAI)** — spec only, correctly blocked. Keep blocked until provider/policy/retrieval/eval are defined.
-- **Monetization** — plans/subscriptions/activation exist; **Paymob live checkout + webhooks + refunds** is the real gap, gated on merchant credentials.
+- **Monetization** — plans/subscriptions/activation exist; **the payment gateway live checkout + webhooks + refunds** is the real gap, gated on merchant credentials.
 
 ---
 
@@ -195,7 +195,7 @@ Grounded in what already exists vs. what is genuinely missing:
 - **Phase 2 — Production hardening:** versioned migrations, structured logging + request IDs, dependency-advisory triage, CSP/security headers in the Nginx block, `.env.example`, health/readiness.
 - **Phase 3 — Identity P0:** email verification, password reset, (optional) admin MFA — **requires an email provider decision** (Question B).
 - **Phase 4 — Core workflow depth:** media uploads (S3), program applications, organizer studio, mentorship scheduling, richer moderation.
-- **Phase 5 — Live monetization:** Paymob hosted checkout + signed webhooks + reconciliation + refunds — **requires merchant credentials** (Question C).
+- **Phase 5 — Live monetization:** the payment gateway hosted checkout + signed webhooks + reconciliation + refunds — **requires merchant credentials** (Question C).
 - **Phase 6 — Realtime + delivery:** Socket.IO/SSE + Redis; SES email outbox.
 - **Phase 7 — AWS cutover:** EC2 + RDS(MySQL) provisioning, deploy/rollback scripts, SSL, load test before any capacity claim.
 - **Phase 8 — AI (NomadAI):** only after platform readiness and policy approval.
@@ -208,7 +208,7 @@ Grounded in what already exists vs. what is genuinely missing:
 - **R2:** `sequelize.sync()` in production has no migration history — schema drift risk once real data exists.
 - **R3:** Dependency advisories (1 critical, 4 high) need triage before any public deploy.
 - **R4:** Realtime and email are not implemented; any UI implying "instant"/"emailed" is currently polling/in-app only.
-- **R5:** Live payments are stubbed; never present billing as charging real money until Paymob is wired and reconciled.
+- **R5:** Live payments are stubbed; never present billing as charging real money until the payment gateway is wired and reconciled.
 - **R6:** Single-file `main.jsx` (~6500 lines) is a maintainability risk; a controlled, test-backed split is advisable but must not change UI.
 
 ---

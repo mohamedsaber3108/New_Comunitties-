@@ -2,6 +2,7 @@ import { Sequelize, DataTypes } from "sequelize";
 import fs from "node:fs";
 import { perksCatalog } from "../src/perks-data.js";
 import { buildSearchText } from "./search-text.js";
+import { seedPlanPrices } from "./plan-pricing.js";
 
 // -------------------------------------------------------------------------
 // Multi-dialect connection factory
@@ -1592,11 +1593,15 @@ export async function seedReferenceData() {
         where: { slug },
         defaults: { nameAr, nameEn, descriptionAr, descriptionEn, accent },
       });
+    // Plans ship with EMPTY prices in production (the owner enters them in
+    // Admin -> Billing). Tests and local development keep the placeholders.
+    const withPrices = seedPlanPrices();
     for (const item of PLAN_SEED)
       await Plan.findOrCreate({
         where: { code: item.code },
         defaults: {
           ...item,
+          ...(withPrices ? {} : { monthlyEgp: 0, yearlyEgp: 0 }),
           featuresAr: JSON.stringify(item.featuresAr),
           featuresEn: JSON.stringify(item.featuresEn),
         },

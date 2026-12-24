@@ -57,6 +57,6 @@ Lint: each of #68 to #75 carries a "keep the warning cap" commit (`chore(lint)`:
 |---|---|
 | Lighthouse after the shell on the live server | not measured |
 | Audit docs `WEBSITE_COMPLETE_AUTONOMOUS_AUDIT.md`, `TOP_20_PLUS_ENHANCEMENT_OPPORTUNITIES.md` | written at `508c13f`, before #76; their LCP and landing-prerender findings are partly fixed for the landing only |
-| Payments | off (`PAYMOB_ENABLED=false`) |
+| Payments | off (`PAYMENTS_ENABLED=false`) |
 | Product event logging | off (`EVENTS_ENABLED` default false) |
 | Deployed sha on the Hub | not read for this document; read `/api/v1/health` `gitSha` |
