@@ -63,14 +63,14 @@ test("validateIncident: titles 3-160 chars, known status and impact, text only",
   assert.equal(validateIncident({ titleEn: "ok title" }).field, "titleAr", "a new incident needs both titles");
 });
 
-test("the public page works for a guest: operational with no incidents, short cache, no internals", async () => {
+test("the public page works for a guest: operational with no incidents, always fresh, no internals", async () => {
   const r = await req("/status");
   assert.equal(r.status, 200);
   assert.equal(r.body.status, "operational");
   assert.deepEqual(r.body.open, []);
   assert.deepEqual(r.body.incidents, []);
   assert.deepEqual(r.body.components.map((c) => c.key).sort(), ["database", "website"]);
-  assert.match(r.headers.get("cache-control"), /max-age=\d+/);
+  assert.equal(r.headers.get("cache-control"), "no-cache");
   assert.deepEqual(Object.keys(r.body).sort(), ["checkedAt", "components", "incidents", "open", "status"]);
 });
 

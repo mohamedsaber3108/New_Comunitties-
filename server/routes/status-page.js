@@ -53,7 +53,7 @@ export function validateIncident(body, { partial = false } = {}) {
 
 export function registerStatusPageRoutes(app, { auth, admin, fail, audit }) {
   app.get("/api/v1/status", async (req, res) => {
-    res.set("Cache-Control", "public, max-age=15");
+    res.set("Cache-Control", "no-cache");
     let dbOk = true;
     try {
       await sequelize.authenticate();

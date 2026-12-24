@@ -36,7 +36,7 @@ test("an admin posts an incident from Security & ops, the public page shows it, 
   await verifyEmail(email);
   await makeAdmin(email, "admin");
   await admin.goto("/admin/ops/incidents");
-  await expect(admin.getByRole("heading", { name: "Status page incidents" }).first()).toBeVisible();
+  await expect(admin.getByRole("heading", { level: 1, name: "Status incidents" })).toBeVisible();
   await admin.getByLabel("Title (Arabic)").fill("بطء في تحميل الصفحات");
   await admin.getByLabel("Title (English)").fill("Slow page loads");
   await admin.getByLabel("Details (English)").fill("We are looking into slow pages.");
