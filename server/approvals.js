@@ -15,7 +15,9 @@ const STATUSES = ["pending", "approved", "rejected", "expired", "needs_review"];
 // Grant-type actions (server/routes/admin-user-actions.js): approving only records
 // the second person's decision. The requester then repeats the call with the
 // request id and the route checks the grant. executedAt is set when granted.
-const GRANT_ACTIONS = ["restore_user", "purge_user", "impersonate_staff", "bulk_users"];
+const GRANT_ACTIONS = ["restore_user", "purge_user", "impersonate_staff", "bulk_users", "send_broadcast"];
+// Grants any admin may decide (the others need a super_admin).
+const ADMIN_GRANTS = ["send_broadcast"];
 const stale = () => Object.assign(new Error("request_stale"), { status: 409 });
 
 export function registerApprovalRoutes(app, deps) {
@@ -121,7 +123,7 @@ export function registerApprovalRoutes(app, deps) {
   async function loadForDecision(req, res) {
     const r = await ApprovalRequest.findByPk(req.params.id);
     if (!r) return fail(res, 404, "not_found"), null;
-    if (["activate_subscription", "comp_plan", ...GRANT_ACTIONS].includes(r.action) && !hasRole(req.user, "super_admin"))
+    if (["activate_subscription", "comp_plan", ...GRANT_ACTIONS].includes(r.action) && !ADMIN_GRANTS.includes(r.action) && !hasRole(req.user, "super_admin"))
       return denyStaff(req, res, "super_admin_required"), null;
     if (r.requestedById === req.user.id) return denyStaff(req, res, "self_approval_forbidden", "another_admin"), null;
     if (r.status !== "pending") return fail(res, 409, "request_not_pending"), null;

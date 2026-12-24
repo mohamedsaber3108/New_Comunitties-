@@ -145,6 +145,20 @@ export const config = {
     hoursBefore: Math.max(1, finite(process.env.EVENT_REMINDER_HOURS, 24)),
   },
 
+  // Admin broadcasts. The email channel stays OFF until the owner picks an
+  // email provider and sets BROADCAST_EMAIL_ENABLED=true.
+  broadcast: {
+    emailEnabled: bool(process.env.BROADCAST_EMAIL_ENABLED, false),
+    maxPerDay: Math.max(1, num(process.env.BROADCAST_MAX_PER_DAY, 2000)),
+    approvalThreshold: 500,
+    batchSize: 200,
+    batchDelayMs: num(process.env.BROADCAST_BATCH_DELAY_MS, 250),
+    // A row left in "sending" is only recovered after this long (another runner may still own it).
+    recoverAfterMs: 5 * 60_000,
+    // A broadcast may grow this much past the count the approval was given for.
+    growthTolerance: 1.1,
+  },
+
   // Background worker
   worker: {
     enabled: bool(process.env.WORKER_ENABLED, true),

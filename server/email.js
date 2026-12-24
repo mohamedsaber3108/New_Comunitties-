@@ -245,6 +245,16 @@ export const templates = {
     );
     return { subject: `${brand}: ${String(text).slice(0, 80)}`, html, text: `${text}\n${config.frontendUrl}${href}` };
   },
+  // Admin broadcast (plain text only; every value is escaped).
+  broadcast({ subject, body }) {
+    const paras = String(body || "")
+      .split(/\n{1,}/)
+      .filter((p) => p.trim())
+      .map((p) => `<p dir="auto">${esc(p)}</p>`)
+      .join("");
+    const html = layout(`<h2 style="font-size:18px;margin:0 0 12px" dir="auto">${esc(subject)}</h2>${paras}`);
+    return { subject: String(subject || brand).slice(0, 150), html, text: `${subject}\n\n${body}` };
+  },
   digest({ name, items }) {
     const rows = (items || [])
       .map((i) => `<li style="margin:6px 0">${esc(i.text)}</li>`)

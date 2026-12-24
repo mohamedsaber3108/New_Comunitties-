@@ -182,6 +182,16 @@ export const adminUsersLimiter = createLimiter({
   countIf: (res) => res.statusCode < 400,
 });
 
+// Broadcast reads (list, detail, config, segment count and preview), per staff
+// member. The segment routes run COUNT queries over the members table.
+export const adminBroadcastReadLimiter = createLimiter({
+  name: "admin_broadcast_read",
+  windowMs: MIN,
+  max: num(process.env.RATE_LIMIT_ADMIN_BROADCAST_READ_PER_MIN, 120),
+  key: (req) => `u:${req.user.id}`,
+  skip: (req) => !req.user || !STAFF.has(req.user.role),
+});
+
 // Hub content writes (save draft, publish, roll back), per staff member
 // (COM-ADM-11). Refused or invalid requests (400 or more) are not counted.
 export const hubContentLimiter = createLimiter({
@@ -219,4 +229,4 @@ export const eventsLimiter = createLimiter({
   key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
 });
 
-export default { createLimiter, normalizeKey, signupIpLimiter, pollVoteLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, adminUsersLimiter, hubContentLimiter, appealLimiter, resetLimiters };
+export default { createLimiter, normalizeKey, signupIpLimiter, pollVoteLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, moderationLimiter, adminUsersLimiter, adminBroadcastReadLimiter, hubContentLimiter, appealLimiter, resetLimiters };
