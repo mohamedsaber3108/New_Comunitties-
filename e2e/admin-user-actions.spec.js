@@ -152,6 +152,8 @@ test("impersonation: red banner on member pages, writes refused in words, Exit r
   await fillStepUp(admin);
   await page.getByTestId("dialog-confirm").click();
   await expect(page).toHaveURL(/\/home$/);
+  // The admin's own "tour seen" flag is in this browser, so wait for the member's tour itself.
+  await expect(page.getByTestId("tour")).toBeVisible();
   await dismissTour(page);
 
   const banner = page.getByTestId("impersonation-banner");
