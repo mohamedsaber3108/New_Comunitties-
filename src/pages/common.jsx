@@ -906,6 +906,35 @@ function ProfileEditForm() {
             </small>
           </span>
         </label>
+        <label>
+          {L("من يمكنه مراسلتك؟", "Who can message you?")}
+          <select
+            value={form.dmPolicy || "followed-or-requests"}
+            onChange={(e) => setForm({ ...form, dmPolicy: e.target.value })}
+          >
+            <option value="everyone">{L("الجميع (مباشرة إلى الوارد)", "Everyone (straight to your inbox)")}</option>
+            <option value="followed-or-requests">{L("من تتابعهم، والباقي كطلبات", "People you follow; others become requests")}</option>
+            <option value="nobody">{L("لا أحد", "Nobody")}</option>
+          </select>
+        </label>
+        <label className="toggle-row">
+          <input
+            type="checkbox"
+            checked={form.readReceiptsEnabled !== false}
+            onChange={(e) =>
+              setForm({ ...form, readReceiptsEnabled: e.target.checked })
+            }
+          />
+          <span>
+            <strong>{L("إشعارات القراءة", "Read receipts")}</strong>
+            <small>
+              {L(
+                "تظهر كلمة «شوهدت» فقط إذا فعّلها الطرفان.",
+                "\"Seen\" shows only when both of you keep this on.",
+              )}
+            </small>
+          </span>
+        </label>
         <label className="toggle-row">
           <input
             type="checkbox"
