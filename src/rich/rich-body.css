@@ -8,23 +8,23 @@
 .rich-body pre,
 .rich-body ul,
 .rich-body ol {
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-2);
 }
 .rich-body > :last-child {
   margin-bottom: 0;
 }
 .rich-body ul,
 .rich-body ol {
-  padding-inline-start: 24px;
+  padding-inline-start: var(--space-5);
 }
 .rich-body blockquote {
   border-inline-start: 3px solid var(--line);
-  padding-inline-start: 12px;
+  padding-inline-start: var(--space-3);
   color: var(--muted);
 }
 .rich-body pre {
   background: var(--soft);
-  padding: 8px 10px;
+  padding: var(--space-2) var(--space-2);
   overflow-x: auto;
   font-family: ui-monospace, monospace;
   direction: ltr;
@@ -33,7 +33,7 @@
 .rich-body code {
   font-family: ui-monospace, monospace;
   background: var(--soft);
-  padding: 0 4px;
+  padding: 0 var(--space-1);
 }
 .rich-body a.rich-link {
   text-decoration: underline;
