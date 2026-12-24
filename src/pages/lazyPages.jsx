@@ -37,6 +37,8 @@ export const SettingsBilling = lazyPage(() => import("./settings-billing.jsx"), 
 export const WelcomePage = lazyPage(() => import("./welcome.jsx"), "WelcomePage");
 export const StatusPage = lazyPage(() => import("./status.jsx"), "StatusPage");
 export const ServerErrorPage = lazyPage(() => import("./server-error.jsx"), "ServerErrorPage");
+export const InvitePage = lazyPage(() => import("./invite.jsx"), "InvitePage");
+export const JoinPage = lazyPage(() => import("./invite.jsx"), "JoinPage");
 export const Notifications = lazyPage(() => import("./notifications.jsx"), "Notifications");
 export const SearchPage = lazyPage(() => import("./search.jsx"), "SearchPage");
 export const OrganizationNew = lazyPage(() => import("./organizations.jsx"), "OrganizationNew");

@@ -1,0 +1,90 @@
+/* Passkeys, invite page, push and install cards. Logical properties only: RTL safe. */
+.passkey-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-3);
+}
+.passkey-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+  border: 1px solid var(--line);
+  padding: var(--space-3);
+  min-width: 0;
+}
+.passkey-item > div {
+  min-width: 0;
+  flex: 1 1 180px;
+  overflow-wrap: anywhere;
+}
+.passkey-item small {
+  display: block;
+  color: var(--muted, inherit);
+}
+.passkey-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.passkey-actions .button,
+.passkey-form .button,
+.push-card .button,
+.install-card .button,
+.invite-actions .button,
+.passkey-login .button {
+  min-height: 44px;
+}
+.passkey-login {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
+}
+.passkey-login p {
+  margin: 0;
+  font-size: var(--fs-14);
+}
+.invite-page {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 640px;
+  margin-inline: auto;
+  padding: var(--space-4);
+}
+.invite-link {
+  display: block;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  user-select: all;
+}
+.invite-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.invite-count {
+  font-size: var(--fs-18);
+}
+.referral-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  font-size: var(--fs-14);
+}
+.update-notice {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-3);
+  align-items: center;
+}
+.auth-invited {
+  font-size: var(--fs-14);
+  margin: 0 0 var(--space-3);
+}

@@ -115,7 +115,7 @@ export async function settleReferral(refereeId, { notify } = {}) {
 }
 
 export function registerReferralRoutes(app, deps) {
-  const { auth, admin, fail, audit, notify } = deps;
+  const { auth, admin, fail, audit } = deps;
   const limit = createLimiter({ name: "referrals", windowMs: 10 * 60_000, max: 60, key: (req) => req.user?.id || req.ip });
   const publicLimit = createLimiter({ name: "referral-code", windowMs: 10 * 60_000, max: 60 });
   const gate = async (req, res, next) => {

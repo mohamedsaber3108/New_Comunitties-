@@ -1,4 +1,4 @@
-/* global navigator, document, localStorage, window, location, setTimeout, PerformanceObserver */
+/* global navigator, document, localStorage, window, location, setTimeout, PerformanceObserver, Event */
 // First-paint boot (loaded in <head>, before the body). It sets the page
 // language, direction and theme from the saved choice, the same way the app
 // does later, so the first paint already matches. On the landing page it
@@ -39,6 +39,20 @@
   } catch {
     /* storage blocked: the app sets everything when it starts */
   }
+})();
+
+// Install prompt: keep the browser's event so Settings can offer an Install
+// button (hidden where the browser never fires it). Nothing shows by itself.
+(function () {
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    window.__installPrompt = e;
+    window.dispatchEvent(new Event("usam:install-ready"));
+  });
+  window.addEventListener("appinstalled", function () {
+    window.__installPrompt = null;
+    window.dispatchEvent(new Event("usam:install-ready"));
+  });
 })();
 
 // Installable app: register the service worker only on a secure, non-local

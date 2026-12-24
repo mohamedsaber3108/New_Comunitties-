@@ -19,7 +19,7 @@ import { ImpersonationBanner } from "./admin/users/ImpersonationBanner.jsx";
 import { AppErrorBoundary } from "./ErrorBoundary.jsx";
 import { CursorLayer } from "./motion/CursorLayer.jsx";
 import { RouteMeta, TierMark, PublicLayout, Home, RouteFrame, Forbidden, Protected, ToMeActivity, NotFound, PREVIEW_MODE, AppProvider } from "./core.jsx";
-import { Communities, CommunityDetail, Auth, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage, InfoPage, HelpPage, FAQPage, ContactPage, Explore, ExperienceCatalog, ResourcesPage, ResourceDetail, PricingPage, CheckoutPage, PayPage, PayReturnPage, BillingPage, Dashboard, Feed, PostDetail, Directory, MemberProfile, MeAlias, EventDetail, MeActivityPage, WelcomePage, StatusPage, ServerErrorPage, Notifications, SearchPage, OrganizationNew, Opportunities, PerksPage, MessagesPage, ChallengesPage, ChallengeDetail, MentorshipPage, HubPreviewPage, AdminRoutes, ProgramDetail, RoomDetail, PartnerDetail, OrganizationDetail, MentorDetail, OfferDetail } from "./pages/lazyPages.jsx";
+import { Communities, CommunityDetail, Auth, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage, InfoPage, HelpPage, FAQPage, ContactPage, Explore, ExperienceCatalog, ResourcesPage, ResourceDetail, PricingPage, CheckoutPage, PayPage, PayReturnPage, BillingPage, Dashboard, Feed, PostDetail, Directory, MemberProfile, MeAlias, EventDetail, MeActivityPage, WelcomePage, StatusPage, ServerErrorPage, Notifications, InvitePage, JoinPage, SearchPage, OrganizationNew, Opportunities, PerksPage, MessagesPage, ChallengesPage, ChallengeDetail, MentorshipPage, HubPreviewPage, AdminRoutes, ProgramDetail, RoomDetail, PartnerDetail, OrganizationDetail, MentorDetail, OfferDetail } from "./pages/lazyPages.jsx";
 
 function RouteApp() {
   const location = useLocation(),
@@ -488,6 +488,15 @@ function RouteApp() {
           </Protected>
         }
       />
+      <Route
+        path="/invite"
+        element={
+          <Protected>
+            <InvitePage />
+          </Protected>
+        }
+      />
+      <Route path="/join" element={<JoinPage />} />
       <Route
         path="/notifications"
         element={

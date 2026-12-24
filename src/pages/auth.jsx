@@ -9,6 +9,8 @@ import { Parallax } from "../motion/Parallax.jsx";
 import { AlertCircle, ArrowUpLeft, CheckCircle2 } from "lucide-react";
 import { useApp, useText, PREVIEW_MODE, api, tooManyText, Brand, endSession, personaData } from "../core.jsx";
 import { useData } from "./common.jsx";
+import { InvitedNote, REF_KEY } from "./invite.jsx";
+import "../styles/account-growth.css";
 
 export function Auth({ mode = "login" }) {
   const { user, ready, setUser, onboarding, setOnboarding, setToast } = useApp();
@@ -67,6 +69,53 @@ export function Auth({ mode = "login" }) {
     );
   }, [oauthError]);
   const googleHref = `/api/v1/auth/google/start?next=${encodeURIComponent(nextPath)}`;
+  // Passkeys: the browser code is loaded only on the sign-in page, after first paint.
+  const [passkeys, setPasskeys] = useState(false);
+  const done = (result) => {
+    setLeaving(true);
+    setUser(result.user);
+    setOnboarding(result.onboarding || null);
+    setToast(L("أهلًا بعودتك", "Welcome back"));
+    navigate(landingFor(result.user, from, result.onboarding), { replace: true });
+  };
+  useEffect(() => {
+    if (signup || PREVIEW_MODE) return undefined;
+    let live = true;
+    import("../account/passkeyClient.js").then(async (c) => {
+      if (!live || !c.passkeysSupported()) return;
+      setPasskeys(true);
+      // Autofill: the browser lists my passkeys in the email field; no popup.
+      if (await c.conditionalAvailable()) {
+        try {
+          const r = await c.passkeyLogin({ conditional: true });
+          if (live) done(r);
+        } catch {
+          /* cancelled or not used: the password form is still there */
+        }
+      }
+    });
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once per page mode
+  }, [signup]);
+  async function passkeySignIn() {
+    setError("");
+    setBusy(true);
+    try {
+      const c = await import("../account/passkeyClient.js");
+      done(await c.passkeyLogin());
+    } catch (e) {
+      const c = await import("../account/passkeyClient.js");
+      setError(
+        c.wasCancelled(e)
+          ? L("لم يكتمل الدخول بمفتاح المرور. يمكنك الدخول بكلمة المرور.", "Passkey sign-in did not finish. You can sign in with your password.")
+          : L("تعذّر الدخول بمفتاح المرور. يمكنك الدخول بكلمة المرور.", "Passkey sign-in failed. You can sign in with your password."),
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submit(e) {
     e.preventDefault();
     setError("");
@@ -77,10 +126,26 @@ export function Auth({ mode = "login" }) {
         : signup
           ? "/auth/signup"
           : "/auth/login";
+      // A kept invite code goes along with sign-up only.
+      let ref;
+      if (signup) {
+        try {
+          ref = localStorage.getItem(REF_KEY) || undefined;
+        } catch {
+          ref = undefined;
+        }
+      }
       const result = await api(endpoint, {
         method: "POST",
-        body: JSON.stringify(form),
+        body: JSON.stringify(ref ? { ...form, ref } : form),
       });
+      if (signup && ref) {
+        try {
+          localStorage.removeItem(REF_KEY);
+        } catch {
+          /* ignore */
+        }
+      }
       if (result?.next === "check_email") {
         // Same reply for new and existing addresses (no email enumeration).
         // "verify" when the site sends a verification mail, else "signin".
@@ -107,6 +172,14 @@ export function Auth({ mode = "login" }) {
           invalid_mfa_code: L(
             "رمز التحقق غير صحيح أو مستخدم من قبل",
             "That code is wrong or was already used",
+          ),
+          passkey_required: L(
+            "حسابك يستخدم مفتاح مرور؛ اضغط «الدخول بمفتاح مرور».",
+            "Your account uses a passkey. Use “Sign in with a passkey”.",
+          ),
+          invalid_passkey: L(
+            "تعذّر التحقق من مفتاح المرور. يمكنك الدخول بكلمة المرور.",
+            "The passkey could not be verified. You can sign in with your password.",
           ),
           invalid_credentials: L(
             "بيانات الدخول غير صحيحة",
@@ -207,6 +280,7 @@ export function Auth({ mode = "login" }) {
               </p>
             </div>
           )}
+          {signup && !PREVIEW_MODE && <InvitedNote />}
           <form onSubmit={submit} hidden={sent}>
             {(signup || PREVIEW_MODE) && (
               <label>
@@ -229,7 +303,7 @@ export function Auth({ mode = "login" }) {
                   <input
                     required
                     type="email"
-                    autoComplete="email"
+                    autoComplete={signup ? "email" : "username webauthn"}
                     dir="ltr"
                     value={form.email}
                     onChange={(e) =>
@@ -328,6 +402,14 @@ export function Auth({ mode = "login" }) {
               <ArrowUpLeft size={18} />
             </button>
           </form>
+          {!PREVIEW_MODE && !signup && passkeys && (
+            <div className="passkey-login">
+              <button className="button button-outline" type="button" onClick={passkeySignIn} disabled={busy} data-testid="passkey-signin">
+                {L("الدخول بمفتاح مرور", "Sign in with a passkey")}
+              </button>
+              <p>{L("أو استخدم البريد وكلمة المرور أعلاه.", "Or use your email and password above.")}</p>
+            </div>
+          )}
           {!PREVIEW_MODE && providers?.google && (
             <>
               <div className="auth-divider">

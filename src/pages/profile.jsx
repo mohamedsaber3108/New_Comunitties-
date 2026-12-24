@@ -4,6 +4,7 @@ import { useParams, useNavigate, useSearchParams, Navigate, Link } from "react-r
 import { useState } from "react";
 import { MapPin, Users, GraduationCap, Shield, Mail, Check, PenLine, LockKeyhole } from "lucide-react";
 import { useApp, useText, AvatarImage, api, personaData, PREVIEW_MODE } from "../core.jsx";
+import "../styles/account-growth.css";
 import { useData, AppHeading, Loadable, Empty, ProfileEditForm, AvatarCard, useMorePages, stateOf, loadMoreRow } from "./common.jsx";
 
 export function MemberProfile() {
@@ -24,6 +25,12 @@ export function MemberProfile() {
             <AvatarImage person={person} />
             <h2 dir="auto">{person.name}</h2>
             <p dir="auto">{person.bio}</p>
+            {data.invited > 0 && (
+              <span className="referral-badge" data-testid="referral-badge">
+                {L("الأعضاء المدعوّون: ", "Invited members: ")}
+                {data.invited}
+              </span>
+            )}
             <span>
               <MapPin size={16} />
               {person.location || L("لم يحدد الموقع", "Location not listed")}

@@ -23,6 +23,7 @@ import { APP_REVEAL, APP_TILT } from "./motion/appMotion.js";
 import { useDocumentMeta, metaFor } from "./seo/useDocumentMeta.js";
 import { AppShell } from "./pages/lazyPages.jsx";
 import { noteFailedRequest } from "./requestId.js";
+import { useUpdateToast } from "./pwa/UpdateNotice.jsx";
 
 // Landing Acts 2 and 3 (with GSAP) load in their own chunk.
 const PathwaysScroll = React.lazy(() => import("./landing/PathwaysScroll.jsx"));
@@ -265,6 +266,7 @@ function AppState({ lang, setLang, children }) {
     window.addEventListener("usam:restricted", onRestricted);
     return () => window.removeEventListener("usam:restricted", onRestricted);
   }, [lang, show]);
+  useUpdateToast(show, lang);
   const celebrate = React.useCallback((text) => setToast({ text, kind: "success" }), [setToast]);
   // Admin-managed platform configuration (feature flags + published CMS text).
   // Failure is non-fatal: with no config everything defaults to enabled/empty.
