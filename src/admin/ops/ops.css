@@ -1,19 +1,19 @@
 /* Admin ops pages (backups, jobs, logs, audit export, events). Logical properties, RTL safe. */
-.ops-warn { border: 1px solid #b54708; background: var(--soft); padding: 10px 12px; font-size: 14px; overflow-wrap: anywhere; }
-.ops-cmd { margin: 8px 0 0; padding: 10px 12px; background: var(--soft); border: 1px solid var(--line); direction: ltr; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
+.ops-warn { border: 1px solid #b54708; background: var(--soft); padding: 10px var(--space-3); font-size: var(--fs-14); overflow-wrap: anywhere; }
+.ops-cmd { margin: var(--space-2) 0 0; padding: 10px var(--space-3); background: var(--soft); border: 1px solid var(--line); direction: ltr; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 .ops-card { background: var(--surface); border: 1px solid var(--line); padding: 14px; display: grid; gap: 10px; overflow-wrap: anywhere; }
 .ops-card h2, .ops-card h3 { margin: 0; }
-.ops-form { display: grid; gap: 12px; }
-.ops-form label { display: grid; gap: 4px; font-size: 14px; }
+.ops-form { display: grid; gap: var(--space-3); }
+.ops-form label { display: grid; gap: var(--space-1); font-size: var(--fs-14); }
 .ops-form input, .ops-form textarea, .ops-form select { min-height: 44px; max-width: 100%; }
-.ops-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.ops-row { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; }
 .ops-row > label { flex: 1 1 150px; }
 .ops-ltr { direction: ltr; unicode-bidi: isolate; overflow-wrap: anywhere; }
-.ops-log { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.ops-log li { background: var(--surface); border: 1px solid var(--line); padding: 8px 12px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.ops-log { display: grid; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.ops-log li { background: var(--surface); border: 1px solid var(--line); padding: var(--space-2) var(--space-3); display: grid; gap: var(--space-1); overflow-wrap: anywhere; }
 .ops-log li.ops-level-error { border-inline-start: 4px solid #b42318; }
 .ops-log li.ops-level-warn { border-inline-start: 4px solid #b54708; }
-.ops-log pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; direction: ltr; text-align: left; }
+.ops-log pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-12); direction: ltr; text-align: left; }
 .ops-meta { color: var(--muted); font-size: 13px; }
 .ops-days { margin: 6px 0 0; padding: 0; list-style: none; display: grid; gap: 2px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); font-size: 13px; font-variant-numeric: tabular-nums; }
 .ops-chip-ok, .ops-chip-running { border-color: #067647; }

@@ -1,0 +1,14 @@
+# Legacy stylesheets that still hold raw px values that do not equal a design
+# token (launch spec 3.2). Values that matched a token were swapped already;
+# the rest need a screenshot check before they move. Every NEW css file is
+# linted. When one of these files is cleaned up, remove it from this list.
+src/style.css
+src/landing/hero-scene.css
+src/landing/pathways.css
+src/motion/motion.css
+src/motion/page-life.css
+src/nav/nav.css
+src/admin/billing/billing.css
+src/admin/ops/ops.css
+src/admin/users/impersonation.css
+src/admin/users/users.css

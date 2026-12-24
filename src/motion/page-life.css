@@ -25,7 +25,7 @@
 .onboarding-progress {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .usam-ring {
   transform: rotate(-90deg);
@@ -126,7 +126,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 10px;
-  margin-top: 12px;
+  margin-top: var(--space-3);
 }
 .usam-countdown-title {
   color: var(--muted);
@@ -136,7 +136,7 @@
 .usam-countdown-cell {
   display: inline-flex;
   align-items: baseline;
-  gap: 4px;
+  gap: var(--space-1);
 }
 .usam-countdown-digit {
   display: inline-block;
@@ -263,7 +263,7 @@
 }
 .auth-sent-mark {
   display: block;
-  margin-bottom: 8px;
+  margin-bottom: var(--space-2);
 }
 
 /* 404 and 403: the digits bob one after another over a Lottie orbit. */

@@ -1,3 +1,6 @@
+// Design tokens first (launch spec 3): every stylesheet below may use them.
+import "./styles/tokens.css";
+import { ICON } from "./styles/icons.js";
 import React, { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useDocumentMeta, metaFor } from "./seo/useDocumentMeta.js";
 import { pickText, bannerFor, legalParagraphs } from "./siteSettings.js";
@@ -750,7 +753,7 @@ function SectionHead({ eyebrow, title, body, action, href }) {
       {action && (
         <Link className="text-link" to={href}>
           {action}
-          <ArrowUpLeft size={17} />
+          <ArrowUpLeft size={ICON.xs} />
         </Link>
       )}
     </div>
@@ -769,7 +772,7 @@ function PersonaCard({ item, large = false, st }) {
       <div className="persona-card-top">
         <span>{item.num} / 04</span>
         <span className="persona-icon">
-          <Icon size={26} strokeWidth={1.7} />
+          <Icon size={ICON.md} />
         </span>
       </div>
       <div className="persona-card-body">
@@ -786,7 +789,7 @@ function PersonaCard({ item, large = false, st }) {
           ))}
         </div>
         <span className="round-arrow">
-          <ArrowUpLeft size={21} />
+          <ArrowUpLeft size={ICON.sm} />
         </span>
       </div>
     </Link>
@@ -840,12 +843,12 @@ function Home() {
         primary={{
           to: user ? "/home" : "/signup",
           label: user ? t.dashboard : t.signup,
-          icon: <ArrowUpLeft size={19} />,
+          icon: <ArrowUpLeft size={ICON.sm} />,
         }}
         secondary={{
           to: "/communities",
           label: L(HERO_COPY.explore.ar, HERO_COPY.explore.en),
-          icon: <ArrowDown size={18} />,
+          icon: <ArrowDown size={ICON.sm} />,
         }}
       />
       {/* Everything below the hero renders one frame after the hero paints,
@@ -913,14 +916,14 @@ function Home() {
             </p>
             <Link className="button button-dark" to="/how-it-works">
               {L("كيف تعمل المنصة", "How the platform works")}
-              <ArrowUpLeft size={17} />
+              <ArrowUpLeft size={ICON.xs} />
             </Link>
           </div>
           <div className="steps">
             <div className="step">
               <b>01</b>
               <span>
-                <Users size={24} />
+                <Users size={ICON.md} />
                 <strong>{L("هويتك واحدة", "One identity")}</strong>
                 <small>
                   {L(
@@ -933,7 +936,7 @@ function Home() {
             <div className="step">
               <b>02</b>
               <span>
-                <MessageCircle size={24} />
+                <MessageCircle size={ICON.md} />
                 <strong>
                   {L("المحادثة لها هدف", "Conversations with purpose")}
                 </strong>
@@ -948,7 +951,7 @@ function Home() {
             <div className="step">
               <b>03</b>
               <span>
-                <Target size={24} />
+                <Target size={ICON.md} />
                 <strong>
                   {L("الخطوة التالية أوضح", "A clearer next step")}
                 </strong>
@@ -987,7 +990,7 @@ function Home() {
           <Link to="/feed" className="feature feature-tall">
             <span className="feature-no">01 / COMMUNITY</span>
             <div className="feature-symbol">
-              <MessageCircle size={54} strokeWidth={1} />
+              <MessageCircle size={ICON.xl} />
             </div>
             <div>
               <h3>
@@ -1001,13 +1004,13 @@ function Home() {
               </p>
               <span className="text-link">
                 {t.feed}
-                <ArrowUpLeft size={17} />
+                <ArrowUpLeft size={ICON.xs} />
               </span>
             </div>
           </Link>
           <Link to="/events" className="feature feature-orange">
             <span className="feature-no">02 / GATHER</span>
-            <CalendarDays size={38} strokeWidth={1.2} />
+            <CalendarDays size={ICON.lg} />
             <h3>{L("تقابلوا في الحقيقة.", "Meet beyond the screen.")}</h3>
             <p>
               {L(
@@ -1017,12 +1020,12 @@ function Home() {
             </p>
             <span className="text-link">
               {t.events}
-              <ArrowUpLeft size={17} />
+              <ArrowUpLeft size={ICON.xs} />
             </span>
           </Link>
           <Link to="/mentors" className="feature feature-green">
             <span className="feature-no">03 / GROW</span>
-            <Lightbulb size={38} strokeWidth={1.2} />
+            <Lightbulb size={ICON.lg} />
             <h3>{L("خبرة تختصر الطريق.", "Guidance that goes further.")}</h3>
             <p>
               {L(
@@ -1032,7 +1035,7 @@ function Home() {
             </p>
             <span className="text-link">
               {t.mentors}
-              <ArrowUpLeft size={17} />
+              <ArrowUpLeft size={ICON.xs} />
             </span>
           </Link>
         </div>
@@ -1063,23 +1066,23 @@ function Home() {
           </div>
           <div className="integration-map">
             <a href="https://edu.usamif.com" target="_blank" rel="noreferrer">
-              <BookOpen />
+              <BookOpen size={ICON.md} />
               USAM Education
-              <ExternalLink size={15} />
+              <ExternalLink size={ICON.xs} />
             </a>
             <a href="https://jobs.usamif.com" target="_blank" rel="noreferrer">
-              <BriefcaseBusiness />
+              <BriefcaseBusiness size={ICON.md} />
               USAM Career & Jobs
-              <ExternalLink size={15} />
+              <ExternalLink size={ICON.xs} />
             </a>
             <a
               href="https://freelancing-platform.usamif.com"
               target="_blank"
               rel="noreferrer"
             >
-              <PenLine />
+              <PenLine size={ICON.md} />
               USAM Freelancing
-              <ExternalLink size={15} />
+              <ExternalLink size={ICON.xs} />
             </a>
             <div>
               <span className="integration-dot" />
@@ -1109,10 +1112,10 @@ function Home() {
           <Magnetic>
             <Link className="button button-light" to={user ? "/home" : "/signup"}>
               {user ? t.dashboard : t.signup}
-              <ArrowUpLeft />
+              <ArrowUpLeft size={ICON.md} />
             </Link>
           </Magnetic>
-          <span className="cta-decor">✳</span>
+          <span className="cta-decor" aria-hidden="true">✳</span>
         </div>
       </section>
         </>
