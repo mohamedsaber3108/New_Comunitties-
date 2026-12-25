@@ -41,6 +41,8 @@ export default [
   {
     files: ['src/**/*.{js,jsx}'],
     rules: {
+      // The build uses the classic JSX transform: a file with JSX but no React import crashes the page.
+      'react/react-in-jsx-scope': 'error',
       'react/prop-types': 'warn',
       'react-hooks/set-state-in-effect': 'warn',
       'react-hooks/static-components': 'warn',
