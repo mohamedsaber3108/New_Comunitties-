@@ -1034,6 +1034,30 @@ strong {
 .aside-link svg {
   margin-inline-start: auto;
 }
+.saved-code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--line);
+  background: var(--surface);
+}
+.saved-code strong {
+  font-size: var(--fs-16);
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+.my-perks {
+  display: grid;
+  gap: var(--space-4);
+}
+.my-perks article {
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
 .empty {
   background: var(--surface);
   border: 1px solid var(--line);

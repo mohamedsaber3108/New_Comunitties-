@@ -9,6 +9,7 @@
   {"re": "^/(faq|help|contact|about|how-it-works|guidelines|privacy|terms|refund-policy|accessibility)/?$", "pages": ["InfoPage", "HelpPage", "FAQPage", "ContactPage"], "chunks": ["info"]},
   {"re": "^/(home|feed|saved|posts/[^/]+)/?$", "pages": ["Dashboard", "Feed", "PostDetail", "AppShell"], "chunks": ["feed", "shell"]},
   {"re": "^/(events|members|organizations|mentors)/?$", "pages": ["Directory", "AppShell"], "chunks": ["common", "shell"]},
+  {"re": "^/events/[^/]+/ticket/?$", "pages": ["TicketPage", "AppShell"], "chunks": ["events", "shell"]},
   {"re": "^/events/[^/]+/?$", "pages": ["EventDetail", "AppShell"], "chunks": ["events", "shell"]},
   {"re": "^/(members/[^/]+|me)/?$", "pages": ["MemberProfile", "MeAlias", "AppShell"], "chunks": ["profile", "shell"]},
   {"re": "^/(me/activity|my-events|my-submissions|activity|participation)/?$", "pages": ["MeActivityPage", "AppShell"], "chunks": ["activity", "shell"]},

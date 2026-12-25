@@ -1419,6 +1419,33 @@ app.get("/api/v1/perks", async (req, res, next) => {
     next(e);
   }
 });
+// Offers I claimed, with their codes. An offer that was closed since stays listed.
+app.get("/api/v1/my-perks", auth, async (req, res, next) => {
+  try {
+    const rows = await Claim.findAll({
+      where: { UserId: req.user.id },
+      include: [{ model: Offer, required: true }],
+      order: [["createdAt", "DESC"]],
+      limit: 100,
+    });
+    res.set("Cache-Control", "private, no-store");
+    res.json({
+      items: rows.map((c) => ({
+        id: c.id,
+        offerId: c.OfferId,
+        title: c.Offer.title,
+        code: c.Offer.code || null,
+        claimId: c.claimCode,
+        terms: c.Offer.terms || "",
+        claimedAt: c.createdAt,
+        expiresAt: c.Offer.expiresAt || null,
+        expired: !!c.Offer.expiresAt && new Date(c.Offer.expiresAt) < new Date(),
+      })),
+    });
+  } catch (e) {
+    next(e);
+  }
+});
 app.get("/api/v1/my-perk-applications", auth, async (req, res, next) => {
   try {
     res.json({
