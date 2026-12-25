@@ -1,0 +1,194 @@
+{
+  "note": "Status 'planned' becomes 'live' only in the PR that ships the enforced feature with its tests.",
+  "features": [
+    {
+      "key": "rooms.access",
+      "type": "boolean",
+      "status": "live",
+      "group": "community",
+      "labelAr": "دخول المجتمعات الأربع",
+      "labelEn": "Enter all four communities",
+      "sort": 10
+    },
+    {
+      "key": "social.read_comment_save",
+      "type": "boolean",
+      "status": "live",
+      "group": "community",
+      "labelAr": "القراءة والتعليق والحفظ",
+      "labelEn": "Read, comment and save",
+      "sort": 20
+    },
+    {
+      "key": "events.open",
+      "type": "boolean",
+      "status": "live",
+      "group": "events",
+      "labelAr": "الفعاليات المفتوحة",
+      "labelEn": "Open events",
+      "sort": 30
+    },
+    {
+      "key": "posts.monthly",
+      "type": "limit",
+      "status": "planned",
+      "group": "community",
+      "labelAr": "منشورات جديدة في الشهر",
+      "labelEn": "New posts a month",
+      "sort": 40
+    },
+    {
+      "key": "contacts.monthly",
+      "type": "limit",
+      "status": "planned",
+      "group": "community",
+      "labelAr": "محادثات جديدة في الشهر",
+      "labelEn": "New conversations a month",
+      "sort": 50
+    },
+    {
+      "key": "events.online_all",
+      "type": "boolean",
+      "status": "planned",
+      "group": "events",
+      "labelAr": "كل الفعاليات الأونلاين",
+      "labelEn": "All online events",
+      "sort": 60
+    },
+    {
+      "key": "events.priority",
+      "type": "boolean",
+      "status": "planned",
+      "group": "events",
+      "labelAr": "أولوية التسجيل في الفعاليات الحضورية",
+      "labelEn": "Priority registration for in-person events",
+      "sort": 70
+    },
+    {
+      "key": "groups.lead",
+      "type": "limit",
+      "status": "planned",
+      "group": "community",
+      "labelAr": "قيادة مجموعة خاصة بك",
+      "labelEn": "Lead your own group",
+      "sort": 80
+    },
+    {
+      "key": "portfolio.publish",
+      "type": "boolean",
+      "status": "planned",
+      "group": "profile",
+      "labelAr": "عرض أعمالك",
+      "labelEn": "Show your work",
+      "sort": 90
+    },
+    {
+      "key": "opensource.publish",
+      "type": "boolean",
+      "status": "planned",
+      "group": "profile",
+      "labelAr": "نشر مشاريعك مفتوحة المصدر",
+      "labelEn": "Publish your open-source projects",
+      "sort": 100
+    },
+    {
+      "key": "matching.suggestions",
+      "type": "boolean",
+      "status": "planned",
+      "group": "profile",
+      "labelAr": "ترشيح أشخاص مناسبين بسبب واضح",
+      "labelEn": "Suggested people, with a clear reason",
+      "sort": 110
+    },
+    {
+      "key": "programs.apply",
+      "type": "boolean",
+      "status": "planned",
+      "group": "learning",
+      "labelAr": "برامج من 3 إلى 5 أسابيع في كل مجتمع",
+      "labelEn": "3 to 5 week programmes in each community",
+      "sort": 120
+    },
+    {
+      "key": "rooms.curated_apply",
+      "type": "boolean",
+      "status": "planned",
+      "group": "learning",
+      "labelAr": "الغرف الصغيرة المنسقة",
+      "labelEn": "Small curated rooms",
+      "sort": 130
+    },
+    {
+      "key": "library.pro",
+      "type": "boolean",
+      "status": "planned",
+      "group": "learning",
+      "labelAr": "قوالب تفاعلية جاهزة",
+      "labelEn": "Ready interactive templates",
+      "sort": 140
+    },
+    {
+      "key": "profile.pro_badge",
+      "type": "boolean",
+      "status": "planned",
+      "group": "profile",
+      "labelAr": "شارة Pro",
+      "labelEn": "Pro badge",
+      "sort": 150
+    },
+    {
+      "key": "profile.ai",
+      "type": "limit",
+      "status": "planned",
+      "group": "profile",
+      "labelAr": "تحسين الملف بمساعدة مسار",
+      "labelEn": "Profile improvement with Masar",
+      "sort": 160
+    },
+    {
+      "key": "perks.access",
+      "type": "boolean",
+      "status": "planned",
+      "group": "perks",
+      "labelAr": "المزايا، مع الاشتراك السنوي",
+      "labelEn": "Perks, with the annual plan",
+      "sort": 170
+    },
+    {
+      "key": "legacy.expert_session",
+      "type": "boolean",
+      "status": "retired",
+      "group": "legacy",
+      "labelAr": "جلسة شهرية مع خبير",
+      "labelEn": "Monthly expert session",
+      "sort": 180
+    },
+    {
+      "key": "legacy.mentorship_priority",
+      "type": "boolean",
+      "status": "retired",
+      "group": "legacy",
+      "labelAr": "أولوية طلب الإرشاد",
+      "labelEn": "Priority mentorship requests",
+      "sort": 190
+    },
+    {
+      "key": "legacy.quarterly_review",
+      "type": "boolean",
+      "status": "retired",
+      "group": "legacy",
+      "labelAr": "مراجعة ربع سنوية",
+      "labelEn": "Quarterly review",
+      "sort": 200
+    },
+    {
+      "key": "legacy.private_invites",
+      "type": "boolean",
+      "status": "retired",
+      "group": "legacy",
+      "labelAr": "دعوات خاصة",
+      "labelEn": "Private invitations",
+      "sort": 210
+    }
+  ]
+}
