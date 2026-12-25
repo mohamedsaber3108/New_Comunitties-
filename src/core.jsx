@@ -1177,10 +1177,12 @@ export function usePageFade() {
     void el.offsetWidth; // restart the animation
     // Route change (not the first load): move focus to <main> so a screen
     // reader announces the new page and keyboard users start at its top. A
-    // page that already moved focus inside itself (an error heading) keeps it.
+    // page that already moved focus inside itself (an error heading) keeps it,
+    // and so does an open dialog (the first-run tour opens with the new page).
     if (pathname !== firstPagePath) {
       const active = document.activeElement;
-      if (!active || active === document.body || active === el || !el.contains(active)) el.focus({ preventScroll: true });
+      const keep = active && active !== document.body && (el.contains(active) || active.closest('[aria-modal="true"]'));
+      if (!keep || active === el) el.focus({ preventScroll: true });
     }
     // The landing shell already painted the page: no fade over it.
     if (pathname === firstPagePath && BOOTED_HOME) return;
