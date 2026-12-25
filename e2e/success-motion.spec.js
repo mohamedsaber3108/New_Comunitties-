@@ -129,7 +129,7 @@ test("disabled delete-account button: red per theme, dimmed to 0.75 (3:1 or more
   const { ctx, page } = await member(browser, "en");
   for (const [theme, red] of [["light", "rgb(192, 57, 43)"], ["dark", "rgb(255, 138, 122)"]]) {
     await page.evaluate((t) => localStorage.setItem("usam-theme", t), theme);
-    await page.goto("/settings/privacy");
+    await page.goto("/settings/account");
     await page.getByRole("button", { name: "Delete account", exact: true }).click();
     const final = page.getByRole("button", { name: "Permanently delete my account" });
     await expect(final).toBeDisabled();
