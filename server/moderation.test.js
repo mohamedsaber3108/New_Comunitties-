@@ -294,6 +294,7 @@ test("COM-ADM-06 follow-up: the moderation notice is written even when the membe
 test("COM-ADM-06 follow-up: a member who chose instant email still gets the moderation email (as notify() did)", async () => {
   await NotificationPreference.destroy({ where: { UserId: id.ali } });
   await NotificationPreference.create({ UserId: id.ali, email: true, digest: "off" });
+  await User.update({ language: "en" }, { where: { id: id.ali } }); // the email is written in the member's language
   const since = new Date();
   const m = await act("mod", { userId: id.ali, kind: "mute", scope: "platform", days: 1 });
   assert.equal(m.status, 201);
