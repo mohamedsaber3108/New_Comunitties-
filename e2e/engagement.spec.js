@@ -41,6 +41,8 @@ const openPost = async (page, post) => {
   await page.waitForURL("**/posts/*");
 };
 async function axe(page) {
+  // The page fade blends colours while it runs; measure after it ends.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime)).map((a) => a.finished.catch(() => {}))));
   await page.evaluate(axeSource);
   return page.evaluate(async () => {
     const r = await window.axe.run(document, { resultTypes: ["violations"] });
