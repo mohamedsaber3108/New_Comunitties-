@@ -2,6 +2,7 @@
 import React from "react";
 import { useLocation } from "react-router-dom";
 import { isChunkLoadError } from "./pages/lazyPage.js";
+import { ServerErrorView } from "./ServerError.jsx";
 
 // If a page throws while rendering, show a calm bilingual screen with a way
 // back, instead of a blank page. The error goes to the console (and the
@@ -24,32 +25,18 @@ class Boundary extends React.Component {
   }
   render() {
     if (!this.state.failed) return this.props.children;
-    const ar = document.documentElement.lang !== "en";
     const chunk = this.state.chunk;
+    // A page that throws while rendering is a fatal error: the real error screen.
+    if (!chunk) return <ServerErrorView inMain={!!this.props.inMain} />;
+    const ar = document.documentElement.lang !== "en";
     const Wrap = this.props.inMain ? "div" : "main";
     return (
       <Wrap {...(this.props.inMain ? {} : { id: "main" })} className="not-found page-crash" role="alert">
         <span className="not-found-code" aria-hidden="true">
           !
         </span>
-        <h1>
-          {chunk
-            ? ar
-              ? "يتوفر إصدار جديد من الموقع."
-              : "A new version of the site is available."
-            : ar
-              ? "حدث خطأ في عرض هذه الصفحة."
-              : "This page could not be shown."}
-        </h1>
-        <p>
-          {chunk
-            ? ar
-              ? "أعد تحميل الصفحة لتكمل. لم يضع شيء من بياناتك."
-              : "Reload the page to continue. Nothing of yours was lost."
-            : ar
-              ? "لم يضع شيء من بياناتك. أعد تحميل الصفحة، أو ارجع إلى الرئيسية."
-              : "Nothing of yours was lost. Reload the page, or go back home."}
-        </p>
+        <h1>{ar ? "يتوفر إصدار جديد من الموقع." : "A new version of the site is available."}</h1>
+        <p>{ar ? "أعد تحميل الصفحة لتكمل. لم يضع شيء من بياناتك." : "Reload the page to continue. Nothing of yours was lost."}</p>
         <div className="hero-actions">
           <button type="button" className="button button-accent" onClick={() => window.location.reload()}>
             {ar ? "أعد التحميل" : "Reload"}

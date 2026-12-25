@@ -8,7 +8,7 @@ test("two-factor: enrol in Settings, then sign-in demands the code", async ({ pa
   const email = uniqueEmail("e2e-mfa");
   await signUp(page, { name: "Mfa Browser", email });
 
-  await page.goto("/settings");
+  await page.goto("/settings/security");
   await page.getByRole("button", { name: "Start setup" }).click();
   const secret = (await page.locator(".mfa-secret").innerText()).trim();
   expect(secret).toMatch(/^[A-Z2-7]{32}$/);

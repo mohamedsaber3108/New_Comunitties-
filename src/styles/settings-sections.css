@@ -1,0 +1,38 @@
+/* /settings/:section: the section links. Wrap on small screens; nothing is
+   pushed past the edge (the page clips sideways overflow). */
+.settings-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  margin: 0 0 var(--space-4, 20px);
+  padding: 0;
+  list-style: none;
+}
+.settings-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 var(--space-3, 14px);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.settings-nav a:hover {
+  border-color: var(--accent, currentcolor);
+}
+.settings-nav a.active {
+  background: var(--text);
+  color: var(--bg);
+  border-color: var(--text);
+}
+.settings-nav a:focus-visible {
+  outline: 2px solid var(--accent, currentcolor);
+  outline-offset: 2px;
+}
+.settings-section {
+  display: grid;
+  gap: var(--space-4, 20px);
+  min-width: 0;
+}

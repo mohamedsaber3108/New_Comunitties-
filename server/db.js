@@ -121,6 +121,8 @@ export const User = sequelize.define("User", {
     defaultValue: "launchpad",
   },
   bio: { type: DataTypes.STRING(400), defaultValue: "" },
+  // One-line headline shown under the name (migration 0027, onboarding step 2).
+  headline: { type: DataTypes.STRING(120), defaultValue: "" },
   location: { type: DataTypes.STRING(100), defaultValue: "" },
   skills: { type: DataTypes.TEXT, defaultValue: "[]" },
   avatarUrl: { type: DataTypes.STRING(500), defaultValue: "" },
@@ -615,6 +617,57 @@ export const BackupRun = sequelize.define(
     error: { type: DataTypes.STRING(500) },
     startedAt: { type: DataTypes.DATE, allowNull: false },
     finishedAt: { type: DataTypes.DATE },
+  },
+  { indexes: [{ fields: ["startedAt"] }, { fields: ["status"] }] },
+);
+// Onboarding wizard progress (migration 0027). One row per member. completedAt
+// and skippedAt are both null while the wizard is still open. status is derived
+// by onboardingState() in server/routes/onboarding.js; step is the last step the
+// member reached (0 to 3); pathway is the persona they chose in step 1.
+export const OnboardingProgress = sequelize.define(
+  "OnboardingProgress",
+  {
+    ...common,
+    UserId: { type: DataTypes.UUID, allowNull: false },
+    step: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    pathway: { type: DataTypes.STRING(32), allowNull: true },
+    completedAt: { type: DataTypes.DATE, allowNull: true },
+    skippedAt: { type: DataTypes.DATE, allowNull: true },
+  },
+  { indexes: [{ unique: true, fields: ["UserId"] }] },
+);
+// A member's "I accept the rules" for one community (migration 0027). rulesHash
+// is the sha256 of the rules text they accepted (both languages), so a later
+// edit of the rules is visible as an older acceptance.
+export const CommunityRuleAcceptance = sequelize.define(
+  "CommunityRuleAcceptance",
+  {
+    ...common,
+    UserId: { type: DataTypes.UUID, allowNull: false },
+    CommunityId: { type: DataTypes.UUID, allowNull: false },
+    rulesHash: { type: DataTypes.STRING(64), allowNull: false },
+    acceptedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    ip: { type: DataTypes.STRING(64), allowNull: true },
+  },
+  { indexes: [{ unique: true, fields: ["UserId", "CommunityId"] }, { fields: ["CommunityId"] }] },
+);
+// Public status page incidents (migration 0027). Plain text in both languages,
+// written by an admin; never internals, never stack traces or hostnames.
+export const INCIDENT_STATUSES = ["investigating", "identified", "monitoring", "resolved"];
+export const INCIDENT_IMPACTS = ["minor", "major", "critical"];
+export const Incident = sequelize.define(
+  "Incident",
+  {
+    ...common,
+    titleAr: { type: DataTypes.STRING(160), allowNull: false },
+    titleEn: { type: DataTypes.STRING(160), allowNull: false },
+    bodyAr: { type: DataTypes.TEXT, allowNull: false, defaultValue: "" },
+    bodyEn: { type: DataTypes.TEXT, allowNull: false, defaultValue: "" },
+    status: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "investigating" },
+    impact: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "minor" },
+    startedAt: { type: DataTypes.DATE, allowNull: false, defaultValue: DataTypes.NOW },
+    resolvedAt: { type: DataTypes.DATE, allowNull: true },
+    createdById: { type: DataTypes.UUID, allowNull: true },
   },
   { indexes: [{ fields: ["startedAt"] }, { fields: ["status"] }] },
 );
@@ -1754,6 +1807,7 @@ export function publicUser(u) {
       username: u.username,
       persona: u.persona,
       bio: u.bio,
+      headline: u.headline || "",
       location: u.location,
       skills: JSON.parse(u.skills || "[]"),
       avatarUrl: u.avatarUrl || "",

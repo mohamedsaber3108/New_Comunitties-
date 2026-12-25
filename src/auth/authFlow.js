@@ -20,10 +20,14 @@ export function explicitReturnPath(from) {
 export const safeReturnPath = (from) => explicitReturnPath(from) || "/home";
 
 // The page to open after sign-in. A page the visitor asked for wins; with
-// none, staff land on /admin and members on /home. `user` is the user the
-// login answer returned.
-export function landingFor(user, from) {
-  return explicitReturnPath(from) || (isStaff(user) ? "/admin" : "/home");
+// none, staff land on /admin, new members on /welcome and other members on
+// /home. `user` and `onboarding` are what the login answer returned.
+export function landingFor(user, from, onboarding) {
+  const asked = explicitReturnPath(from);
+  if (asked) return asked;
+  if (isStaff(user)) return "/admin";
+  // A new member opens the welcome wizard once (onboarding.pending, from the server).
+  return onboarding?.pending ? "/welcome" : "/home";
 }
 
 // True when the previous history entry is a page of this app (react-router

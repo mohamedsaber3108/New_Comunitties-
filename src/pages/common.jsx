@@ -791,7 +791,11 @@ export function Directory({ kind, embedded = false }) {
   );
 }
 export // The basic-information form: used by /settings and by the own profile in edit mode.
-function ProfileEditForm() {
+// part: "all" (own profile edit), "profile" (settings/profile) or "privacy" (settings/privacy).
+// eslint-disable-next-line react/prop-types -- internal component
+function ProfileEditForm({ part = "all" }) {
+  const showProfile = part === "all" || part === "profile";
+  const showPrivacy = part === "all" || part === "privacy";
   const { user, setUser, setToast } = useApp();
   const [t, L] = useText();
   const [form, setForm] = useState({
@@ -824,7 +828,9 @@ function ProfileEditForm() {
   return (
     <>
       <form className="settings-form" onSubmit={save}>
-        <h2>{L("المعلومات الأساسية", "Basic information")}</h2>
+        <h2>{showProfile ? L("المعلومات الأساسية", "Basic information") : L("الخصوصية والرسائل", "Privacy and messages")}</h2>
+        {showProfile && (
+        <>
         <div className="form-columns">
           <label>
             {L("الاسم", "Name")}
@@ -843,6 +849,15 @@ function ProfileEditForm() {
             />
           </label>
         </div>
+        <label>
+          {L("العنوان المهني", "Headline")}
+          <input
+            maxLength="120"
+            value={form.headline || ""}
+            placeholder={L("مثال: مؤسس تطبيق للتوصيل", "For example: founder of a delivery app")}
+            onChange={(e) => setForm({ ...form, headline: e.target.value })}
+          />
+        </label>
         <label>
           {L("نبذة عنك", "About you")}
           <textarea
@@ -883,6 +898,10 @@ function ProfileEditForm() {
             </select>
           </label>
         </div>
+        </>
+        )}
+        {showPrivacy && (
+        <>
         <label className="toggle-row">
           <input
             type="checkbox"
@@ -952,6 +971,8 @@ function ProfileEditForm() {
             {L("اقرأ التفاصيل عن تسجيل الاستخدام", "Read the details about usage logging")}
           </Link>
         </small>
+        </>
+        )}
         <button className="button button-accent" disabled={busy}>
           {busy ? t.loading : L("حفظ التغييرات", "Save changes")}
           <Check size={17} />

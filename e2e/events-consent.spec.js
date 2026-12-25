@@ -24,7 +24,7 @@ for (const [lang, title, link] of [
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
     await expect(page.getByTestId("event-logging")).toContainText(lang === "en" ? "180 days" : "١٨٠");
     await signUp(page, { name: "Privacy Reader", email: uniqueEmail("privacy") });
-    await page.goto("/settings");
+    await page.goto("/settings/privacy");
     await page.getByRole("link", { name: link }).click();
     await expect(page).toHaveURL(/\/privacy#event-logging$/);
     await expect(page.getByRole("heading", { name: title })).toBeVisible();
@@ -41,7 +41,7 @@ for (const [lang, label] of [
     await ctx.addInitScript((l) => localStorage.setItem("usam-lang", l), lang);
     const page = await ctx.newPage();
     await signUp(page, { name: "Consent Member", email: uniqueEmail("consent") });
-    await page.goto("/settings");
+    await page.goto("/settings/privacy");
     const box = page.getByRole("checkbox", { name: new RegExp(label) });
     await expect(box).not.toBeChecked();
 
@@ -54,6 +54,15 @@ for (const [lang, label] of [
     await expect(page.getByRole("checkbox", { name: new RegExp(label) })).toBeChecked();
 
     // The page for this switch has no axe violation on the switch itself.
+    // The page fade blends colours while it runs; measure after it ends.
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+          .map((a) => a.finished.catch(() => {})),
+      ),
+    );
     await page.evaluate(axeSource);
     const found = await page.evaluate(async () => {
       const r = await window.axe.run(document.querySelector("form.settings-form"), { resultTypes: ["violations"] });

@@ -11,7 +11,7 @@ import { useApp, useText, PREVIEW_MODE, api, tooManyText, Brand, endSession, per
 import { useData } from "./common.jsx";
 
 export function Auth({ mode = "login" }) {
-  const { user, ready, setUser, setToast } = useApp();
+  const { user, ready, setUser, onboarding, setOnboarding, setToast } = useApp();
   const [t, L] = useText();
   const [form, setForm] = useState({
       name: "",
@@ -89,12 +89,13 @@ export function Auth({ mode = "login" }) {
       }
       setLeaving(true);
       setUser(result.user);
+      setOnboarding(result.onboarding || null);
       setToast(
         signup || PREVIEW_MODE
           ? L("مرحبًا بك في USAM Communities", "Welcome to USAM Communities")
           : L("أهلًا بعودتك", "Welcome back"),
       );
-      navigate(landingFor(result.user, from), { replace: true });
+      navigate(landingFor(result.user, from, result.onboarding), { replace: true });
     } catch (e) {
       if (e.message === "mfa_required") setNeedMfa(true);
       setError(
@@ -156,7 +157,7 @@ export function Auth({ mode = "login" }) {
             user={user}
             L={L}
             busy={busy}
-            onContinue={() => navigate(landingFor(user, from), { replace: true })}
+            onContinue={() => navigate(landingFor(user, from, onboarding), { replace: true })}
             onSignOut={() => {
               setBusy(true);
               endSession("/auth/logout");

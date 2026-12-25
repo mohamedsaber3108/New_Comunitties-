@@ -1,0 +1,146 @@
+/* /welcome wizard. Logical properties, wraps inside the card, 360px usable. */
+.welcome-page {
+  display: grid;
+  gap: var(--space-4, 20px);
+  min-width: 0;
+  max-width: 820px;
+}
+.welcome-card {
+  display: grid;
+  gap: var(--space-4, 20px);
+  padding: var(--space-4, 20px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  min-width: 0;
+}
+.welcome-steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px) var(--space-4, 20px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.welcome-steps li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.welcome-steps li.on {
+  color: var(--text);
+  font-weight: 700;
+}
+.welcome-num {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  border: 1px solid currentcolor;
+  border-radius: 50%;
+  font-size: var(--fs-12, 12px);
+}
+.welcome-step-title {
+  margin: 0;
+  outline: none;
+}
+.welcome-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.welcome-fieldset legend {
+  margin-block-end: var(--space-2, 8px);
+  font-weight: 700;
+}
+.welcome-paths {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: var(--space-2, 8px);
+}
+.welcome-path {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3, 10px);
+  padding: var(--space-3, 14px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.welcome-path.on {
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+.welcome-path:focus-within {
+  outline: 2px solid var(--accent, currentcolor);
+  outline-offset: 2px;
+}
+.welcome-path span {
+  display: grid;
+  gap: var(--space-1, 2px);
+}
+.welcome-profile {
+  display: grid;
+  gap: var(--space-3, 14px);
+}
+.welcome-profile label {
+  display: grid;
+  gap: var(--space-2, 6px);
+}
+.welcome-list {
+  display: grid;
+  gap: var(--space-2, 8px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.welcome-list > li {
+  padding: var(--space-3, 14px);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.welcome-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2, 8px);
+}
+.welcome-row > div {
+  display: grid;
+  gap: var(--space-1, 2px);
+  min-width: 0;
+  flex: 1 1 160px;
+}
+.welcome-row small {
+  color: var(--muted);
+}
+.welcome-done {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2, 6px);
+  font-weight: 700;
+}
+.welcome-rules {
+  display: grid;
+  gap: var(--space-2, 8px);
+  margin-block-start: var(--space-2, 8px);
+}
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  align-items: center;
+}
+.welcome-skip {
+  margin-inline-start: auto;
+}
+.welcome-count {
+  margin: 0;
+  font-weight: 700;
+}
