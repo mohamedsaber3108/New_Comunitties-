@@ -45,8 +45,9 @@ test("the challenge box can be emptied and rewritten", async ({ browser }) => {
   const id = crypto.randomUUID();
   const sql = (d) => new Date(d).toISOString().replace("T", " ").replace("Z", " +00:00"); // the format the server reads back
   const at = sql(Date.now());
-  await dbRun("INSERT INTO Challenges (id, title, description, deadline, status, createdAt, updatedAt) VALUES (?,?,?,?,?,?,?)", [id, "Edit challenge", "Try it", sql(Date.now() + 5 * 86400_000), "published", at, at]);
+  await dbRun("INSERT INTO Challenges (id, title, description, deadline, status, createdAt, updatedAt, CommunityId) VALUES (?,?,?,?,?,?,?,(SELECT id FROM Communities WHERE slug = 'launchpad'))", [id, "Edit challenge", "Try it", sql(Date.now() + 5 * 86400_000), "published", at, at]);
   const { ctx, page } = await member(browser);
+  await page.evaluate(() => fetch("/api/v1/communities/launchpad/join", { method: "POST" }));
   await page.goto(`/challenges/${id}`);
   const box = page.getByLabel(/Your idea or solution/);
   await box.fill("A first idea that is long enough");
