@@ -38,7 +38,7 @@ test("search address, first steps, community links and My perks", async ({ brows
   await expect(page).toHaveURL(/\/mentors$/);
 
   const id = crypto.randomUUID();
-  const at = new Date().toISOString();
+  const at = new Date().toISOString().replace("T", " ").replace("Z", " +00:00");
   await dbRun("INSERT INTO Offers (id, title, description, code, terms, quantity, claimedCount, status, createdAt, updatedAt) VALUES (?,?,?,?,?,?,?,?,?,?)", [id, "Small perk", "Text", "KEEP-ME-26", "Terms", 5, 0, "published", at, at]);
   await page.goto(`/offers/${id}`);
   await page.getByRole("button", { name: "Claim this offer" }).click();
