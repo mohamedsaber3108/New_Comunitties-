@@ -2,7 +2,7 @@
 // eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
 import React from "react";
 import { useEffect, useState } from "react";
-import { useSearchParams, Link } from "react-router-dom";
+import { useSearchParams, useParams, Link } from "react-router-dom";
 import { Search, UserRound, ArrowUpLeft, CalendarDays, Hash, X } from "lucide-react";
 import { api, useApp, useText } from "../core.jsx";
 import { useData, AppHeading, Loadable, PostList } from "./common.jsx";
@@ -96,9 +96,11 @@ export function SearchPage() {
   // The address holds the search, so a link, a refresh and Back all work.
   const [params, setParams] = useSearchParams();
   const submitted = (params.get("q") || "").trim();
-  const [q, setQ] = useState(submitted);
+  // What the person typed since the last search; it is dropped when the address changes (Back).
+  const [typed, setTyped] = useState({ at: submitted, text: submitted });
+  const q = typed.at === submitted ? typed.text : submitted;
+  const setQ = (text) => setTyped({ at: submitted, text });
   const [recentTick, setRecentTick] = useState(0);
-  useEffect(() => setQ(submitted), [submitted]);
   const suggestions = useSuggestions(submitted === q ? "" : q);
   const run = (text) => {
     const v = String(text || "").trim();

@@ -135,7 +135,7 @@ export function registerP1MemberRoutes(app, deps) {
         );
       });
       await audit(req, "start_trial", "subscription", sub.id, `${plan.code}:${days}d`);
-      await notify(req.user.id, "subscription_active", "Your free trial has started", "/billing");
+      await notify(req.user.id, "subscription_active", { t: "trial_started" }, "/billing");
       res.status(201).json({ subscriptionId: sub.id, status: "active", trial: true, endsAt, plan: publicPlan(plan) });
     } catch (e) {
       next(e);

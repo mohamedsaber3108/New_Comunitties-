@@ -269,6 +269,7 @@ const JUST_POSTED_MS = 15000;
 // linkpreview.enabled on; the server does the fetching, so a failure is simply
 // no card. Text only: title, description and host, opened in a new tab.
 const URL_IN_TEXT = /https?:\/\/[^\s<>"')]+/i;
+// eslint-disable-next-line react/prop-types -- small local component; the app has no PropTypes dependency.
 function LinkPreviewCard({ body }) {
   const { platform, user } = useApp();
   const url = platform?.flags?.["linkpreview.enabled"] === true && user ? String(body || "").match(URL_IN_TEXT)?.[0] : null;

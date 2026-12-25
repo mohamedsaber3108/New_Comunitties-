@@ -29,6 +29,7 @@ const kindOf = (k) => RESTRICTION[k] || ["الإجراء", String(k)];
 
 // template -> (values) => [Arabic, English]
 export const TEMPLATES = {
+  trial_started: () => ["بدأت تجربتك المجانية في USAM Communities", "Your free trial has started"],
   plan_updated: () => ["تم تحديث خطتك في USAM Communities", "Your USAM Communities plan was updated"],
   plan_extended: () => ["تم تمديد خطتك في USAM Communities", "Your USAM Communities plan was extended"],
   plan_canceled: () => ["تم إلغاء خطتك في USAM Communities", "Your USAM Communities plan was canceled"],

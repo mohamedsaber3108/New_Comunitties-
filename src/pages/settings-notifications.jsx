@@ -100,6 +100,7 @@ function DigestOptOut() {
   return (
     <section className="settings-form" aria-labelledby="weekly-digest-title">
       <h2 id="weekly-digest-title">{L("الملخص الأسبوعي", "Weekly digest")}</h2>
+      {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- the input is inside the label and the label text is in the spans */}
       <label className="toggle-row">
         <input type="checkbox" checked={!value} onChange={change} />
         <span>
