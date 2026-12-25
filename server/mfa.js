@@ -22,6 +22,11 @@ import crypto from "node:crypto";
 import { config } from "./config.js";
 import { sha256 } from "./security.js";
 import { Op } from "sequelize";
+import { verifyUserAssertion } from "./passkey-core.js";
+
+// Staff count as enrolled when they have TOTP or at least one passkey (a passkey
+// is always used with user verification). Used by REQUIRE_ADMIN_MFA.
+export const hasStrongFactor = (u) => !!u && (!!u.mfaEnabledAt || (u.passkeyCount || 0) > 0);
 
 const B32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 const STEP_S = 30;
@@ -193,6 +198,7 @@ export function registerMfaRoutes(app, deps) {
     res.json({
       available: mfaAvailable(),
       enabled: !!req.user.mfaEnabledAt,
+      passkeys: req.user.passkeyCount || 0,
       recoveryCodesLeft: req.user.mfaEnabledAt ? left : 0,
       required: requiredFor(req.user),
     });
@@ -240,10 +246,18 @@ export function registerMfaRoutes(app, deps) {
   // Sensitive changes need BOTH the password and a current second factor.
   async function stepUp(req, res) {
     const u = req.user;
-    if (!u.mfaEnabledAt) return fail(res, 409, "mfa_not_enabled"), false;
+    const hasPasskey = (u.passkeyCount || 0) > 0;
+    if (!u.mfaEnabledAt && !hasPasskey) return fail(res, 409, "mfa_not_enabled"), false;
     const pw = typeof req.body.password === "string" ? req.body.password : "";
     if (!pw || !(await bcrypt.compare(pw, u.passwordHash)))
       return fail(res, 401, "invalid_credentials"), false;
+    // A fresh passkey assertion (user verified) can stand in for the TOTP code.
+    if (req.body.passkey) {
+      if (!hasPasskey || !(await verifyUserAssertion(u, req.body.passkey)))
+        return fail(res, 401, "invalid_mfa_code"), false;
+      return true;
+    }
+    if (!u.mfaEnabledAt) return fail(res, 401, "invalid_mfa_code"), false;
     const r = await checkSecondFactor(u, req.body.code);
     if (!r.ok) return fail(res, 401, "invalid_mfa_code"), false;
     return true;

@@ -58,6 +58,8 @@ const BASE = [
   r("/billing", HOME, "خطتي وفواتيري", "Plan & billing"),
   r("/messages", HOME, "الرسائل", "Messages"),
   r("/messages/:id", "/messages", "المحادثة", "Conversation"),
+  r("/invite", HOME, "ادعُ أصدقاءك", "Invite friends"),
+  r("/join", "/", "الانضمام بدعوة", "Join with an invite"),
   r("/notifications", HOME, "الإشعارات", "Notifications"),
   r("/search", HOME, "بحث", "Search"),
   r("/settings", HOME, "الإعدادات", "Settings"),

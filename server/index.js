@@ -115,7 +115,10 @@ import {
   appealLimiter,
 } from "./ratelimit.js";
 import { registerIdentityRoutes } from "./identity.js";
-import { registerMfaRoutes, checkSecondFactor } from "./mfa.js";
+import { registerMfaRoutes, checkSecondFactor, hasStrongFactor } from "./mfa.js";
+import { registerPasskeyRoutes } from "./passkeys.js";
+import { registerPushRoutes, queuePush } from "./push.js";
+import { registerReferralRoutes, recordReferral, settleReferral, invitedCount, referralsEnabled } from "./referrals.js";
 import { registerRealtimeRoutes, publish, closeAllStreams } from "./realtime.js";
 import { registerMessagingRoutes, DM_POLICIES, DM_IMAGE_PATH_RE, messagingReplay, visibleConversationIds } from "./routes/messaging.js";
 import { registerGoogleRoutes } from "./google.js";
@@ -165,6 +168,7 @@ const selfUser = (u) =>
   u && {
     ...publicUser(u),
     mfaEnabled: !!u.mfaEnabledAt,
+    passkeyCount: u.passkeyCount || 0,
     authProvider: u.authProvider,
     googleLinked: !!u.googleId,
     analyticsConsent: !!u.analyticsConsent,
@@ -509,7 +513,7 @@ const atLeast = (role) => (req, res, next) => {
   }
   // Privileged staff must have enrolled in two-factor auth when the
   // deployment requires it (REQUIRE_ADMIN_MFA=true).
-  if (config.mfa.requireForAdmins && !req.user.mfaEnabledAt) {
+  if (config.mfa.requireForAdmins && !hasStrongFactor(req.user)) {
     logDenied(req, "access_denied_mfa", "mfa");
     return fail(res, 403, "mfa_setup_required");
   }
@@ -529,7 +533,7 @@ const hasRole = (user, role) => {
   if (!user || !(ROLE_RANK[user.role] >= ROLE_RANK[role])) return false;
   if (
     config.mfa.requireForAdmins &&
-    !user.mfaEnabledAt &&
+    !hasStrongFactor(user) &&
     ROLE_RANK[role] >= ROLE_RANK.moderator
   )
     return false;
@@ -606,6 +610,8 @@ async function notify(UserId, kind, text, href) {
         createdAt: n.createdAt,
       });
     }
+    // Web push to the member's devices (queued; a no-op while push is off).
+    await queuePush(UserId, kind, href).catch((err) => logger.warn("push.queue_failed", { UserId, error: String(err) }));
     if (prefs?.email && prefs.digest === "off") {
       const member = await User.findByPk(UserId, {
         attributes: ["email", "name", "isDeleted", "status"],
@@ -943,6 +949,11 @@ app.post("/api/v1/auth/signup", async (req, res, next) => {
       throw createErr;
     }
     track("signup", user, { persona });
+    // Invite link: store the referrer. Without email verification the reward is decided now.
+    if (req.body.ref) {
+      const stored = await recordReferral(req, user, req.body.ref);
+      if (stored && !config.requireEmailVerification) await settleReferral(user.id, { notify });
+    }
     // Issue and email a verification link via the durable outbox.
     try {
       const raw = await issueVerificationToken(
@@ -998,6 +1009,9 @@ app.post("/api/v1/auth/login", async (req, res, next) => {
       return fail(res, 403, "account_deleted");
     if (user.status === "suspended")
       return fail(res, 403, "account_suspended");
+    // Staff whose only second factor is a passkey must sign in with the passkey.
+    if (user.role !== "member" && !user.mfaEnabledAt && (user.passkeyCount || 0) > 0)
+      return res.status(401).json({ error: "passkey_required", passkeyRequired: true });
     // Second factor (only for accounts that enrolled). The client resubmits
     // email + password + mfaCode; no half-authenticated state is stored.
     if (user.mfaEnabledAt) {
@@ -1029,6 +1043,16 @@ app.post("/api/v1/auth/login", async (req, res, next) => {
     next(e);
   }
 });
+// Sign-in finished by another route (passkey): same session and reply as the password login.
+async function finishLogin(req, res, user, method) {
+  await user.update({ failedLoginCount: 0, lockedUntil: null, lastLoginAt: new Date() });
+  const token = await issueSession(Session, user.id, req);
+  track("login", user, { method });
+  res.cookie(SESSION_COOKIE, token, cookieOptions()).json({
+    user: selfUser(user),
+    onboarding: await onboardingState(user),
+  });
+}
 app.post("/api/v1/auth/logout", auth, async (req, res, next) => {
   try {
     if (req.session) await req.session.destroy();
@@ -2955,7 +2979,9 @@ app.get("/api/v1/members/:username", async (req, res, next) => {
         requested: !!requested,
       };
     }
-    res.json({ item: publicUser(u), following, mentor });
+    // Referral badge: the count is public only when the member has at least one rewarded invite.
+    const invited = (await referralsEnabled()) ? await invitedCount(u.id) : 0;
+    res.json({ item: publicUser(u), following, mentor, invited });
   } catch (e) {
     next(e);
   }
@@ -3194,6 +3220,7 @@ app.get("/api/v1/notification-preferences", auth, async (req, res, next) => {
         inApp: item.inApp,
         email: item.email,
         digest: item.digest,
+        push: item.push !== false,
         kinds: JSON.parse(item.kinds || "[]"),
       },
     });
@@ -3214,6 +3241,8 @@ app.put("/api/v1/notification-preferences", auth, async (req, res, next) => {
       inApp: req.body.inApp !== false,
       email: req.body.email === true,
       digest,
+      // Only changed when sent, so older clients keep the saved choice.
+      ...(typeof req.body.push === "boolean" ? { push: req.body.push } : {}),
       kinds: JSON.stringify(
         Array.isArray(req.body.kinds)
           ? req.body.kinds
@@ -4650,9 +4679,13 @@ const routeDeps = {
   bcrypt,
   tokenHash,
   contains,
+  finishLogin,
 };
 registerIdentityRoutes(app, routeDeps);
 registerMfaRoutes(app, routeDeps);
+registerPasskeyRoutes(app, routeDeps);
+registerReferralRoutes(app, routeDeps);
+registerPushRoutes(app, routeDeps);
 registerGoogleRoutes(app, routeDeps);
 registerCouponRoutes(app, routeDeps);
 registerAnalyticsRoutes(app, routeDeps);

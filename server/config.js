@@ -59,6 +59,17 @@ export const config = {
     allowStaffWithoutMfa: bool(process.env.ALLOW_STAFF_WITHOUT_MFA, false),
   },
 
+  // Web push (VAPID). Push stays OFF unless all three are set AND the
+  // feature flag push.enabled is switched on. Generate keys with
+  // `node scripts/generate-vapid-keys.mjs`.
+  push: {
+    publicKey: str(process.env.VAPID_PUBLIC_KEY),
+    privateKey: str(process.env.VAPID_PRIVATE_KEY),
+    subject: str(process.env.VAPID_SUBJECT),
+  },
+  // Referrals: most rewarded invites one member can earn per rolling day.
+  referralDailyCap: Math.max(1, Math.floor(finite(process.env.REFERRAL_DAILY_CAP, 20))),
+
   // Staff (moderator/admin/super_admin) sessions are shorter than member
   // sessions (SESSION_DAYS): idle timeout and absolute lifetime.
   staffSession: {
@@ -274,6 +285,13 @@ export function assertProductionConfig() {
     if (!config.mfa.encryptionKey)
       errors.push("Production requires MFA_ENCRYPTION_KEY (or the owner recovery escape ALLOW_STAFF_WITHOUT_MFA=true).");
   }
+  const pushSet = [config.push.publicKey, config.push.privateKey, config.push.subject].filter(Boolean).length;
+  if (pushSet > 0 && pushSet < 3)
+    errors.push("Set ALL of VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT (or none to keep web push off).");
+  if (config.push.subject && !/^(mailto:|https:\/\/)/.test(config.push.subject))
+    errors.push("VAPID_SUBJECT must start with mailto: or https://.");
+  if (!config.push.publicKey)
+    warnings.push("VAPID keys are not set; web push is off (run scripts/generate-vapid-keys.mjs to create them).");
   if (!config.mfa.encryptionKey)
     warnings.push("MFA_ENCRYPTION_KEY is not set; two-factor enrolment is unavailable (409 mfa_unavailable). Set it before launch.");
   if (config.storage.driver === "local")

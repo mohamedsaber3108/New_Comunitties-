@@ -11,9 +11,10 @@
 import crypto from "node:crypto";
 
 export const FLAG_ROLES = ["member", "moderator", "admin", "super_admin"];
-export const FLAG_KEY_RE = /^[a-z][a-z0-9_]{1,63}$/;
+// One optional ".name" part is allowed for grouped keys such as referrals.enabled.
+export const FLAG_KEY_RE = /^(?=.{2,64}$)[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$/;
 // Flags the code itself reads. They can be switched off or targeted, never deleted.
-export const BUILTIN_FLAG_KEYS = ["rooms_applications", "saved_searches", "partnership_requests"];
+export const BUILTIN_FLAG_KEYS = ["rooms_applications", "saved_searches", "partnership_requests", "referrals.enabled", "push.enabled"];
 
 // 0-99, the same for the same user and flag every time, independent per flag.
 export function rolloutBucket(userId, key) {

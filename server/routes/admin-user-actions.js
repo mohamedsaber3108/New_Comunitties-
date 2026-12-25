@@ -28,7 +28,7 @@
 //     every write method is refused with 403 (see impersonationGuard).
 import crypto from "node:crypto";
 import express from "express";
-import { Membership } from "../db.js";
+import { Membership, Passkey } from "../db.js";
 import { config } from "../config.js";
 import { adminUsersLimiter } from "../ratelimit.js";
 import { isFreePlan, isListed } from "../plan-pricing.js";
@@ -217,10 +217,12 @@ export function registerAdminUserActionRoutes(app, deps) {
       const reason = needReason(req, res);
       if (!reason) return;
       if (!(await stepUp(req, res))) return;
-      if (!target.mfaEnabledAt) return fail(res, 409, "target_mfa_not_enabled");
+      if (!target.mfaEnabledAt && !(target.passkeyCount > 0)) return fail(res, 409, "target_mfa_not_enabled");
       let revoked = 0;
       await sequelize.transaction(async (transaction) => {
-        await target.update({ mfaEnabledAt: null, mfaSecretEnc: null, mfaRecoveryHashes: null, mfaLastStep: null }, { transaction });
+        // Also removes passkeys: this is the recovery path for staff who lost their device.
+        await Passkey.destroy({ where: { UserId: target.id }, transaction });
+        await target.update({ mfaEnabledAt: null, mfaSecretEnc: null, mfaRecoveryHashes: null, mfaLastStep: null, passkeyCount: 0 }, { transaction });
         revoked = await revokeSessions(target.id, transaction);
         await audit(req, "admin_user_reset_mfa", "user", target.id, { diff: { mfaEnabled: { from: true, to: false } }, reason, sessionsRevoked: revoked }, transaction);
       });

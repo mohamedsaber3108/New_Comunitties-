@@ -1,4 +1,4 @@
-/* global navigator, document, localStorage, window, location, setTimeout, PerformanceObserver */
+/* global navigator, document, localStorage, window, location, setTimeout, PerformanceObserver, Event */
 // First-paint boot (loaded in <head>, before the body). It sets the page
 // language, direction and theme from the saved choice, the same way the app
 // does later, so the first paint already matches. On the landing page it
@@ -41,6 +41,20 @@
   }
 })();
 
+// Install prompt: keep the browser's event so Settings can offer an Install
+// button (hidden where the browser never fires it). Nothing shows by itself.
+(function () {
+  window.addEventListener("beforeinstallprompt", function (e) {
+    e.preventDefault();
+    window.__installPrompt = e;
+    window.dispatchEvent(new Event("usam:install-ready"));
+  });
+  window.addEventListener("appinstalled", function () {
+    window.__installPrompt = null;
+    window.dispatchEvent(new Event("usam:install-ready"));
+  });
+})();
+
 // Installable app: register the service worker only on a secure, non-local
 // origin (production), and only after the page has fully loaded, so it never
 // competes with the first paint. A new worker takes over on the next visit.
@@ -51,7 +65,26 @@
     if (location.protocol !== "https:" || h === "localhost" || h === "127.0.0.1") return;
     window.addEventListener("load", function () {
       setTimeout(function () {
-        navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(function () {});
+        navigator.serviceWorker
+          .register("/sw.js", { scope: "/" })
+          .then(function (reg) {
+            window.__swReg = reg;
+            // A waiting worker means a new version is ready: tell the app,
+            // which shows an "Update available" toast. Never reload here.
+            var announce = function () {
+              if (reg.waiting && navigator.serviceWorker.controller)
+                window.dispatchEvent(new Event("usam:sw-update"));
+            };
+            announce();
+            reg.addEventListener("updatefound", function () {
+              var w = reg.installing;
+              if (w)
+                w.addEventListener("statechange", function () {
+                  if (w.state === "installed") announce();
+                });
+            });
+          })
+          .catch(function () {});
       }, 2000);
     });
   } catch {

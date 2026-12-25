@@ -4,6 +4,7 @@ import { Bell } from "lucide-react";
 import { api, useApp, useText } from "../core.jsx";
 import { Empty, Loadable, stateOf, useData } from "./common.jsx";
 import { SettingsFrame } from "./settings-frame.jsx";
+import { PushCard } from "./settings-device.jsx";
 
 // The same preferences the old "Notification preferences" tab of My activity
 // saves (GET and PUT /notification-preferences).
@@ -50,6 +51,13 @@ function PreferencesForm() {
               </small>
             </span>
           </label>
+          <label className="toggle-row">
+            <input type="checkbox" checked={prefs.push !== false} onChange={(e) => setPrefs({ ...prefs, push: e.target.checked })} />
+            <span>
+              <strong>{L("إشعارات الجهاز (Push)", "Push notifications")}</strong>
+              <small>{L("تصل إلى الأجهزة التي فعّلتها أدناه.", "They reach the devices you turned on below.")}</small>
+            </span>
+          </label>
           <label>
             {L("ملخص الإشعارات", "Digest")}
             <select value={prefs.digest} onChange={(e) => setPrefs({ ...prefs, digest: e.target.value })}>
@@ -73,6 +81,7 @@ export function SettingsNotifications() {
   return (
     <SettingsFrame section="notifications">
       <PreferencesForm />
+      <PushCard />
     </SettingsFrame>
   );
 }

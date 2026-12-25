@@ -33,6 +33,7 @@ import { config } from "./config.js";
 import { logger } from "./logger.js";
 import { forgotLimiter } from "./ratelimit.js";
 import { checkSecondFactor } from "./mfa.js";
+import { settleReferral } from "./referrals.js";
 import storage from "./storage.js";
 import { destroyAssets } from "./media.js";
 import { track, unlinkUserEvents } from "./events.js";
@@ -72,6 +73,8 @@ export function registerIdentityRoutes(app, deps) {
       if (!user.emailVerified) {
         await user.update({ emailVerified: true, emailVerifiedAt: new Date() });
         track("email_verified", user);
+        // One reward per verified new member (server/referrals.js).
+        await settleReferral(user.id, { notify: deps.notify }).catch(() => {});
       }
       res.json({ ok: true, verified: true });
     } catch (e) {
@@ -295,10 +298,15 @@ export function registerIdentityRoutes(app, deps) {
             mfaSecretEnc: null,
             mfaEnabledAt: null,
             mfaRecoveryHashes: null,
+            passkeyCount: 0,
           },
           { transaction: t },
         );
         await Session.destroy({ where: { UserId: u.id }, transaction: t });
+        // Sign-in keys, push devices and the invite link go with the account.
+        await M.Passkey.destroy({ where: { UserId: u.id }, transaction: t });
+        await M.PushSubscription.destroy({ where: { UserId: u.id }, transaction: t });
+        await M.ReferralCode.update({ revokedAt: now }, { where: { UserId: u.id, revokedAt: null }, transaction: t });
         // Past product events lose the member link (same transaction).
         await unlinkUserEvents(u.id, t);
         // Social graph and personal settings go immediately.
