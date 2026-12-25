@@ -26,30 +26,37 @@ export function Dashboard() {
     personaData.find((x) => x.slug === user.persona) || personaData[0];
   const { data: posts, loading, error, stale, updatedAt, reload } = useData("/posts");
   const { data: events } = useData("/events");
-  const { data: summary } = useData("/me/summary");
+  // Checklist (round 8): profile photo, join a community, first post. Dismissible per member.
+  const { data: checklist } = useData("/me/checklist");
+  const [hidden, setHidden] = useState(false);
   const guide = {
     launchpad: "idea-to-first-interview",
     freelancespace: "portfolio-proof",
     hrconnect: "role-scorecard",
     studentzone: "learning-sprint",
   }[persona.slug];
+  const doneOf = (key) => !!checklist?.items?.find((i) => i.key === key)?.done;
   const steps = [
     {
-      done: !!summary?.profileDone,
-      title: L("قدّم نفسك ومهاراتك", "Introduce your skills"),
-      href: "/settings",
+      done: doneOf("photo"),
+      title: L("أضف صورة لملفك", "Add a profile photo"),
+      href: "/settings/profile",
     },
     {
-      done: !!summary?.joinedCount,
+      done: doneOf("community"),
       title: L("انضم لمساحة تشبهك", "Join a community"),
       href: `/communities/${persona.slug}`,
     },
     {
-      done: !!summary?.postCount,
+      done: doneOf("post"),
       title: L("ابدأ نقاشًا مهنيًا", "Start a conversation"),
       href: `/feed?community=${persona.slug}`,
     },
   ];
+  const dismissChecklist = () => {
+    setHidden(true);
+    api("/me/prefs", { method: "PUT", body: JSON.stringify({ checklistDismissed: true }) }).catch(() => setHidden(false));
+  };
   return (
     <>
       <div className="welcome-strip">
@@ -76,7 +83,8 @@ export function Dashboard() {
           "Start in your community, follow the conversation and find a new professional step.",
         )}
       />
-      {steps.some((x) => !x.done) && <section className="onboarding-panel">
+      {checklist && !checklist.dismissed && !hidden && steps.some((x) => !x.done) && (
+      <section className="onboarding-panel" aria-label={L("قائمة البداية", "Getting started checklist")}>
         <div className="onboarding-top">
           <div>
             <span className="eyebrow">{L("بدايتك هنا", "GET STARTED")}</span>
@@ -91,6 +99,10 @@ export function Dashboard() {
             <ProgressRing value={steps.filter((x) => x.done).length} max={3} size={34} />
             {steps.filter((x) => x.done).length} / 3
           </span>
+          <button type="button" className="button button-outline" onClick={dismissChecklist} data-testid="checklist-dismiss">
+            <X size={16} aria-hidden="true" />
+            {L("إخفاء", "Dismiss")}
+          </button>
         </div>
         <div className="onboarding-steps">
           {steps.map((x, i) => (
@@ -111,7 +123,8 @@ export function Dashboard() {
           </span>
           <ArrowUpLeft size={16} />
         </Link>
-      </section>}
+      </section>
+      )}
       <div className="dashboard-grid">
         <div className="dashboard-main">
           <Link

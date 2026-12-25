@@ -13,6 +13,7 @@ const TAB_FIELDS = {
   social: ["socialLinkedin", "socialX", "socialFacebook", "socialInstagram", "socialYoutube", "socialTiktok"],
   legal: ["legalTermsAr", "legalTermsEn", "legalPrivacyAr", "legalPrivacyEn"],
   banner: ["bannerActive", "bannerTextAr", "bannerTextEn", "bannerLink", "bannerLevel", "bannerStart", "bannerEnd"],
+  plans: ["trialDays"],
 };
 // Accent swatches (the colours themselves live in src/style.css as html[data-accent]).
 const ACCENT_INFO = {
@@ -129,7 +130,7 @@ function SettingsForm({ initial, options, logoUrl: initialLogoUrl }) {
 
   const tabDirty = (t) => TAB_FIELDS[t].some((k) => (v[k] ?? "") !== (saved[k] ?? "") && !(k === "bannerActive" && !!v[k] === !!saved[k]));
   const dirty = tabDirty(tab);
-  const names = { general: L("عام", "General"), seo: L("محركات البحث", "SEO"), social: L("التواصل", "Social"), legal: L("قانوني", "Legal"), banner: L("الشريط", "Banner") };
+  const names = { general: L("عام", "General"), seo: L("محركات البحث", "SEO"), social: L("التواصل", "Social"), legal: L("قانوني", "Legal"), banner: L("الشريط", "Banner"), plans: L("الخطط", "Plans") };
   const unsaved = Object.keys(TAB_FIELDS).filter(tabDirty);
   const tabs = Object.keys(TAB_FIELDS).map((k) => [k, unsaved.includes(k) ? `${names[k]} ${L("(غير محفوظ)", "(unsaved)")}` : names[k]]);
   const text = (k, label, props = {}) => (
@@ -231,6 +232,17 @@ function SettingsForm({ initial, options, logoUrl: initialLogoUrl }) {
                 {area("legalPrivacyAr", L("الخصوصية (عربي)", "Privacy (Arabic)"), 10, options.legalMax)}
                 {area("legalPrivacyEn", L("الخصوصية (إنجليزي)", "Privacy (English)"), 10, options.legalMax)}
               </div>
+            </>
+          )}
+          {tab === "plans" && (
+            <>
+              <p className="settings-hint">
+                {L(
+                  "طول التجربة المجانية بالأيام (1 إلى 60). تعمل التجربة فقط عند تفعيل مفتاح plans.trial في صفحة الميزات. اتركه فارغًا لاستخدام 7 أيام.",
+                  "Length of the free trial in days (1 to 60). The trial only works while the plans.trial flag is on in Feature flags. Leave empty for 7 days.",
+                )}
+              </p>
+              {text("trialDays", L("أيام التجربة", "Trial days"), { max: 2, input: { inputMode: "numeric", dir: "ltr" } })}
             </>
           )}
           {tab === "banner" && (

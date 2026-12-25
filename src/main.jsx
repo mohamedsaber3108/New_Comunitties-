@@ -4,6 +4,7 @@ import "./styles/motion-tokens.css";
 import "./motion/motion.css";
 import "./landing/hero-scene.css";
 import "./style.css";
+import "./styles/p1-features.css";
 import "./nav/nav.css";
 import "./motion/page-life.css";
 import "./motion/site-motion.css";
@@ -19,7 +20,7 @@ import { ImpersonationBanner } from "./admin/users/ImpersonationBanner.jsx";
 import { AppErrorBoundary } from "./ErrorBoundary.jsx";
 import { CursorLayer } from "./motion/CursorLayer.jsx";
 import { RouteMeta, TierMark, PublicLayout, Home, RouteFrame, Forbidden, Protected, ToMeActivity, NotFound, PREVIEW_MODE, AppProvider } from "./core.jsx";
-import { Communities, CommunityDetail, Auth, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage, InfoPage, HelpPage, FAQPage, ContactPage, Explore, ExperienceCatalog, ResourcesPage, ResourceDetail, PricingPage, CheckoutPage, PayPage, PayReturnPage, BillingPage, Dashboard, Feed, PostDetail, Directory, MemberProfile, MeAlias, EventDetail, TicketPage, MeActivityPage, WelcomePage, StatusPage, ServerErrorPage, Notifications, InvitePage, JoinPage, SearchPage, OrganizationNew, Opportunities, PerksPage, MessagesPage, ChallengesPage, ChallengeDetail, MentorshipPage, HubPreviewPage, AdminRoutes, ProgramDetail, RoomDetail, PartnerDetail, OrganizationDetail, MentorDetail, OfferDetail } from "./pages/lazyPages.jsx";
+import { Communities, CommunityDetail, Auth, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage, InfoPage, HelpPage, FAQPage, ContactPage, Explore, ExperienceCatalog, ResourcesPage, ResourceDetail, PricingPage, CheckoutPage, PayPage, PayReturnPage, BillingPage, Dashboard, Feed, PostDetail, Directory, MemberProfile, MeAlias, EventDetail, TicketPage, TagPage, MeActivityPage, WelcomePage, StatusPage, ServerErrorPage, Notifications, InvitePage, JoinPage, SearchPage, OrganizationNew, Opportunities, PerksPage, MessagesPage, ChallengesPage, ChallengeDetail, MentorshipPage, HubPreviewPage, AdminRoutes, ProgramDetail, RoomDetail, PartnerDetail, OrganizationDetail, MentorDetail, OfferDetail } from "./pages/lazyPages.jsx";
 import { AskHost } from "./ask.jsx";
 
 function RouteApp() {
@@ -414,6 +415,14 @@ function RouteApp() {
         element={
           <RouteFrame>
             <SearchPage />
+          </RouteFrame>
+        }
+      />
+      <Route
+        path="/tags/:tag"
+        element={
+          <RouteFrame>
+            <TagPage />
           </RouteFrame>
         }
       />

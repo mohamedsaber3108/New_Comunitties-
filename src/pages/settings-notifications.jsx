@@ -77,10 +77,46 @@ function PreferencesForm() {
   );
 }
 
+// Weekly digest email (round 8): on for everyone, a member can stop it here.
+// Nothing is sent until the owner switches the digest on.
+function DigestOptOut() {
+  const { setToast } = useApp();
+  const [, L] = useText();
+  const { data } = useData("/me/prefs");
+  const [optOut, setOptOut] = useState(null);
+  const value = optOut ?? !!data?.digestOptOut;
+  async function change(e) {
+    const next = !e.target.checked;
+    setOptOut(next);
+    try {
+      await api("/me/prefs", { method: "PUT", body: JSON.stringify({ digestOptOut: next }) });
+      setToast(L("تم حفظ التفضيل", "Preference saved"));
+    } catch (err) {
+      setOptOut(!next);
+      setToast(err.message);
+    }
+  }
+  if (!data) return null;
+  return (
+    <section className="settings-form" aria-labelledby="weekly-digest-title">
+      <h2 id="weekly-digest-title">{L("الملخص الأسبوعي", "Weekly digest")}</h2>
+      {/* eslint-disable-next-line jsx-a11y/label-has-associated-control -- the input is inside the label and the label text is in the spans */}
+      <label className="toggle-row">
+        <input type="checkbox" checked={!value} onChange={change} />
+        <span>
+          <strong>{L("أرسل لي ملخصًا أسبوعيًا بالبريد", "Email me a weekly digest")}</strong>
+          <small>{L("أبرز المنشورات والفعاليات في مجتمعاتك.", "Top posts and events from your communities.")}</small>
+        </span>
+      </label>
+    </section>
+  );
+}
+
 export function SettingsNotifications() {
   return (
     <SettingsFrame section="notifications">
       <PreferencesForm />
+      <DigestOptOut />
       <PushCard />
     </SettingsFrame>
   );

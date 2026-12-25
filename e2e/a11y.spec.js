@@ -47,6 +47,7 @@ const GROUPS = {
       "/admin/growth/flags",
       "/admin/growth/referrals",
       "/admin/growth/broadcasts",
+      "/admin/growth/digest",
       "/admin/billing/gateway",
       "/admin/health",
       "/admin/settings",

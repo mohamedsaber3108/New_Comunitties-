@@ -1,16 +1,35 @@
 /* eslint-disable react/prop-types -- props are documented in the comment above MentionSuggest; the app has no PropTypes dependency. */
 import React, { useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { activeMention, mentionParts } from "./mentions.js";
+import { hashtagParts } from "./hashtags.js";
 
 // Renders plain text with @mentions as styled spans (React text nodes only).
-export function MentionText({ text }) {
+// #hashtags in the same text become links to /tags/<tag> (round 8). Pass
+// links={false} inside another link (nested anchors are invalid): the tag is
+// then styled but not clickable.
+export function MentionText({ text, links = true }) {
   return mentionParts(text).map((p, i) =>
     p.mention ? (
       <span className="mention" key={i} dir="auto">
         {p.text}
       </span>
     ) : (
-      <React.Fragment key={i}>{p.text}</React.Fragment>
+      <React.Fragment key={i}>
+        {hashtagParts(p.text).map((h, j) =>
+          h.tag && !links ? (
+            <span className="hashtag" key={j} dir="auto">
+              {h.text}
+            </span>
+          ) : h.tag ? (
+            <Link to={`/tags/${encodeURIComponent(h.tag)}`} className="hashtag" key={j} dir="auto" onClick={(e) => e.stopPropagation()}>
+              {h.text}
+            </Link>
+          ) : (
+            <React.Fragment key={j}>{h.text}</React.Fragment>
+          ),
+        )}
+      </React.Fragment>
     ),
   );
 }

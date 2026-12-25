@@ -42,6 +42,7 @@ export const InvitePage = lazyPage(() => import("./invite.jsx"), "InvitePage");
 export const JoinPage = lazyPage(() => import("./invite.jsx"), "JoinPage");
 export const Notifications = lazyPage(() => import("./notifications.jsx"), "Notifications");
 export const SearchPage = lazyPage(() => import("./search.jsx"), "SearchPage");
+export const TagPage = lazyPage(() => import("./search.jsx"), "TagPage");
 export const OrganizationNew = lazyPage(() => import("./organizations.jsx"), "OrganizationNew");
 export const Opportunities = lazyPage(() => import("./organizations.jsx"), "Opportunities");
 export const PerksPage = lazyPage(() => import("./perks.jsx"), "PerksPage");

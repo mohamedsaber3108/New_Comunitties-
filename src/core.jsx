@@ -1150,11 +1150,41 @@ export function Forbidden() {
 export // Site-wide notice managed in Admin → CMS (key: site_announcement, published).
 // Rendered as plain text (never HTML), so CMS content can't inject markup.
 function AnnouncementBanner() {
-  const { platform, site, lang } = useApp();
+  const { platform, site, lang, user } = useApp();
   // The banner saved in admin Settings (already limited to its dates by the
   // server) wins; the CMS notice is the fallback, as before.
   const banner = bannerFor(site, platform.content?.site_announcement, lang);
-  if (!banner) return null;
+  // Round 8: a saved banner can be dismissed. A signed-in member's choice is
+  // stored on the server, a guest's in this browser. A changed notice has a new key.
+  const [dismissedKey, setDismissedKey] = React.useState(() => {
+    try {
+      return localStorage.getItem("usam.banner.dismissed");
+    } catch {
+      return null;
+    }
+  });
+  const key = banner?.key || null;
+  React.useEffect(() => {
+    if (!user || !key) return undefined;
+    let live = true;
+    api("/me/prefs")
+      .then((x) => live && x?.bannerDismissedKey !== undefined && setDismissedKey(x.bannerDismissedKey))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [user, key]);
+  if (!banner || (key && dismissedKey === key)) return null;
+  const dismiss = () => {
+    setDismissedKey(key);
+    if (user) api("/me/prefs", { method: "PUT", body: JSON.stringify({ bannerDismissedKey: key }) }).catch(() => {});
+    else
+      try {
+        localStorage.setItem("usam.banner.dismissed", key);
+      } catch {
+        // storage blocked: the notice comes back on reload
+      }
+  };
   const body = <span>{banner.text}</span>;
   return (
     <div className={`announcement-banner announcement-${banner.level}`} role="status">
@@ -1168,6 +1198,11 @@ function AnnouncementBanner() {
           {body}
           <span className="sr-only"> {lang === "ar" ? "(يفتح في تبويب جديد)" : "(opens in a new tab)"}</span>
         </a>
+      )}
+      {key && (
+        <button type="button" className="announcement-dismiss" onClick={dismiss} aria-label={lang === "ar" ? "إخفاء الإشعار" : "Dismiss notice"} data-testid="banner-dismiss">
+          <X size={16} aria-hidden="true" />
+        </button>
       )}
     </div>
   );

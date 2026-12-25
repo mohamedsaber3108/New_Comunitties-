@@ -63,6 +63,7 @@ const BASE = [
   r("/join", "/", "الانضمام بدعوة", "Join with an invite"),
   r("/notifications", HOME, "الإشعارات", "Notifications"),
   r("/search", HOME, "بحث", "Search"),
+  r("/tags/:tag", "/search", "وسم", "Tag"),
   r("/settings", HOME, "الإعدادات", "Settings"),
   r("/settings/:section", HOME, "الإعدادات", "Settings"),
   r("/welcome", HOME, "ابدأ هنا", "Welcome"),

@@ -599,6 +599,56 @@ export const PushSubscription = sequelize.define(
   },
   { indexes: [{ unique: true, fields: ["endpointHash"] }, { fields: ["UserId"] }] },
 );
+// Round 8 (migration 0038). Plain UUID columns, no associations, like the
+// models above.
+// Hashtags found in a post body: one row per post and tag (lower-cased, folded).
+export const PostHashtag = sequelize.define(
+  "PostHashtag",
+  {
+    ...common,
+    PostId: { type: DataTypes.UUID, allowNull: false },
+    CommunityId: { type: DataTypes.UUID, allowNull: false },
+    tag: { type: DataTypes.STRING(64), allowNull: false },
+  },
+  { indexes: [{ unique: true, fields: ["PostId", "tag"] }, { fields: ["tag", "createdAt"] }, { fields: ["createdAt"] }] },
+);
+// A member's own recent searches (deletable). Unique per member and folded query.
+export const RecentSearch = sequelize.define(
+  "RecentSearch",
+  {
+    ...common,
+    UserId: { type: DataTypes.UUID, allowNull: false },
+    query: { type: DataTypes.STRING(100), allowNull: false },
+    queryKey: { type: DataTypes.STRING(100), allowNull: false },
+  },
+  { indexes: [{ unique: true, fields: ["UserId", "queryKey"] }] },
+);
+// Small per-member switches: dismissed checklist, dismissed banner, digest opt-out.
+export const UserPref = sequelize.define(
+  "UserPref",
+  {
+    ...common,
+    UserId: { type: DataTypes.UUID, allowNull: false },
+    key: { type: DataTypes.STRING(40), allowNull: false },
+    value: { type: DataTypes.STRING(200), allowNull: false, defaultValue: "" },
+  },
+  { indexes: [{ unique: true, fields: ["UserId", "key"] }] },
+);
+// Cached link previews (server-side fetch, feature flag linkpreview.enabled).
+export const LinkPreview = sequelize.define(
+  "LinkPreview",
+  {
+    ...common,
+    urlHash: { type: DataTypes.STRING(64), allowNull: false },
+    url: { type: DataTypes.STRING(500), allowNull: false },
+    ok: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    title: { type: DataTypes.STRING(200), defaultValue: "" },
+    description: { type: DataTypes.STRING(400), defaultValue: "" },
+    siteName: { type: DataTypes.STRING(100), defaultValue: "" },
+    expiresAt: { type: DataTypes.DATE, allowNull: false },
+  },
+  { indexes: [{ unique: true, fields: ["urlHash"] }, { fields: ["expiresAt"] }] },
+);
 export const Follow = sequelize.define(
   "Follow",
   { ...common },
@@ -2038,6 +2088,10 @@ export async function seedReferenceData() {
       // Migration 0031. Invite links are ON; web push is OFF until the owner sets VAPID keys.
       { key: "referrals.enabled", description: "Member invite links and the Invited members counter", descriptionEn: "Member invite links and the Invited members counter", enabled: true },
       { key: "push.enabled", description: "Web push notifications (also needs the VAPID keys)", descriptionEn: "Web push notifications (also needs the VAPID keys)", enabled: false },
+      // Migration 0038. All three stay OFF until the owner decides.
+      { key: "linkpreview.enabled", description: "Link previews under posts (server fetches the page)", descriptionEn: "Link previews under posts (server fetches the page)", enabled: false },
+      { key: "plans.trial", description: "Free trial of a paid plan (no payment taken)", descriptionEn: "Free trial of a paid plan (no payment taken)", enabled: false },
+      { key: "digest.weekly", description: "Weekly digest email (also needs BROADCAST_EMAIL_ENABLED)", descriptionEn: "Weekly digest email (also needs BROADCAST_EMAIL_ENABLED)", enabled: false },
       // Migration 0037. OFF: members cannot propose communities until the owner decides.
       { key: "communities.member_create", description: "Members may propose new communities (they wait for an admin to approve)", descriptionEn: "Members may propose new communities (they wait for an admin to approve)", enabled: false },
     ])

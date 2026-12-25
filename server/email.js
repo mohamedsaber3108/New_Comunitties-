@@ -274,6 +274,24 @@ export const templates = {
       text: (items || []).map((i) => `- ${i.text}`).join("\n"),
     };
   },
+  // Weekly digest (round 8). Items are { text, href }; every value is escaped.
+  weeklyDigest({ name, items }) {
+    const list = (items || []).slice(0, 12);
+    const rows = list
+      .map((i) => `<li style="margin:6px 0"><a href="${esc(config.frontendUrl + String(i.href || "").replace(/[^\w/#?=&.%-]/g, ""))}">${esc(i.text)}</a></li>`)
+      .join("");
+    const html = layout(
+      `<p>Hi ${esc(name)},</p>
+       <p>Your week on ${brand}:</p>
+       <ul style="padding-inline-start:20px">${rows}</ul>
+       <p style="color:#8a8f98;font-size:12px">Stop this weekly email any time in Settings → Notifications (${esc(config.frontendUrl)}/settings/notifications).</p>`,
+    );
+    return {
+      subject: `Your week on ${brand}`,
+      html,
+      text: `${list.map((i) => `- ${i.text}`).join("\n")}\n\nStop this email: ${config.frontendUrl}/settings/notifications`,
+    };
+  },
   subscriptionRenewal({ name, planName, endsAt }) {
     const html = layout(
       `<p>Hi ${esc(name)},</p>

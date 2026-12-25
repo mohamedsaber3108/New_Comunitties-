@@ -17,7 +17,7 @@ function Inline({ node }) {
   if (node.br) return <br />;
   const marks = node.marks || [];
   const isCode = marks.includes("code");
-  let el = isCode ? <code>{node.text}</code> : <MentionText text={node.text} />;
+  let el = isCode ? <code>{node.text}</code> : <MentionText text={node.text} links={!node.href} />;
   if (marks.includes("bold")) el = <strong>{el}</strong>;
   if (marks.includes("italic")) el = <em>{el}</em>;
   const href = node.href && safeHref(node.href);

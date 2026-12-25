@@ -4,6 +4,7 @@
 // Values live in the SiteSettings table, one row per key, as JSON text. Nothing
 // is stored until a super admin saves, and every reader falls back to today's
 // hard-coded values when a key is unset (null).
+import crypto from "node:crypto";
 import { Op } from "sequelize";
 import { CmsPartner, CmsProgram, CmsRoom, Community, MediaAsset, SiteSetting, User } from "./db.js";
 
@@ -49,8 +50,11 @@ export const SCHEMA = {
   bannerActive: { kind: "bool" },
   bannerStart: { kind: "date" },
   bannerEnd: { kind: "date" },
+  // Round 8: length of the free trial in days (flag plans.trial). Unset = TRIAL_DAYS_DEFAULT.
+  trialDays: { kind: "int", min: 1, max: 60 },
   entitlementsMode: { kind: "mode" }, // plan limits: see server/entitlements.js
 };
+export const TRIAL_DAYS_DEFAULT = 7;
 export const ENTITLEMENT_MODES = ["off", "shadow", "enforce"];
 export const SETTING_KEYS = Object.keys(SCHEMA);
 
@@ -77,6 +81,11 @@ export async function checkValue(key, raw, deps = {}) {
   const spec = Object.hasOwn(SCHEMA, key) ? SCHEMA[key] : null;
   if (!spec) return bad("unknown_setting");
   if (spec.kind === "bool") return typeof raw === "boolean" ? good(raw) : bad("invalid_value");
+  if (spec.kind === "int") {
+    if (empty(raw)) return good(null);
+    const n = typeof raw === "string" && /^\d{1,3}$/.test(raw.trim()) ? Number(raw) : raw;
+    return Number.isInteger(n) && n >= spec.min && n <= spec.max ? good(n) : bad("invalid_value");
+  }
   if (empty(raw)) return good(null);
   if (typeof raw !== "string") return bad("invalid_value");
   const s = raw.trim();
@@ -179,6 +188,9 @@ export function bannerLive(v, now = new Date()) {
   return true;
 }
 
+export const bannerKey = (v) =>
+  crypto.createHash("sha256").update(JSON.stringify([v.bannerTextAr || "", v.bannerTextEn || "", v.bannerLink || "", v.bannerLevel || ""])).digest("hex").slice(0, 16);
+
 export function publicView(v, logoUrl = null, now = new Date()) {
   const pair = (a, b) => ({ ar: v[a] || null, en: v[b] || null });
   return {
@@ -189,7 +201,13 @@ export function publicView(v, logoUrl = null, now = new Date()) {
     social: Object.fromEntries(Object.keys(SOCIAL_HOSTS).filter((k) => v[k]).map((k) => [k.slice(6).toLowerCase(), v[k]])),
     legal: { terms: pair("legalTermsAr", "legalTermsEn"), privacy: pair("legalPrivacyAr", "legalPrivacyEn") },
     banner: bannerLive(v, now)
-      ? { text: pair("bannerTextAr", "bannerTextEn"), link: v.bannerLink || null, level: BANNER_LEVELS.includes(v.bannerLevel) ? v.bannerLevel : "info" }
+      ? {
+          text: pair("bannerTextAr", "bannerTextEn"),
+          link: v.bannerLink || null,
+          level: BANNER_LEVELS.includes(v.bannerLevel) ? v.bannerLevel : "info",
+          // Changes whenever the text or link changes, so a new notice shows again after a dismissal.
+          key: bannerKey(v),
+        }
       : null,
   };
 }
