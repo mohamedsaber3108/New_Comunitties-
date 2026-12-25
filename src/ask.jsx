@@ -3,7 +3,8 @@
 //   if (!(await ask({ title, confirm }))) return;
 //   const text = await ask({ title, confirm, field: { label, hint, min, max, value, single, optional } });
 // It resolves with true (or the trimmed text), and null on Cancel or Esc.
-import { useEffect, useRef, useState } from "react";
+// eslint-disable-next-line no-unused-vars -- the build uses the classic JSX transform, which needs React in scope
+import React, { useEffect, useRef, useState } from "react";
 import { Dialog } from "./ui.jsx";
 import { useText } from "./core.jsx";
 
