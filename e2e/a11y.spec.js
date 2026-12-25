@@ -182,12 +182,12 @@ test.describe("emoji picker accessibility", () => {
         // The feed itself may already scroll sideways at 320 px; the picker must add nothing.
         const before = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         await page.locator(".emoji-btn").first().click();
-        await page.locator(".emoji-pop").waitFor();
+        await page.locator(".emoji-pop, .sheet").waitFor();
         await page.evaluate(axeSource);
         for (const theme of ["light", "dark"]) {
           await page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
           const bad = await page.evaluate(async () => {
-            const r = await window.axe.run(document.querySelector(".emoji-pop"), { resultTypes: ["violations"] });
+            const r = await window.axe.run(document.querySelector(".emoji-pop, .sheet"), { resultTypes: ["violations"] });
             return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
           });
           expect(bad, theme).toEqual([]);
