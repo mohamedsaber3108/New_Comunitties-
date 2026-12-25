@@ -127,7 +127,7 @@ test("admin creates a program with an image, publishes it, the public page shows
     // The page is Arabic by default, so the crawler text is the Arabic title and summary.
     expect(html).toContain(`<title>برنامج ${tag} · `);
     expect(html).toContain('<meta name="description" content="ملخص البرنامج"/>');
-    expect(html).toContain(`<link rel="canonical" href="http://127.0.0.1:${process.env.E2E_PORT}/programs/${slug}"/>`);
+    expect(html).toContain(`<link rel="canonical" href="http://127.0.0.1:${process.env.E2E_PORT || 3111}/programs/${slug}"/>`);
     // The public list links to it and the sitemap lists it.
     await visitor.goto("/programs");
     await expect(visitor.locator(`a[href="/programs/${slug}"]`).first()).toBeVisible();

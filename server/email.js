@@ -236,12 +236,13 @@ export const templates = {
       text: `Payment failed for ${planName}. Please try again.`,
     };
   },
-  notification({ name, text, href }) {
+  notification({ name, text, href, lang = "en" }) {
+    const ar = lang === "ar";
     const html = layout(
-      `<p>Hi ${esc(name)},</p>
-       <p>${esc(text)}</p>
-       <p style="margin:24px 0">${button(config.frontendUrl + href, "Open")}</p>
-       <p style="color:#8a8f98;font-size:12px">You can change which emails you receive in Participation → Notification preferences.</p>`,
+      `<div dir="${ar ? "rtl" : "ltr"}"><p>${ar ? "أهلًا" : "Hi"} ${esc(name)},</p>
+       <p dir="auto">${esc(text)}</p>
+       <p style="margin:24px 0">${button(config.frontendUrl + href, ar ? "افتح" : "Open")}</p>
+       <p style="color:#8a8f98;font-size:12px">${ar ? "يمكنك اختيار الرسائل التي تصلك من الإعدادات ← الإشعارات." : "You can change which emails you receive in Settings → Notifications."}</p></div>`,
     );
     return { subject: `${brand}: ${String(text).slice(0, 80)}`, html, text: `${text}\n${config.frontendUrl}${href}` };
   },
@@ -255,19 +256,20 @@ export const templates = {
     const html = layout(`<h2 style="font-size:18px;margin:0 0 12px" dir="auto">${esc(subject)}</h2>${paras}`);
     return { subject: String(subject || brand).slice(0, 150), html, text: `${subject}\n\n${body}` };
   },
-  digest({ name, items }) {
+  digest({ name, items, lang = "en" }) {
+    const ar = lang === "ar";
     const rows = (items || [])
-      .map((i) => `<li style="margin:6px 0">${esc(i.text)}</li>`)
+      .map((i) => `<li style="margin:6px 0" dir="auto">${esc(i.text)}</li>`)
       .join("");
     const html = layout(
-      `<p>Hi ${esc(name)},</p>
-       <p>Here is what you missed on ${brand}:</p>
+      `<div dir="${ar ? "rtl" : "ltr"}"><p>${ar ? "أهلًا" : "Hi"} ${esc(name)},</p>
+       <p>${ar ? `هذا ما فاتك على ${brand}:` : `Here is what you missed on ${brand}:`}</p>
        <ul style="padding-inline-start:20px">${rows}</ul>
-       <p style="margin:24px 0">${button(config.frontendUrl + "/notifications", "See all")}</p>
-       <p style="color:#8a8f98;font-size:12px">Change or stop this digest in Participation → Notification preferences.</p>`,
+       <p style="margin:24px 0">${button(config.frontendUrl + "/notifications", ar ? "عرض الكل" : "See all")}</p>
+       <p style="color:#8a8f98;font-size:12px">${ar ? "غيّر هذا الملخص أو أوقفه من الإعدادات ← الإشعارات." : "Change or stop this digest in Settings → Notifications."}</p></div>`,
     );
     return {
-      subject: `Your ${brand} digest`,
+      subject: ar ? `ملخصك من ${brand}` : `Your ${brand} digest`,
       html,
       text: (items || []).map((i) => `- ${i.text}`).join("\n"),
     };

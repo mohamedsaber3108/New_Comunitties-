@@ -2,11 +2,71 @@
 import React from "react";
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { CalendarDays, MapPin, Users, CreditCard, Gift, CalendarPlus, Info, ArrowUpLeft, CheckCircle2 } from "lucide-react";
+import { CalendarDays, MapPin, Users, CreditCard, Gift, CalendarPlus, Info, ArrowUpLeft, CheckCircle2, Ticket } from "lucide-react";
 import { Countdown } from "../motion/Countdown.jsx";
 import { downloadIcs, googleCalendarUrl } from "../calendar.js";
 import { useApp, useText, api } from "../core.jsx";
-import { useAskSignIn, useData, couponErrorText, AppHeading, Loadable, formatEgp, CouponField, Empty } from "./common.jsx";
+import { useAskSignIn, useData, couponErrorText, AppHeading, Loadable, formatEgp, CouponField, Empty, SavedCode, stateOf } from "./common.jsx";
+import { cairoDay, cairoClock, eventTime, memberTime } from "../dates.js";
+
+// /events/:id/ticket: the member's own ticket, with the check-in code.
+export function TicketPage() {
+  const { id } = useParams();
+  const [t, L] = useText();
+  const q = useData(`/events/${id}/ticket`);
+  const ticket = q.data?.ticket;
+  const e = ticket?.event;
+  const url = `${window.location.origin}/events/${id}`;
+  return (
+    <>
+      <AppHeading eyebrow={L("تذكرتي", "MY TICKET")} title={e?.title || L("التذكرة", "Ticket")} />
+      <div className="narrow-content">
+        {q.error === "ticket_not_found" ? (
+          <Empty
+            icon={Ticket}
+            title={L("لا توجد لك تذكرة لهذه الفعالية", "You have no ticket for this event")}
+            action={L("افتح الفعالية", "Open the event")}
+            href={`/events/${id}`}
+          />
+        ) : (
+          <Loadable {...stateOf(q)}>
+            {ticket && (
+              <article className="event-detail">
+                <p>{L("اعرض هذا الكود عند الدخول.", "Show this code at the door.")}</p>
+                <SavedCode label={L("كود الدخول", "Check-in code")} code={ticket.code} />
+                <div className="event-properties">
+                  <div>
+                    <CalendarDays size={19} aria-hidden="true" />
+                    {eventTime(e.startsAt, L)}
+                  </div>
+                  <div>
+                    <MapPin size={19} aria-hidden="true" />
+                    {e.venue || L("سيحدد المكان لاحقًا", "Venue to be confirmed")}
+                  </div>
+                </div>
+                {ticket.checkedInAt && (
+                  <p className="success-note">
+                    <CheckCircle2 size={17} aria-hidden="true" />
+                    {L("تم تسجيل حضورك", "You are checked in")}
+                  </p>
+                )}
+                <div className="event-calendar">
+                  <button type="button" className="button button-outline" onClick={() => downloadIcs(e, url)}>
+                    <CalendarPlus size={17} aria-hidden="true" />
+                    {L("أضف إلى التقويم", "Add to calendar")}
+                  </button>
+                  <Link className="button button-outline" to={`/events/${id}`}>
+                    {t.learnMore}
+                  </Link>
+                </div>
+              </article>
+            )}
+          </Loadable>
+        )}
+      </div>
+    </>
+  );
+}
 
 export function EventDetail() {
   // Page-open time, for "is this event still ahead?" (no clock reads while rendering).
@@ -111,22 +171,16 @@ export function EventDetail() {
               <div className="event-date-card">
                 <CalendarDays size={28} />
                 <strong>
-                  {new Date(e.startsAt).toLocaleDateString(
-                    lang === "ar" ? "ar-EG" : "en-GB",
-                    {
+                  {cairoDay(e.startsAt, L, {
                       weekday: "long",
                       day: "numeric",
                       month: "long",
                       year: "numeric",
-                    },
-                  )}
+                    })}
                 </strong>
                 <span>
-                  {new Date(e.startsAt).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}{" "}
-                  · {e.timezone}
+                  {cairoClock(e.startsAt, L)}
+                  {memberTime(e.startsAt, L) && <small> · {memberTime(e.startsAt, L)}</small>}
                 </span>
                 <Countdown
                   to={e.startsAt}
@@ -236,7 +290,7 @@ export function EventDetail() {
                 </p>
               )}
               {own?.status === "registered" && (
-                <Link className="text-link" to="/my-events">
+                <Link className="text-link" to={`/events/${id}/ticket`}>
                   {L("عرض تذكرتي", "View my ticket")}
                   <ArrowUpLeft size={15} />
                 </Link>

@@ -116,6 +116,7 @@ export function commentItem(c, { replies, reactions, mine, viewer }) {
     body: deleted ? "" : c.body,
     bodyRich: deleted ? null : parseRich(c.bodyRich, 5000),
     createdAt: c.createdAt,
+    editedAt: deleted ? null : c.editedAt || null,
     author: deleted ? null : c.User ? { id: c.User.id, name: c.User.name, username: c.User.username } : null,
     deleted,
     replyCount: replies?.get(c.id) || 0,

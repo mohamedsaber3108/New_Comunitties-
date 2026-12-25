@@ -11,12 +11,15 @@ const RichEditor = React.lazy(() => import("./RichEditor.jsx"));
 //   text, rich       current plain text and rich document (null while plain)
 //   onChange(text, rich)   rich is the clean document once the editor is open
 //   resetKey         change it to clear the field (after publishing)
-//   multiline        a taller box (posts); false = a one-line box (comments)
+//   multiline        a taller box (posts); false = starts at one line and grows (comments)
 //   inputRef         ref of the plain field (for the emoji picker)
 //   editorApiRef     receives { insertText, focus } while the rich editor is open
 // Until the member focuses the field it is a plain textarea, exactly as before.
 // Focus loads the editor chunk and swaps it in, carrying the text over.
-export function RichInput({ text, rich, onChange, resetKey = 0, multiline = true, inputRef, editorApiRef, maxLength, label, placeholder, search, L, id }) {
+export function RichInput({ text, rich, onChange, resetKey = 0, multiline = true, inputRef: givenRef, editorApiRef, maxLength, label, placeholder, search, L, id }) {
+  // Not every caller has a use for the ref, but the @mention list needs one.
+  const ownRef = useRef(null);
+  const inputRef = givenRef || ownRef;
   const [on, setOn] = useState(false);
   // A cleared field (after publishing) goes back to the plain field: the chunk stays cached.
   const lastReset = useRef(resetKey);

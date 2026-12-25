@@ -6,13 +6,44 @@ import { ArrowUpLeft, Shield, LockKeyhole, Search, Info, CheckCircle2, Gift, X }
 import { GateLink } from "../auth/AuthParts.jsx";
 import { Dialog } from "../ui.jsx";
 import { useApp, useText, api } from "../core.jsx";
-import { useTabParam, useData, Directory, Loadable, stateOf, Empty } from "./common.jsx";
+import { day } from "../dates.js";
+import { useTabParam, useData, Directory, Loadable, stateOf, Empty, SavedCode } from "./common.jsx";
+
+// The offers I claimed, each with its code, so a code is never lost.
+function MyPerks() {
+  const { user } = useApp();
+  const [, L] = useText();
+  const mine = useData("/my-perks", 0, !!user);
+  if (!user)
+    return <Empty icon={LockKeyhole} title={L("سجّل الدخول لترى مزاياك", "Sign in to see your perks")} action={L("سجّل الدخول", "Sign in")} href="/login" />;
+  return (
+    <Loadable {...stateOf(mine)}>
+      {mine.data?.items?.length ? (
+        <div className="my-perks">
+          {mine.data.items.map((x) => (
+            <article key={x.id}>
+              <h2 dir="auto">{x.title}</h2>
+              <SavedCode label={x.code ? L("كود الميزة", "Perk code") : L("رقم المطالبة", "Claim ID")} code={x.code || x.claimId} />
+              {x.terms && <p dir="auto">{x.terms}</p>}
+              <small>
+                {L("حصلت عليها", "Claimed")} {day(x.claimedAt, L)}
+                {x.expiresAt && ` · ${x.expired ? L("انتهت", "Ended") : L("تنتهي", "Ends")} ${day(x.expiresAt, L)}`}
+              </small>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <Empty icon={Gift} title={L("لم تحصل على مزايا بعد", "You have not claimed any perks yet")} action={L("عروض الشركاء", "Partner offers")} href="/perks?tab=offers" />
+      )}
+    </Loadable>
+  );
+}
 
 export function PerksPage() {
   const { user, lang, setToast } = useApp();
   const [t, L] = useText();
   const [refresh, setRefresh] = useState(0),
-    [view, setView] = useTabParam(["catalog", "offers", "applications"], "catalog"),
+    [view, setView] = useTabParam(["catalog", "offers", "mine", "applications"], "catalog"),
     [filter, setFilter] = useState("all"),
     [query, setQuery] = useState(""),
     [selected, setSelected] = useState(null),
@@ -213,6 +244,14 @@ export function PerksPage() {
         </button>
         <button
           role="tab"
+          aria-selected={view === "mine"}
+          className={view === "mine" ? "active" : ""}
+          onClick={() => setView("mine")}
+        >
+          {L("مزاياي", "My perks")}
+        </button>
+        <button
+          role="tab"
           aria-selected={view === "applications"}
           className={view === "applications" ? "active" : ""}
           onClick={() => setView("applications")}
@@ -226,6 +265,8 @@ export function PerksPage() {
 
       {view === "offers" ? (
         <Directory kind="offers" embedded />
+      ) : view === "mine" ? (
+        <MyPerks />
       ) : view === "catalog" ? (
         <>
           <div className="perks-toolbar">

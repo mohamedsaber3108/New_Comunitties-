@@ -1,4 +1,4 @@
-// Saved user segments (spec section 7 item 6; migration 0032) and the activity filter of the
+// Saved user segments (spec section 7 item 6; migration 0037) and the activity filter of the
 // admin Users list. Real server on a temp database.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
@@ -131,8 +131,8 @@ test("users list: the activity filter", async () => {
   assert.ok((await names("activity=nonsense")).length >= 6);
 });
 
-test("migration 0032 creates and drops the segments table", async () => {
-  const mig = await import("./migrations/0032_security_hardening.js");
+test("migration 0037 creates and drops the segments table", async () => {
+  const mig = await import("./migrations/0037_security_hardening.js");
   const qi = sequelize.getQueryInterface();
   const { Sequelize } = await import("sequelize");
   await mig.up(qi, Sequelize, null);

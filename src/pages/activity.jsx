@@ -6,6 +6,9 @@ import { Link } from "react-router-dom";
 import { Tabs, TabPanel } from "../ui.jsx";
 import { useText, useApp, api, personaData } from "../core.jsx";
 import { useData, Loadable, stateOf, Empty, Num, useTabParam, AppHeading } from "./common.jsx";
+import { ask } from "../ask.jsx";
+import { day, eventTime } from "../dates.js";
+import { statusLabel } from "../statusLabels.js";
 
 // Tab list of the participation panels (some depend on a feature flag).
 // They are tabs of /me/activity (MeActivityPage).
@@ -20,7 +23,7 @@ function participationTabs(L, flag) {
   ].filter(([, , flagKey]) => !flagKey || flag(flagKey));
 }
 function ParticipationPanels({ tab }) {
-  const [t, L] = useText();
+  const [, L] = useText();
   const { user, setToast } = useApp();
   const [refresh, setRefresh] = useState(0);
   const [roomText, setRoomText] = useState({}),
@@ -94,7 +97,7 @@ function ParticipationPanels({ tab }) {
                 </button>
                 {g.membership && (
                   <small>
-                    {L("الحالة", "Status")}: {g.membership.status}
+                    {L("الحالة", "Status")}: {statusLabel(g.membership.status, L)}
                   </small>
                 )}
               </article>
@@ -328,7 +331,7 @@ function ParticipationPanels({ tab }) {
                 <strong>{x.organizationName}</strong>
                 <p>{x.objective}</p>
               </div>
-              <span className="status-pill">{x.status}</span>
+              <span className="status-pill">{statusLabel(x.status, L)}</span>
             </div>
           ))}
         </div>
@@ -366,12 +369,6 @@ function RoomApplicationStatus({ application, onChanged }) {
   const [rating, setRating] = useState(5);
   const [feedback, setFeedback] = useState("");
   const [busy, setBusy] = useState(false);
-  const labels = {
-    pending: L("قيد المراجعة", "Under review"),
-    accepted: L("مقبول", "Accepted"),
-    rejected: L("غير مقبول", "Not accepted"),
-    cancelled: L("ملغي", "Cancelled"),
-  };
   async function patch(body, okMessage) {
     setBusy(true);
     try {
@@ -400,14 +397,14 @@ function RoomApplicationStatus({ application, onChanged }) {
   return (
     <div className="room-application">
       <strong>
-        {L("حالة الطلب", "Application")}: {labels[application.status] || application.status}
+        {L("حالة الطلب", "Application")}: {statusLabel(application.status, L)}
       </strong>
       {canCancel && (
         <button
           className="button button-outline small-button"
           disabled={busy}
-          onClick={() => {
-            if (window.confirm(L("إلغاء مشاركتك في هذه الغرفة؟", "Cancel your place in this room?")))
+          onClick={async () => {
+            if (await ask({ title: L("إلغاء مشاركتك في هذه الغرفة؟", "Cancel your place in this room?"), confirm: L("نعم، ألغِ", "Yes, cancel it") }))
               patch({ action: "cancel" }, L("تم الإلغاء", "Cancelled"));
           }}
         >
@@ -525,7 +522,7 @@ function OrganizationTeamCard({ org, onChanged }) {
     }
   }
   async function leave() {
-    if (!myRow || !window.confirm(L("مغادرة هذا الفريق؟", "Leave this team?"))) return;
+    if (!myRow || !(await ask({ title: L("مغادرة هذا الفريق؟", "Leave this team?"), confirm: L("مغادرة", "Leave") }))) return;
     try {
       await api(`/organizations/${org.id}/team/${myRow.id}`, { method: "PATCH", body: "{}" });
       setToast(L("غادرت الفريق", "You left the team"));
@@ -558,7 +555,7 @@ function OrganizationTeamCard({ org, onChanged }) {
     }
   }
   async function remove(memberId) {
-    if (!window.confirm(L("إزالة هذا العضو من الفريق؟", "Remove this member from the team?"))) return;
+    if (!(await ask({ title: L("إزالة هذا العضو من الفريق؟", "Remove this member from the team?"), confirm: L("إزالة", "Remove") }))) return;
     try {
       await api(`/organizations/${org.id}/team/${memberId}`, { method: "PATCH", body: "{}" });
       setToast(L("تمت إزالة العضو", "Member removed"));
@@ -572,7 +569,7 @@ function OrganizationTeamCard({ org, onChanged }) {
       <div>
         <h2>{org.name}</h2>
         <p className="muted">
-          {L("حالة المؤسسة", "Organization status")}: {org.status} ·{" "}
+          {L("حالة المؤسسة", "Organization status")}: {org.status === "active" ? L("نشطة", "Active") : statusLabel(org.status, L)} ·{" "}
           {L("دورك", "Your role")}:{" "}
           {{ owner: L("مالك", "Owner"), admin: L("مسؤول", "Admin"), member: L("عضو", "Member") }[myRole] || myRole}
         </p>
@@ -647,7 +644,7 @@ function OrganizationTeamCard({ org, onChanged }) {
   );
 }
 function MySubmissionsPanel() {
-  const [t, L] = useText();
+  const [, L] = useText();
   const { data, loading, error, stale, updatedAt, reload } = useData("/my-submissions");
   return (
     <>
@@ -663,7 +660,7 @@ function MySubmissionsPanel() {
                 <strong dir="auto">{s.Challenge?.title}</strong>
                 <p dir="auto">{s.body}</p>
                 <small>
-                  {s.status} {s.feedback && `· ${s.feedback}`}
+                  {statusLabel(s.status, L)} {s.feedback && `· ${s.feedback}`}
                 </small>
               </div>
               <ArrowUpLeft size={19} />
@@ -715,7 +712,7 @@ function ActivityPanel() {
                       <strong>{label}</strong>
                       <small>
                         {x.detail || ""} ·{" "}
-                        {new Date(x.createdAt).toLocaleDateString()}
+                        {day(x.createdAt, L)}
                       </small>
                     </span>
                     <ArrowUpLeft size={17} />
@@ -742,7 +739,6 @@ function ActivityPanel() {
 }
 function MyEventsPanel() {
   const [t, L] = useText();
-  const { setToast } = useApp();
   const { data, loading, error, stale, updatedAt, reload } = useData("/my-events");
   return (
     <>
@@ -758,7 +754,7 @@ function MyEventsPanel() {
                   <Link to={`/events/${x.Event?.id}`}>
                     <strong>{x.Event?.title}</strong>
                     <small>
-                      {new Date(x.Event?.startsAt).toLocaleString()} ·{" "}
+                      {eventTime(x.Event?.startsAt, L)} ·{" "}
                       {x.status === "waitlisted"
                         ? L("قائمة انتظار", "Waitlist")
                         : x.status === "pending_payment"
@@ -767,24 +763,10 @@ function MyEventsPanel() {
                     </small>
                   </Link>
                   {x.status === "registered" && (
-                    <button
-                      className="button-reset text-link"
-                      onClick={async () => {
-                        try {
-                          const result = await api(
-                            `/events/${x.Event?.id}/ticket`,
-                          );
-                          setToast(
-                            `${L("كود الدخول", "Check-in code")}: ${result.ticket.code}`,
-                          );
-                        } catch (e) {
-                          setToast(e.message);
-                        }
-                      }}
-                    >
+                    <Link className="text-link" to={`/events/${x.Event?.id}/ticket`}>
                       {L("عرض التذكرة", "View ticket")}
                       <BadgeCheck size={17} />
-                    </button>
+                    </Link>
                   )}
                 </div>
               ))}

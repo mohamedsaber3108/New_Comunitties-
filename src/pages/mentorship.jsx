@@ -2,34 +2,56 @@
 import React from "react";
 import { useState } from "react";
 import { Lightbulb, Send, Info, ArrowUpLeft } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import { useText, useApp, api } from "../core.jsx";
 import { useData, AppHeading, Loadable, Empty } from "./common.jsx";
+import { statusLabel } from "../statusLabels.js";
 
 export function MentorshipPage() {
   const [t, L] = useText();
   const { setToast } = useApp();
+  const navigate = useNavigate();
   const [refresh, setRefresh] = useState(0),
-    [form, setForm] = useState({ expertise: "", availability: "" });
+    [draft, setForm] = useState(null);
   const { data, loading, error, stale, updatedAt, reload } = useData("/mentorship", refresh);
+  // The saved text loads once; after that the boxes hold exactly what is typed (they can be emptied).
+  const mine = data?.mentor;
+  const form = draft || { expertise: mine?.pendingExpertise || mine?.expertise || "", availability: (mine?.pendingExpertise ? mine.pendingAvailability : mine?.availability) || "" };
   async function save(e) {
     e.preventDefault();
     try {
-      await api("/mentors", { method: "POST", body: JSON.stringify(form) });
+      const r = await api("/mentors", { method: "POST", body: JSON.stringify(form) });
       setToast(
-        L("ملف الإرشاد للمراجعة", "Mentor profile submitted for review"),
+        r.status === "edit_pending_review"
+          ? L("وصل تعديلك للمراجعة. نسختك الحالية ما زالت منشورة.", "Your edit is in review. Your current version stays public.")
+          : r.status === "published"
+            ? L("لا يوجد تغيير، وملفك منشور", "No change. Your profile is public")
+            : L("ملف الإرشاد للمراجعة", "Mentor profile submitted for review"),
       );
+      setForm(null);
       setRefresh((x) => x + 1);
     } catch (e) {
       setToast(e.message);
     }
   }
   async function decide(id, status) {
-    await api(`/mentorship/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
-    });
+    try {
+      const r = await api(`/mentorship/${id}`, { method: "PATCH", body: JSON.stringify({ status }) });
+      if (r.messagesOff === "you") setToast(L("قبلت الطلب. فعّل الرسائل من إعدادات الخصوصية لتبدأ المحادثة.", "Accepted. Turn on messages in Privacy settings to start talking."));
+      else if (r.messagesOff === "them") setToast(L("قبلت الطلب. رسائل العضو متوقفة الآن.", "Accepted. This member has messages turned off for now."));
+      else if (r.conversationId) return navigate(`/messages/${r.conversationId}`);
+    } catch (e) {
+      setToast(e.message === "already_decided" ? L("سبق الرد على هذا الطلب", "This request was already answered") : e.message);
+    }
     setRefresh((x) => x + 1);
   }
+  const chat = (r) =>
+    r.conversationId && (
+      <Link className="text-link" to={`/messages/${r.conversationId}`}>
+        {L("افتح المحادثة", "Open conversation")}
+        <ArrowUpLeft size={15} />
+      </Link>
+    );
   return (
     <>
       <AppHeading
@@ -50,7 +72,7 @@ export function MentorshipPage() {
                   <div>
                     <strong dir="auto">{r.User?.name}</strong>
                     <p dir="auto">{r.message}</p>
-                    <small>{r.status}</small>
+                    <small>{statusLabel(r.status, L)}</small> {chat(r)}
                   </div>
                   {r.status === "pending" && (
                     <div>
@@ -77,7 +99,7 @@ export function MentorshipPage() {
                   <div>
                     <strong dir="auto">{r.Mentor?.User?.name}</strong>
                     <p dir="auto">{r.message}</p>
-                    <small>{r.status}</small>
+                    <small>{statusLabel(r.status, L)}</small> {chat(r)}
                   </div>
                 </div>
               ))
@@ -96,7 +118,9 @@ export function MentorshipPage() {
               <div className="success-note">
                 <Info size={17} />
                 {data.mentor.published
-                  ? L("ملفك منشور", "Your profile is published")
+                  ? data.mentor.pendingExpertise
+                    ? L("ملفك منشور، وتعديلك ينتظر المراجعة", "Your profile is public and your edit is waiting for review")
+                    : L("ملفك منشور. أي تعديل يُراجع أولًا، وتبقى نسختك الحالية منشورة حتى الموافقة.", "Your profile is public. An edit is reviewed first; the current version stays public until then.")
                   : L(
                       "ملفك ينتظر مراجعة الإدارة",
                       "Your profile awaits admin review",
@@ -108,7 +132,7 @@ export function MentorshipPage() {
               <input
                 required
                 minLength="3"
-                value={form.expertise || data?.mentor?.expertise || ""}
+                value={form.expertise}
                 onChange={(e) =>
                   setForm({ ...form, expertise: e.target.value })
                 }
@@ -117,7 +141,7 @@ export function MentorshipPage() {
             <label>
               {L("أوقات التوفر", "Availability")}
               <input
-                value={form.availability || data?.mentor?.availability || ""}
+                value={form.availability}
                 onChange={(e) =>
                   setForm({ ...form, availability: e.target.value })
                 }

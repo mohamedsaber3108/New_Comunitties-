@@ -1,4 +1,4 @@
-// 0032_security_hardening
+// 0037_security_hardening
 // 1. Communities.reviewStatus (member-created communities, flag
 //    communities.member_create, OFF by default).
 // 2. Trigram GIN indexes on the search_text columns the search endpoints query
@@ -9,7 +9,7 @@
 import { FeatureFlag, AdminSegment, ensureTrigramIndexes } from "../db.js";
 import { logger } from "../logger.js";
 
-export const name = "0032_security_hardening";
+export const name = "0037_security_hardening";
 
 export async function up(qi, Sequelize, t) {
   const have = await qi.describeTable("Communities");

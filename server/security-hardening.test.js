@@ -1,6 +1,6 @@
 // Security hardening round (branch p8): CSP violation reports, request ids in logs, admin
 // health metrics, member-created communities behind the communities.member_create flag
-// (migration 0032), trigram index statements. Real server on a temp database.
+// (migration 0037), trigram index statements. Real server on a temp database.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";
@@ -257,9 +257,9 @@ test("communities.member_create: the keyword rules apply, 3 may wait at once, 2 
   }
 });
 
-test("migration 0032 is additive and idempotent; trigram list covers the search_text columns", async () => {
-  const mig = await import("./migrations/0032_security_hardening.js");
-  assert.equal(mig.name, "0032_security_hardening");
+test("migration 0037 is additive and idempotent; trigram list covers the search_text columns", async () => {
+  const mig = await import("./migrations/0037_security_hardening.js");
+  assert.equal(mig.name, "0037_security_hardening");
   const qi = sequelize.getQueryInterface();
   const { Sequelize } = await import("sequelize");
   await mig.up(qi, Sequelize, null);

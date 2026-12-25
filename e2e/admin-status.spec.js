@@ -45,7 +45,7 @@ test("system status shows integrations as set or not, with env names, never valu
   const { ctx, page } = await admin(browser);
   await page.goto("/admin");
   await page.getByRole("navigation", { name: "Admin sections" }).getByRole("tab", { name: "System status", exact: true }).click();
-  const table = page.locator(".admin-status table");
+  const table = page.locator(".admin-status table").filter({ hasText: "MPGS_API_PASSWORD" });
   await expect(table).toBeVisible();
   const payments = table.getByRole("row", { name: /Card payments \(MPGS\)/ });
   await expect(payments.getByRole("cell").first()).toHaveText("Not set");

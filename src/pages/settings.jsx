@@ -3,6 +3,7 @@ import { CheckCircle2, Mail, LockKeyhole, ShieldCheck, LogOut, ArrowUpLeft, Aler
 import { Link, useNavigate } from "react-router-dom";
 import { useText, useApp, api, endSession, tooManyText } from "../core.jsx";
 import { useData, Loadable, stateOf, moderationWhere, useMorePages, loadMoreRow } from "./common.jsx";
+import { dateTime } from "../dates.js";
 
 // --- Settings: email verification status + resend ------------------------
 export function EmailVerificationCard() {
@@ -343,7 +344,7 @@ export function SessionsCard() {
                   )}
                 </strong>
                 <small>
-                  {s.ip} · {new Date(s.lastSeenAt || s.createdAt).toLocaleString()}
+                  {s.ip} · {dateTime(s.lastSeenAt || s.createdAt, L)}
                 </small>
               </div>
               {!s.current && (

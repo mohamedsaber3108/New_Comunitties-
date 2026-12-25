@@ -12,6 +12,7 @@ import { BottomSheet, useIsMobile } from "../BottomSheet.jsx";
 import { usePullToRefresh, PullIndicator, RefreshButton } from "../pullRefresh.jsx";
 import { api, useApp, useText, personaData } from "../core.jsx";
 import { useData, AppHeading, Loadable, PostList, Empty, resizeToDataUrl } from "./common.jsx";
+import { cairoDay } from "../dates.js";
 
 // @mention autocomplete: the existing directory search, at most 5 hits.
 async function searchMembers(q) {
@@ -75,7 +76,7 @@ export function Dashboard() {
           "Start in your community, follow the conversation and find a new professional step.",
         )}
       />
-      <section className="onboarding-panel">
+      {steps.some((x) => !x.done) && <section className="onboarding-panel">
         <div className="onboarding-top">
           <div>
             <span className="eyebrow">{L("بدايتك هنا", "GET STARTED")}</span>
@@ -110,7 +111,7 @@ export function Dashboard() {
           </span>
           <ArrowUpLeft size={16} />
         </Link>
-      </section>
+      </section>}
       <div className="dashboard-grid">
         <div className="dashboard-main">
           <Link
@@ -188,7 +189,7 @@ export function Dashboard() {
               events.items.slice(0, 2).map((e) => (
                 <Link className="tiny-event" to={`/events/${e.id}`} key={e.id}>
                   <bdi>{e.title}</bdi>
-                  <small>{new Date(e.startsAt).toLocaleDateString()}</small>
+                  <small>{cairoDay(e.startsAt, L)}</small>
                 </Link>
               ))
             ) : (

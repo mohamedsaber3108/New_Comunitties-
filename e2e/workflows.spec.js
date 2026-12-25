@@ -63,7 +63,7 @@ test("groups and curated rooms: admin creates, member requests, admin decides, a
   await member.page.goto("/participation");
   const card = member.page.locator(".directory-card", { hasText: "E2E Private Circle" });
   await card.getByRole("button", { name: "Join" }).click();
-  await expect(card.getByText("Status: pending")).toBeVisible();
+  await expect(card.getByText("Status: Under review")).toBeVisible();
   await member.page.getByRole("tab", { name: "Room applications" }).click();
   const room = member.page.locator(".directory-card", { hasText: roomTitle });
   await room.locator("textarea").fill("I am building a startup and want structured peer feedback.");
@@ -84,7 +84,7 @@ test("groups and curated rooms: admin creates, member requests, admin decides, a
 
   // Member sees the outcomes and leaves feedback.
   await member.page.goto("/participation");
-  await expect(member.page.locator(".directory-card", { hasText: "E2E Private Circle" }).getByText("Status: active")).toBeVisible();
+  await expect(member.page.locator(".directory-card", { hasText: "E2E Private Circle" }).getByText("Status: Member")).toBeVisible();
   await member.page.getByRole("tab", { name: "Room applications" }).click();
   const mine = member.page.locator(".directory-card", { hasText: roomTitle });
   await expect(mine.getByText("Accepted")).toBeVisible();
@@ -142,8 +142,8 @@ test("organization: submit, admin approval, team management, promotion and analy
   await mate.page.getByRole("tab", { name: "Organization teams" }).click();
   const mateTeam = mate.page.locator(".admin-content-grid", { hasText: orgName });
   await expect(mateTeam.getByText("Your role: Admin")).toBeVisible();
-  mate.page.once("dialog", (d) => d.accept());
   await mateTeam.getByRole("button", { name: "Leave team" }).click();
+  await mate.page.getByRole("alertdialog").getByRole("button", { name: "Leave" }).click();
   await expect(mate.page.getByText("You left the team")).toBeVisible();
 
   const [m] = await dbAll(
@@ -193,8 +193,13 @@ test("events: admin publishes free + paid events; registration, waitlist, ticket
   await expect(first.page.getByText("You are registered")).toBeVisible();
   await expect(first.page.getByText("1 / 1 seats")).toBeVisible();
   await first.page.getByRole("link", { name: "View my ticket" }).click();
-  await first.page.getByRole("button", { name: "View ticket" }).click();
-  await expect(first.page.getByText(/Check-in code: [0-9A-F]{20}/)).toBeVisible();
+  await expect(first.page).toHaveURL(/\/events\/[^/]+\/ticket$/);
+  // The ticket has its own page, so a refresh keeps the code on screen.
+  await first.page.reload();
+  await expect(first.page.locator(".saved-code strong")).toHaveText(/^[0-9A-F]{20}$/);
+  await expect(first.page.getByRole("button", { name: "Add to calendar" })).toBeVisible();
+  await first.page.goto("/me/activity?tab=events");
+  await expect(first.page.getByRole("link", { name: "View ticket" })).toBeVisible();
 
   // Member 2 is waitlisted, then promoted when member 1 cancels.
   await second.page.goto(`/events/${freeId}`);
@@ -239,8 +244,8 @@ test("feed: publish a post with images, see them, delete the post", async ({ bro
   // The images really load (not a broken/blocked URL).
   const ok = await post.locator(".post-images img").first().evaluate((img) => img.decode().then(() => img.naturalWidth > 0));
   expect(ok).toBe(true);
-  m.page.once("dialog", (d) => d.accept());
   await post.getByRole("button", { name: "Delete post" }).click();
+  await m.page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(m.page.locator(".post-card", { hasText: "Our first prototype" })).toHaveCount(0);
   await m.ctx.close();
 });

@@ -26,6 +26,7 @@ export const PostDetail = lazyPage(() => import("./feed.jsx"), "PostDetail");
 export const Directory = lazyPage(() => import("./common.jsx"), "Directory");
 export const MemberProfile = lazyPage(() => import("./profile.jsx"), "MemberProfile");
 export const MeAlias = lazyPage(() => import("./profile.jsx"), "MeAlias");
+export const TicketPage = lazyPage(() => import("./events.jsx"), "TicketPage");
 export const EventDetail = lazyPage(() => import("./events.jsx"), "EventDetail");
 export const MeActivityPage = lazyPage(() => import("./activity.jsx"), "MeActivityPage");
 export const SettingsProfile = lazyPage(() => import("./settings-profile.jsx"), "SettingsProfile");

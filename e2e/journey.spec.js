@@ -139,7 +139,7 @@ test.describe.serial("member journey through the real UI", () => {
   test("settings: change password, see this device in sessions, export data", async ({ page }) => {
     await logIn(page, { email, password: newPassword });
     await page.goto("/settings/security");
-    await expect(page.getByText("This device")).toBeVisible();
+    await expect(page.locator(".session-current")).toBeVisible();
     await page.goto("/settings/account");
     await expect(page.getByText("Your email is verified")).toBeVisible();
 

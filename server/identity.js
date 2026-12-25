@@ -306,6 +306,8 @@ export function registerIdentityRoutes(app, deps) {
         // Sign-in keys, push devices and the invite link go with the account.
         await M.Passkey.destroy({ where: { UserId: u.id }, transaction: t });
         await M.PushSubscription.destroy({ where: { UserId: u.id }, transaction: t });
+        await M.UsageCounter.destroy({ where: { UserId: u.id }, transaction: t });
+        await M.EntitlementGrant.destroy({ where: { UserId: u.id }, transaction: t });
         await M.ReferralCode.update({ revokedAt: now }, { where: { UserId: u.id, revokedAt: null }, transaction: t });
         // Past product events lose the member link (same transaction).
         await unlinkUserEvents(u.id, t);

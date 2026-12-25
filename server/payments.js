@@ -22,6 +22,7 @@
 // Money is stored in whole EGP on our side; the gateway works in decimal
 // strings, converted from integer piasters only inside server/mpgs.js.
 // -------------------------------------------------------------------------
+import { openTerm, isRenewed } from "./terms.js";
 import mpgs from "./mpgs.js";
 import { config } from "./config.js";
 import { logger } from "./logger.js";
@@ -109,7 +110,7 @@ export function registerPaymentRoutes(app, deps) {
     try {
       const staff = await User.findAll({ where: { role: { [Op.in]: ["admin", "super_admin"] } }, attributes: ["id"], limit: 50 });
       for (const s of staff)
-        await notify(s.id, "payment_attention", `Payment ${attempt.id} needs review (${code}). Check the bank and refund if needed.`, "/admin/payments");
+        await notify(s.id, "payment_attention", { t: "payment_review", id: attempt.id, code }, "/admin/payments");
     } catch (e) {
       logger.warn("payments.flag_alert_failed", { error: String(e) });
     }
@@ -344,7 +345,7 @@ export function registerPaymentRoutes(app, deps) {
           planName: sub?.Plan?.nameEn || "membership",
           endsAt: sub?.endsAt,
         });
-      if (user) await notify(user.id, "subscription_active", "Your USAM membership is active", "/billing");
+      if (user) await notify(user.id, "subscription_active", { t: "membership_active" }, "/billing");
     } catch (notifyErr) {
       logger.warn("payments.notify_failed", { error: String(notifyErr) });
     }
@@ -778,28 +779,13 @@ async function activateFromPayment(deps, attempt, txn) {
   if (PAID_OR_REFUNDED.includes(attempt.status)) return false;
   const sub = await Subscription.findByPk(attempt.SubscriptionId);
   if (!sub) return false;
-  const endsAt = new Date();
-  endsAt.setMonth(endsAt.getMonth() + (sub.billingCycle === "yearly" ? 12 : 1));
   let activated = false;
   await sequelize.transaction(async (t) => {
     const fresh = await PaymentAttempt.findByPk(attempt.id, { transaction: t, lock: t.LOCK.UPDATE });
     if (!fresh || PAID_OR_REFUNDED.includes(fresh.status)) return;
-    // Cancel any other active subscription for this user.
-    await Subscription.update(
-      { status: "canceled", canceledAt: new Date() },
-      {
-        where: {
-          UserId: sub.UserId,
-          status: "active",
-          id: { [Op.ne]: sub.id },
-        },
-        transaction: t,
-      },
-    );
-    await sub.update(
-      { status: "active", startsAt: new Date(), endsAt, provider: "mpgs" },
-      { transaction: t },
-    );
+    // Ends the terms this one replaces; an early renewal is added after the running term.
+    const term = await openTerm({ userId: sub.UserId, planId: sub.PlanId, cycle: sub.billingCycle, exceptId: sub.id }, t);
+    await sub.update({ ...term, provider: "mpgs" }, { transaction: t });
     await fresh.update(
       {
         status: "paid",
@@ -892,7 +878,7 @@ async function confirmTicketFromPayment(deps, attempt, txn) {
           eventId: event.id,
           ticketCode: confirmed.ticketCode,
         });
-        await notify(user.id, "event_ticket", `Your ticket for ${event.title} is confirmed`, `/events/${event.id}`);
+        await notify(user.id, "event_ticket", { t: "event_ticket", title: event.title }, `/events/${event.id}`);
       }
     } catch (err) {
       logger.warn("events.ticket_notify_failed", { error: String(err) });
@@ -1021,14 +1007,15 @@ export async function runPaymentMaintenance(d) {
     limit: 200,
   });
   for (const sub of ended) {
+    const renewed = await isRenewed(sub);
     await sub.update({ status: "expired" });
     stats.expiredActive++;
-    if (sub.User) {
+    if (sub.User && !renewed) {
       await enqueueEmail(sub.User.email, "subscriptionExpired", {
         name: sub.User.name,
         planName: sub.Plan?.nameEn || "membership",
       });
-      await notify(sub.User.id, "subscription_expired", "Your USAM membership has ended", "/pricing");
+      await notify(sub.User.id, "subscription_expired", { t: "membership_ended" }, "/pricing");
     }
   }
 
@@ -1042,6 +1029,7 @@ export async function runPaymentMaintenance(d) {
     limit: 200,
   });
   for (const sub of soon) {
+    if (await isRenewed(sub)) continue; // already renewed: nothing to remind about
     await sub.update({ renewalReminderSentAt: now });
     stats.reminders++;
     if (sub.User) {
@@ -1050,7 +1038,7 @@ export async function runPaymentMaintenance(d) {
         planName: sub.Plan?.nameEn || "membership",
         endsAt: sub.endsAt,
       });
-      await notify(sub.User.id, "subscription_renewal", "Your USAM membership ends soon", "/billing");
+      await notify(sub.User.id, "subscription_renewal", { t: "membership_ending" }, "/billing");
     }
   }
   return stats;
