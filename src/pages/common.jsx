@@ -744,6 +744,12 @@ export function Directory({ kind, embedded = false }) {
                     <ArrowUpLeft size={16} />
                   </button>
                 ) : null}
+                {["mentors", "organizations", "offers"].includes(kind) && (
+                  <Link className="text-link" to={`/${kind}/${kind === "organizations" ? item.slug || item.id : item.id}`} data-testid="directory-details">
+                    {t.learnMore}
+                    <ArrowUpLeft size={15} />
+                  </Link>
+                )}
               </article>
             ))}
           </div>
@@ -1076,6 +1082,24 @@ function useHubContent(url = "/hub-content") {
   const [state, setState] = useState({ content: builtIn, loading: true, error: "" });
   useEffect(() => {
     let active = true;
+    if (url === "/hub-content") {
+      // Programs, rooms and partners are database rows now (/cms/:type). A type with no rows at all
+      // (total 0: not migrated yet) or an unreachable API shows the old hub-content text, then the built-in text.
+      Promise.all([api(url).catch(() => null), ...HUB_TYPES.map((k) => api(`/cms/${k}`).catch(() => null))]).then(([hub, ...lists]) => {
+        if (!active) return;
+        const ok = Array.isArray(hub?.programs) && Array.isArray(hub?.rooms) && Array.isArray(hub?.partners);
+        const base = ok ? { programs: hub.programs, rooms: hub.rooms, partners: hub.partners } : builtIn;
+        const content = {};
+        HUB_TYPES.forEach((k, i) => {
+          const list = lists[i];
+          content[k] = list && Array.isArray(list.items) && list.total > 0 ? list.items : base[k];
+        });
+        setState({ content, loading: false, error: "" });
+      });
+      return () => {
+        active = false;
+      };
+    }
     api(url)
       .then((d) => {
         if (!active) return;
@@ -1196,6 +1220,17 @@ function ExperienceCatalog({ type, preview = false }) {
                 <Icon size={23} />
               </div>
               {persona && <span className="resource-kind">{persona.name}</span>}
+              {item.image?.url && !preview && (
+                <img
+                  className="experience-image"
+                  src={item.image.url}
+                  alt={(lang === "ar" ? item.imageAltAr : item.imageAltEn) || ""}
+                  width={item.image.width || 640}
+                  height={item.image.height || 360}
+                  loading="lazy"
+                  decoding="async"
+                />
+              )}
               <h2>{lang === "ar" ? item.titleAr : item.titleEn}</h2>
               <p>{lang === "ar" ? item.summaryAr : item.summaryEn}</p>
               <div className="experience-meta">
@@ -1209,6 +1244,12 @@ function ExperienceCatalog({ type, preview = false }) {
                       : item.formatEn
                     : L("طلب ومراجعة وتفعيل", "Request · review · activation")}
               </div>
+              {!preview && (
+                <Link className="text-link" to={`/${type}/${item.slug || item.id}`} data-testid="experience-details">
+                  {L("التفاصيل", "Details")}
+                  <ArrowUpLeft size={16} />
+                </Link>
+              )}
               <Link
                 className="text-link"
                 to={

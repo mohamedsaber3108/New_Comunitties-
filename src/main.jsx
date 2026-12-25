@@ -18,7 +18,7 @@ import { ImpersonationBanner } from "./admin/users/ImpersonationBanner.jsx";
 import { AppErrorBoundary } from "./ErrorBoundary.jsx";
 import { CursorLayer } from "./motion/CursorLayer.jsx";
 import { RouteMeta, TierMark, PublicLayout, Home, RouteFrame, Forbidden, Protected, ToMeActivity, NotFound, PREVIEW_MODE, AppProvider } from "./core.jsx";
-import { Communities, CommunityDetail, Auth, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage, InfoPage, HelpPage, FAQPage, ContactPage, Explore, ExperienceCatalog, ResourcesPage, ResourceDetail, PricingPage, CheckoutPage, PayPage, PayReturnPage, BillingPage, Dashboard, Feed, PostDetail, Directory, MemberProfile, MeAlias, EventDetail, MeActivityPage, SettingsPage, Notifications, SearchPage, OrganizationNew, Opportunities, PerksPage, MessagesPage, ChallengesPage, ChallengeDetail, MentorshipPage, HubPreviewPage, AdminRoutes } from "./pages/lazyPages.jsx";
+import { Communities, CommunityDetail, Auth, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage, InfoPage, HelpPage, FAQPage, ContactPage, Explore, ExperienceCatalog, ResourcesPage, ResourceDetail, PricingPage, CheckoutPage, PayPage, PayReturnPage, BillingPage, Dashboard, Feed, PostDetail, Directory, MemberProfile, MeAlias, EventDetail, MeActivityPage, SettingsPage, Notifications, SearchPage, OrganizationNew, Opportunities, PerksPage, MessagesPage, ChallengesPage, ChallengeDetail, MentorshipPage, HubPreviewPage, AdminRoutes, ProgramDetail, RoomDetail, PartnerDetail, OrganizationDetail, MentorDetail, OfferDetail } from "./pages/lazyPages.jsx";
 
 function RouteApp() {
   const location = useLocation(),
@@ -96,6 +96,30 @@ function RouteApp() {
         element={
           <RouteFrame bare>
             <ExperienceCatalog type="partners" />
+          </RouteFrame>
+        }
+      />
+      <Route
+        path="/programs/:slug"
+        element={
+          <RouteFrame bare>
+            <ProgramDetail />
+          </RouteFrame>
+        }
+      />
+      <Route
+        path="/rooms/:slug"
+        element={
+          <RouteFrame bare>
+            <RoomDetail />
+          </RouteFrame>
+        }
+      />
+      <Route
+        path="/partners/:slug"
+        element={
+          <RouteFrame bare>
+            <PartnerDetail />
           </RouteFrame>
         }
       />
@@ -310,6 +334,14 @@ function RouteApp() {
       />
       <Route path="/offers" element={<Navigate to="/perks?tab=offers" replace />} />
       <Route
+        path="/offers/:id"
+        element={
+          <RouteFrame>
+            <OfferDetail />
+          </RouteFrame>
+        }
+      />
+      <Route
         path="/members"
         element={
           <RouteFrame>
@@ -326,10 +358,26 @@ function RouteApp() {
         }
       />
       <Route
+        path="/organizations/:slug"
+        element={
+          <RouteFrame>
+            <OrganizationDetail />
+          </RouteFrame>
+        }
+      />
+      <Route
         path="/organizations"
         element={
           <RouteFrame>
             <Directory kind="organizations" />
+          </RouteFrame>
+        }
+      />
+      <Route
+        path="/mentors/:id"
+        element={
+          <RouteFrame>
+            <MentorDetail />
           </RouteFrame>
         }
       />

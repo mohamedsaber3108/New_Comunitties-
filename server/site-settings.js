@@ -5,7 +5,7 @@
 // is stored until a super admin saves, and every reader falls back to today's
 // hard-coded values when a key is unset (null).
 import { Op } from "sequelize";
-import { Community, MediaAsset, SiteSetting, User } from "./db.js";
+import { CmsPartner, CmsProgram, CmsRoom, Community, MediaAsset, SiteSetting, User } from "./db.js";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // eslint-disable-next-line no-control-regex -- detecting control characters is the point
@@ -224,5 +224,10 @@ export async function protectedAssetIds() {
   }
   const covers = await Community.findAll({ where: { coverAssetId: { [Op.ne]: null } }, attributes: ["coverAssetId"] });
   for (const c of covers) ids.add(c.coverAssetId);
+  // Images of programs, rooms and partners (CMS entities, migration 0028).
+  for (const Model of [CmsProgram, CmsRoom, CmsPartner]) {
+    const rows = await Model.findAll({ where: { imageAssetId: { [Op.ne]: null } }, attributes: ["imageAssetId"] });
+    for (const r of rows) ids.add(r.imageAssetId);
+  }
   return [...ids];
 }

@@ -372,6 +372,15 @@ export const Registration = sequelize.define(
   },
   { indexes: [{ unique: true, fields: ["UserId", "EventId"] }] },
 );
+// ASCII slug for an organization address: the Latin words of the name plus the first 8 characters of its id.
+export function organizationSlug(name, id) {
+  const base = String(name || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+  return `${base || "org"}-${String(id).replace(/-/g, "").slice(0, 8)}`;
+}
 export const Offer = sequelize.define("Offer", {
   ...common,
   title: DataTypes.STRING(160),
@@ -393,9 +402,20 @@ export const Organization = sequelize.define("Organization", {
   name: DataTypes.STRING(160),
   description: DataTypes.TEXT,
   sector: DataTypes.STRING(100),
+  // Public address /organizations/:slug (migration 0028). Set after create; null on old rows until backfilled.
+  slug: { type: DataTypes.STRING(120), allowNull: true, unique: true },
   status: {
     type: DataTypes.ENUM("pending", "approved", "rejected"),
     defaultValue: "pending",
+  },
+}, {
+  hooks: {
+    afterCreate: async (org, options) => {
+      if (org.slug) return;
+      const slug = organizationSlug(org.name, org.id);
+      await Organization.update({ slug }, { where: { id: org.id }, transaction: options?.transaction, hooks: false });
+      org.setDataValue("slug", slug);
+    },
   },
 });
 export const Mentor = sequelize.define("Mentor", {
@@ -1115,6 +1135,54 @@ export const Perk = sequelize.define("Perk", {
   },
   requiresPaid: { type: DataTypes.BOOLEAN, defaultValue: true },
 });
+// CMS entities (migration 0028): programs, rooms and partners shown on /programs,
+// /rooms, /partners and their detail pages. Only rows with published = true are public.
+// imageAssetId points at a MediaAsset (the admin upload flow); the alt text is kept here.
+const cmsColumns = () => ({
+  ...common,
+  slug: { type: DataTypes.STRING(64), allowNull: false, unique: true },
+  titleAr: { type: DataTypes.STRING(200), allowNull: false },
+  titleEn: { type: DataTypes.STRING(200), allowNull: false },
+  summaryAr: { type: DataTypes.TEXT, allowNull: false, defaultValue: "" },
+  summaryEn: { type: DataTypes.TEXT, allowNull: false, defaultValue: "" },
+  descriptionAr: { type: DataTypes.TEXT, allowNull: false, defaultValue: "" },
+  descriptionEn: { type: DataTypes.TEXT, allowNull: false, defaultValue: "" },
+  persona: { type: DataTypes.STRING(30), allowNull: true },
+  imageAssetId: { type: DataTypes.UUID, allowNull: true },
+  imageAltAr: { type: DataTypes.STRING(300), allowNull: false, defaultValue: "" },
+  imageAltEn: { type: DataTypes.STRING(300), allowNull: false, defaultValue: "" },
+  sortOrder: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  published: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+  publishedAt: { type: DataTypes.DATE, allowNull: true },
+});
+const cmsIndexes = () => [{ fields: ["published", "sortOrder"] }]; // a fresh array per model (Sequelize names the index in place)
+export const CmsProgram = sequelize.define(
+  "CmsProgram",
+  {
+    ...cmsColumns(),
+    status: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "open" },
+    lengthAr: { type: DataTypes.STRING(80), allowNull: false, defaultValue: "" },
+    lengthEn: { type: DataTypes.STRING(80), allowNull: false, defaultValue: "" },
+    startsAt: { type: DataTypes.DATE, allowNull: true },
+    endsAt: { type: DataTypes.DATE, allowNull: true },
+  },
+  { indexes: cmsIndexes() },
+);
+export const CmsRoom = sequelize.define(
+  "CmsRoom",
+  {
+    ...cmsColumns(),
+    formatAr: { type: DataTypes.STRING(80), allowNull: false, defaultValue: "" },
+    formatEn: { type: DataTypes.STRING(80), allowNull: false, defaultValue: "" },
+    startsAt: { type: DataTypes.DATE, allowNull: true },
+  },
+  { indexes: cmsIndexes() },
+);
+export const CmsPartner = sequelize.define(
+  "CmsPartner",
+  { ...cmsColumns(), websiteUrl: { type: DataTypes.STRING(300), allowNull: false, defaultValue: "" } },
+  { indexes: cmsIndexes() },
+);
 export const PerkApplication = sequelize.define(
   "PerkApplication",
   {
