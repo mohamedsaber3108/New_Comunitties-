@@ -9,6 +9,7 @@
 import { Op } from "sequelize";
 import { enqueueEmail } from "./jobs.js";
 import { logger } from "./logger.js";
+import { textIn } from "./notification-texts.js";
 
 const CADENCE_MS = { daily: 24 * 3600_000, weekly: 7 * 24 * 3600_000 };
 
@@ -23,7 +24,7 @@ export async function runNotificationDigests({ User, Notification, NotificationP
         email: true,
         [Op.or]: [{ lastDigestAt: null }, { lastDigestAt: { [Op.lt]: dueBefore } }],
       },
-      include: [{ model: User, attributes: ["id", "name", "email", "isDeleted", "status"] }],
+      include: [{ model: User, attributes: ["id", "name", "email", "isDeleted", "status", "language"] }],
       limit: 500,
     });
     for (const pref of prefs) {
@@ -40,7 +41,11 @@ export async function runNotificationDigests({ User, Notification, NotificationP
       await pref.update({ lastDigestAt: now });
       if (!items.length) continue;
       try {
-        await enqueueEmail(member.email, "digest", { name: member.name, items });
+        await enqueueEmail(member.email, "digest", {
+          name: member.name,
+          lang: member.language,
+          items: items.map((n) => ({ text: textIn(n, member.language) })),
+        });
         stats[cadence]++;
       } catch (err) {
         logger.warn("digest.enqueue_failed", { userId: member.id, error: String(err) });

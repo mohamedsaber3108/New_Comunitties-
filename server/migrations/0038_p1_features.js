@@ -1,4 +1,4 @@
-// 0033_p1_features
+// 0038_p1_features
 // Round 8, helper B: hashtags, recent searches, per-member switches, link
 // preview cache (spec P1 items 8, 9, 12, 19-21, 3, 43-44). Additive and
 // idempotent: tables are created only when missing, nothing is dropped or
@@ -7,7 +7,7 @@
 import { PostHashtag, RecentSearch, UserPref, LinkPreview, FeatureFlag, Post } from "../db.js";
 import { extractHashtags } from "../hashtags.js";
 
-export const name = "0033_p1_features";
+export const name = "0038_p1_features";
 
 export async function up() {
   for (const M of [PostHashtag, RecentSearch, UserPref, LinkPreview]) await M.sync();

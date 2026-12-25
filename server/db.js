@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { perksCatalog } from "../src/perks-data.js";
 import { buildSearchText } from "./search-text.js";
 import { seedPlanPrices } from "./plan-pricing.js";
+import { seedEntitlements } from "./seed/entitlements.js";
 
 // -------------------------------------------------------------------------
 // Multi-dialect connection factory
@@ -247,6 +248,11 @@ export const Community = sequelize.define("Community", {
   coverAssetId: { type: DataTypes.UUID, allowNull: true },
   visibility: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "public" },
   archivedAt: { type: DataTypes.DATE, allowNull: true },
+  // Member-created communities (migration 0037, flag communities.member_create):
+  // "pending" or "rejected" while archivedAt is set by the request itself; NULL
+  // for every community an admin made or approved. Pending ones stay hidden
+  // from every public query because they are archived.
+  reviewStatus: { type: DataTypes.STRING(16), allowNull: true },
 });
 export const Membership = sequelize.define(
   "Membership",
@@ -270,6 +276,8 @@ export const Post = sequelize.define("Post", {
   // src/richText.js. `body` always holds its plain-text projection, so old
   // clients, search and mentions keep working. NULL = plain-text post.
   bodyRich: { type: DataTypes.TEXT, allowNull: true },
+  // Migration 0034: set when the author edits the text. NULL = never edited.
+  editedAt: { type: DataTypes.DATE, allowNull: true },
   ...searchColumn,
 }, hideSearchText);
 // Uploaded media owned by a member (post images). Unattached uploads
@@ -301,6 +309,7 @@ export const Comment = sequelize.define("Comment", {
   parentCommentId: { type: DataTypes.UUID, allowNull: true },
   depth: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
   bodyRich: { type: DataTypes.TEXT, allowNull: true },
+  editedAt: { type: DataTypes.DATE, allowNull: true }, // migration 0034, as on Post
 }, { indexes: [{ fields: ["PostId", "parentCommentId", "createdAt"] }] });
 // A like on a comment (same model and limits as the post Reaction).
 export const CommentReaction = sequelize.define(
@@ -456,6 +465,9 @@ export const Mentor = sequelize.define("Mentor", {
   expertise: DataTypes.STRING(160),
   availability: DataTypes.STRING(160),
   published: { type: DataTypes.BOOLEAN, defaultValue: false },
+  // Migration 0033: an edit of a published profile, waiting for review.
+  pendingExpertise: DataTypes.STRING(160),
+  pendingAvailability: DataTypes.STRING(160),
 });
 export const MentorRequest = sequelize.define("MentorRequest", {
   ...common,
@@ -587,7 +599,7 @@ export const PushSubscription = sequelize.define(
   },
   { indexes: [{ unique: true, fields: ["endpointHash"] }, { fields: ["UserId"] }] },
 );
-// Round 8 (migration 0033). Plain UUID columns, no associations, like the
+// Round 8 (migration 0038). Plain UUID columns, no associations, like the
 // models above.
 // Hashtags found in a post body: one row per post and tag (lower-cased, folded).
 export const PostHashtag = sequelize.define(
@@ -674,6 +686,8 @@ export const Notification = sequelize.define("Notification", {
   ...common,
   kind: DataTypes.STRING(60),
   text: DataTypes.STRING(240),
+  // Migration 0032: { t: template, ...values } as JSON (server/notification-texts.js).
+  data: DataTypes.TEXT,
   href: DataTypes.STRING(200),
   readAt: DataTypes.DATE,
 });
@@ -894,6 +908,18 @@ export const UserNote = sequelize.define(
   },
   { indexes: [{ fields: ["UserId", "createdAt"] }] },
 );
+// Saved user segments (migration 0037): named filter sets for the admin Users list,
+// shared by every admin. `filters` is JSON of allow-listed list filters only.
+export const AdminSegment = sequelize.define(
+  "AdminSegment",
+  {
+    ...common,
+    name: { type: DataTypes.STRING(60), allowNull: false },
+    filters: { type: DataTypes.TEXT, allowNull: false, defaultValue: "{}" },
+    createdById: { type: DataTypes.UUID, allowNull: true },
+  },
+  { indexes: [{ unique: true, fields: ["name"] }] },
+);
 // Admin broadcasts (migration 0024). Text is plain; the only placeholder is {{name}}.
 export const BROADCAST_STATUSES = ["draft", "scheduled", "sending", "sent", "canceled"];
 export const BROADCAST_CHANNELS = ["in_app", "email"];
@@ -1021,6 +1047,79 @@ export const Subscription = sequelize.define("Subscription", {
   // Set when the pre-expiry reminder email was queued (sent once per term).
   renewalReminderSentAt: DataTypes.DATE,
 });
+// Plan features and limits (migration 0035). server/entitlements.js is the only
+// reader that decides access; the seed files fill these tables once.
+export const FeatureDefinition = sequelize.define("FeatureDefinition", {
+  key: { type: DataTypes.STRING(60), primaryKey: true },
+  type: { type: DataTypes.STRING(12), allowNull: false }, // boolean | limit
+  labelAr: { type: DataTypes.STRING(160), allowNull: false },
+  labelEn: { type: DataTypes.STRING(160), allowNull: false },
+  helpAr: { type: DataTypes.STRING(400), allowNull: false, defaultValue: "" },
+  helpEn: { type: DataTypes.STRING(400), allowNull: false, defaultValue: "" },
+  unitAr: { type: DataTypes.STRING(40), allowNull: false, defaultValue: "" },
+  unitEn: { type: DataTypes.STRING(40), allowNull: false, defaultValue: "" },
+  status: { type: DataTypes.STRING(12), allowNull: false, defaultValue: "planned" }, // live | beta | planned | retired
+  group: { type: DataTypes.STRING(40), allowNull: false, defaultValue: "" },
+  sort: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  enforcedInCode: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+});
+export const PlanVersion = sequelize.define(
+  "PlanVersion",
+  {
+    ...common,
+    version: { type: DataTypes.INTEGER, allowNull: false },
+    state: { type: DataTypes.STRING(12), allowNull: false, defaultValue: "draft" }, // draft | published | superseded
+    publishedAt: { type: DataTypes.DATE, allowNull: true },
+    publishedById: { type: DataTypes.UUID, allowNull: true },
+    note: { type: DataTypes.STRING(300), allowNull: false, defaultValue: "" },
+  },
+  { indexes: [{ unique: true, fields: ["PlanId", "version"] }] },
+);
+export const PlanFeature = sequelize.define(
+  "PlanFeature",
+  {
+    ...common,
+    featureKey: { type: DataTypes.STRING(60), allowNull: false },
+    enabled: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
+    limitValue: { type: DataTypes.INTEGER, allowNull: true }, // NULL = unlimited
+    cycleCondition: { type: DataTypes.STRING(8), allowNull: false, defaultValue: "any" }, // any | yearly
+    highlight: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    sort: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+  },
+  { indexes: [{ unique: true, fields: ["PlanVersionId", "featureKey"] }] },
+);
+// Uses in one calendar month (Africa/Cairo). bonus = uses earned on top of the plan.
+export const UsageCounter = sequelize.define(
+  "UsageCounter",
+  {
+    ...common,
+    UserId: { type: DataTypes.UUID, allowNull: false },
+    featureKey: { type: DataTypes.STRING(60), allowNull: false },
+    periodKey: { type: DataTypes.STRING(7), allowNull: false }, // YYYY-MM
+    used: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    bonus: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    blocked: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 }, // stopped, or would have been in shadow mode
+  },
+  { indexes: [{ unique: true, fields: ["UserId", "featureKey", "periodKey"] }] },
+);
+// Access that does not come from a payment: a whole plan (PlanId) or one feature.
+export const EntitlementGrant = sequelize.define(
+  "EntitlementGrant",
+  {
+    ...common,
+    UserId: { type: DataTypes.UUID, allowNull: false },
+    source: { type: DataTypes.STRING(16), allowNull: false }, // admin | usam_bundle | referral | campaign
+    cycle: { type: DataTypes.STRING(8), allowNull: false, defaultValue: "monthly" }, // monthly | yearly
+    featureKey: { type: DataTypes.STRING(60), allowNull: true },
+    limitValue: { type: DataTypes.INTEGER, allowNull: true },
+    startsAt: { type: DataTypes.DATE, allowNull: false },
+    endsAt: { type: DataTypes.DATE, allowNull: true },
+    externalRef: { type: DataTypes.STRING(160), allowNull: true, unique: true },
+    reason: { type: DataTypes.STRING(400), allowNull: false, defaultValue: "" },
+    createdById: { type: DataTypes.UUID, allowNull: true },
+  },
+  { indexes: [{ fields: ["UserId", "endsAt"] }] },
+);
 export const PaymentAttempt = sequelize.define("PaymentAttempt", {
   ...common,
   idempotencyKey: {
@@ -1539,6 +1638,14 @@ User.hasMany(Subscription);
 Subscription.belongsTo(User);
 Plan.hasMany(Subscription);
 Subscription.belongsTo(Plan);
+Plan.hasMany(PlanVersion);
+PlanVersion.belongsTo(Plan);
+PlanVersion.hasMany(PlanFeature);
+PlanFeature.belongsTo(PlanVersion);
+Subscription.belongsTo(PlanVersion);
+EntitlementGrant.belongsTo(Plan);
+EntitlementGrant.belongsTo(User);
+UsageCounter.belongsTo(User);
 User.hasMany(PaymentAttempt);
 PaymentAttempt.belongsTo(User);
 Subscription.hasMany(PaymentAttempt);
@@ -1654,21 +1761,33 @@ export async function ensureIndexes({ log = () => {} } = {}) {
   // index instead of scanning every row. PostgreSQL-only, and creating an
   // extension needs privileges the app role may not have (on RDS: rds_superuser),
   // so this is best-effort and reported rather than fatal.
-  let trigram = false;
-  if (isPostgres) {
-    try {
-      await sequelize.query("CREATE EXTENSION IF NOT EXISTS pg_trgm");
-      for (const [table, col] of [["Users", "name"], ["Users", "email"], ["Posts", "body"], ["Events", "title"]]) {
-        await sequelize.query(
-          `CREATE INDEX IF NOT EXISTS ${quoteId(`idx_${table.toLowerCase()}_${col}_trgm`)} ON ${quoteId(table)} USING gin (${quoteId(col)} gin_trgm_ops)`,
-        );
-      }
-      trigram = true;
-    } catch (err) {
-      log(`pg_trgm indexes skipped: ${String(err.message || err)}`);
-    }
-  }
+  const trigram = await ensureTrigramIndexes({ log });
   return { created, trigram };
+}
+
+// Trigram GIN indexes. The search endpoints run `search_text LIKE '%term%'`
+// (server/search.js), so the folded search_text columns are the ones that must
+// be indexed; the older name/email/body/title ones serve the admin user search.
+// Returns true when every index exists, false when it was skipped (not
+// PostgreSQL, or the extension is not available to this role).
+export const TRIGRAM_INDEXES = [
+  ["Users", "name"], ["Users", "email"], ["Posts", "body"], ["Events", "title"],
+  ["Users", "search_text"], ["Posts", "search_text"], ["Events", "search_text"],
+];
+export async function ensureTrigramIndexes({ log = () => {} } = {}) {
+  if (!isPostgres) return false;
+  try {
+    await sequelize.query("CREATE EXTENSION IF NOT EXISTS pg_trgm");
+    for (const [table, col] of TRIGRAM_INDEXES) {
+      await sequelize.query(
+        `CREATE INDEX IF NOT EXISTS ${quoteId(`idx_${table.toLowerCase()}_${col}_trgm`)} ON ${quoteId(table)} USING gin (${quoteId(col)} gin_trgm_ops)`,
+      );
+    }
+    return true;
+  } catch (err) {
+    log(`pg_trgm indexes skipped: ${String(err.message || err)}`);
+    return false;
+  }
 }
 
 // Audit log rows are insert-only (COM-ADM-01, plan A-01): database triggers
@@ -1929,6 +2048,7 @@ export async function seedReferenceData() {
           featuresEn: JSON.stringify(item.featuresEn),
         },
       });
+    await seedEntitlements({ sequelize, Plan, PlanVersion, PlanFeature, FeatureDefinition });
     for (const item of GROUP_SEED) {
       const { community: communitySlug, ...defaults } = item;
       const community = await Community.findOne({
@@ -1968,10 +2088,12 @@ export async function seedReferenceData() {
       // Migration 0031. Invite links are ON; web push is OFF until the owner sets VAPID keys.
       { key: "referrals.enabled", description: "Member invite links and the Invited members counter", descriptionEn: "Member invite links and the Invited members counter", enabled: true },
       { key: "push.enabled", description: "Web push notifications (also needs the VAPID keys)", descriptionEn: "Web push notifications (also needs the VAPID keys)", enabled: false },
-      // Migration 0033. All three stay OFF until the owner decides.
+      // Migration 0038. All three stay OFF until the owner decides.
       { key: "linkpreview.enabled", description: "Link previews under posts (server fetches the page)", descriptionEn: "Link previews under posts (server fetches the page)", enabled: false },
       { key: "plans.trial", description: "Free trial of a paid plan (no payment taken)", descriptionEn: "Free trial of a paid plan (no payment taken)", enabled: false },
       { key: "digest.weekly", description: "Weekly digest email (also needs BROADCAST_EMAIL_ENABLED)", descriptionEn: "Weekly digest email (also needs BROADCAST_EMAIL_ENABLED)", enabled: false },
+      // Migration 0037. OFF: members cannot propose communities until the owner decides.
+      { key: "communities.member_create", description: "Members may propose new communities (they wait for an admin to approve)", descriptionEn: "Members may propose new communities (they wait for an admin to approve)", enabled: false },
     ])
       await FeatureFlag.findOrCreate({
         where: { key: item.key },

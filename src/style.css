@@ -1034,6 +1034,30 @@ strong {
 .aside-link svg {
   margin-inline-start: auto;
 }
+.saved-code {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  align-items: center;
+  margin: var(--space-3) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px dashed var(--line);
+  background: var(--surface);
+}
+.saved-code strong {
+  font-size: var(--fs-16);
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+.my-perks {
+  display: grid;
+  gap: var(--space-4);
+}
+.my-perks article {
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
 .empty {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -4237,8 +4261,13 @@ strong {
 }
 .contact-honeypot {
   position: absolute !important;
-  left: -9999px;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   opacity: 0;
+  pointer-events: none;
 }
 .contact-success {
   padding: 35px 0;
@@ -6661,4 +6690,9 @@ html[data-theme="dark"][data-accent="rust"] { --accent: #f0a58c; --accent-dark: 
    real shell, no content, so the swap moves nothing. */
 .shell-skeleton .app-topbar {
   min-height: 64px;
+}
+.ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }

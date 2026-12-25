@@ -28,6 +28,7 @@ const BASE = [
   r("/explore", HOME, "اكتشف", "Explore"),
   r("/events", HOME, "الفعاليات", "Events"),
   r("/events/:id", "/events", "الفعالية", "Event", { detail: true }),
+  r("/events/:id/ticket", "/me/activity", "التذكرة", "Ticket"),
   r("/challenges", HOME, "التحديات", "Challenges"),
   r("/challenges/:id", "/challenges", "التحدي", "Challenge", { detail: true }),
   r("/members", HOME, "الأعضاء", "Members"),

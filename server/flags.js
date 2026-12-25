@@ -14,7 +14,7 @@ export const FLAG_ROLES = ["member", "moderator", "admin", "super_admin"];
 // One optional ".name" part is allowed for grouped keys such as referrals.enabled.
 export const FLAG_KEY_RE = /^(?=.{2,64}$)[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)?$/;
 // Flags the code itself reads. They can be switched off or targeted, never deleted.
-export const BUILTIN_FLAG_KEYS = ["rooms_applications", "saved_searches", "partnership_requests", "referrals.enabled", "push.enabled", "linkpreview.enabled", "plans.trial", "digest.weekly"];
+export const BUILTIN_FLAG_KEYS = ["rooms_applications", "saved_searches", "partnership_requests", "referrals.enabled", "push.enabled", "communities.member_create", "linkpreview.enabled", "plans.trial", "digest.weekly"];
 
 // 0-99, the same for the same user and flag every time, independent per flag.
 export function rolloutBucket(userId, key) {

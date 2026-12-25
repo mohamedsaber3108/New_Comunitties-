@@ -1,4 +1,4 @@
-// Link previews (round 8, P1 item 9; migration 0033).
+// Link previews (round 8, P1 item 9; migration 0038).
 //   GET /api/v1/link-preview?url=https://...   signed in; feature flag linkpreview.enabled (default OFF,
 //                                              a missing flag counts as OFF here)
 // The SERVER fetches the page, so every step is guarded against SSRF:

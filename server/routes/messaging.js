@@ -26,7 +26,9 @@
 //     delivers it and records an audit row. Staff are never held.
 //   - No link previews are ever fetched (links are plain text).
 // -------------------------------------------------------------------------
+import { consume, sendDenied } from "../entitlements.js";
 import { checkContent } from "./admin-communities.js";
+import { decodeCursor, encodeCursor } from "./engagement.js";
 import storage from "../storage.js";
 import { prepareImage } from "../media.js";
 
@@ -185,29 +187,39 @@ export function registerMessagingRoutes(app, deps) {
     return follows ? "accepted" : "request";
   }
 
+  const LIST_PAGE = 50;
   // ---- list ---------------------------------------------------------------
   app.get("/api/v1/messages", auth, async (req, res, next) => {
     try {
       const me = req.user.id;
       const tab = req.query.tab === "requests" ? "requests" : "inbox";
-      const all = await Conversation.findAll({
-        where: { [Op.or]: [{ FirstUserId: me }, { SecondUserId: me }] },
-        include: [
-          { model: User, as: "first", attributes: ["id", "name", "username", "readReceiptsEnabled"] },
-          { model: User, as: "second", attributes: ["id", "name", "username", "readReceiptsEnabled"] },
-        ],
-        order: [["updatedAt", "DESC"]],
-        limit: 200,
-      });
+      const cur = req.query.cursor ? decodeCursor(req.query.cursor) : null;
+      if (req.query.cursor && !cur) return fail(res, 400, "invalid_cursor");
       const blocks = await Block.findAll({
         where: { [Op.or]: [{ UserId: me }, { BlockedUserId: me }] },
         attributes: ["UserId", "BlockedUserId"],
       });
-      const hidden = new Set(blocks.map((b) => (b.UserId === me ? b.BlockedUserId : b.UserId)));
-      const live = all.filter((c) => !hidden.has(peerOf(c, me)));
+      const hidden = [...new Set(blocks.map((b) => (b.UserId === me ? b.BlockedUserId : b.UserId)))];
+      const peer = hidden.length ? { [Op.notIn]: hidden } : { [Op.ne]: null };
+      const mine = { [Op.or]: [{ FirstUserId: me, SecondUserId: peer }, { SecondUserId: me, FirstUserId: peer }] };
+      const requests = { status: "request", requestedAt: { [Op.ne]: null }, [Op.or]: [{ initiatorId: null }, { initiatorId: { [Op.ne]: me } }] };
+      const box = tab === "requests" ? requests : { [Op.or]: [{ status: "accepted" }, { initiatorId: me }] };
+      // Older than the cursor's (updatedAt, id).
+      const at = cur && new Date(cur.t);
+      const older = cur ? [{ [Op.or]: [{ updatedAt: { [Op.lt]: at } }, { updatedAt: at, id: { [Op.lt]: cur.id } }] }] : [];
+      const requestCount = await Conversation.count({ where: { [Op.and]: [mine, requests] } });
+      const found = await Conversation.findAll({
+        where: { [Op.and]: [mine, box, ...older] },
+        include: [
+          { model: User, as: "first", attributes: ["id", "name", "username", "readReceiptsEnabled"] },
+          { model: User, as: "second", attributes: ["id", "name", "username", "readReceiptsEnabled"] },
+        ],
+        order: [["updatedAt", "DESC"], ["id", "DESC"]],
+        limit: LIST_PAGE + 1,
+      });
       const isReq = (c) => c.status === "request" && c.initiatorId !== me && !!c.requestedAt;
-      const requestCount = live.filter(isReq).length;
-      const rows = (tab === "requests" ? live.filter(isReq) : live.filter((c) => c.status === "accepted" || c.initiatorId === me)).slice(0, 50);
+      const rows = found.slice(0, LIST_PAGE);
+      const lastRow = rows[rows.length - 1];
       const ids = rows.map((c) => c.id);
       const [lastRows, unreadRows] = ids.length
         ? await Promise.all([
@@ -244,6 +256,7 @@ export function registerMessagingRoutes(app, deps) {
       res.json({
         tab,
         requestCount,
+        nextCursor: found.length > rows.length ? encodeCursor({ createdAt: lastRow.updatedAt, id: lastRow.id }) : null,
         items: rows.map((c) => {
           const m = last.get(c.id);
           return {
@@ -292,12 +305,18 @@ export function registerMessagingRoutes(app, deps) {
       )
         return fail(res, 403, "shared_community_required");
       if ((await newStartsSince(req.user.id)) >= newConversationsPerDay()) return fail(res, 429, "dm_new_conversation_limit");
-      const [c] = await Conversation.findOrCreate({
-        where: { pairKey },
-        defaults: { FirstUserId: req.user.id, SecondUserId: target.id, initiatorId: req.user.id, status: "request" },
+      const c = await deps.sequelize.transaction(async (transaction) => {
+        const [row, created] = await Conversation.findOrCreate({
+          where: { pairKey },
+          defaults: { FirstUserId: req.user.id, SecondUserId: target.id, initiatorId: req.user.id, status: "request" },
+          transaction,
+        });
+        if (created) await consume(req.user, "contacts.monthly", transaction);
+        return row;
       });
       res.json({ id: c.id });
     } catch (e) {
+      if (sendDenied(res, e)) return;
       next(e);
     }
   });
@@ -440,7 +459,7 @@ export function registerMessagingRoutes(app, deps) {
       publish(me.id, "message", live, frameId); // the sender's other tabs
       if (!silent && status === "accepted") {
         publish(recipientId, "message", live, frameId);
-        await notify(recipientId, "message", `New message from ${me.name}`, `/messages/${c.id}`);
+        await notify(recipientId, "message", { t: "message", name: me.name }, `/messages/${c.id}`);
       } else if (!silent && status === "request") {
         // Only a request count changes; no notification, no unread badge.
         publish(recipientId, "request", { conversationId: c.id });

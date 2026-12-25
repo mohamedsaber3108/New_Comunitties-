@@ -13,6 +13,7 @@
 //   GET/POST/PATCH/DELETE /api/v1/admin/content-rules  admin+   keyword / link rules
 //   POST   /api/v1/admin/content-rules/test            admin+   which rules a sample text would hit
 // Every write is audited with before/after, IP and request id (JSON in details).
+import { release } from "../entitlements.js";
 import { Op } from "sequelize";
 import { COMMUNITY_ROLES } from "../db.js";
 import { checkSecondFactor } from "../mfa.js";
@@ -148,6 +149,7 @@ export function registerAdminCommunityRoutes(app, deps) {
     coverAssetId: c.coverAssetId || null,
     visibility: c.visibility || "public",
     archivedAt: c.archivedAt || null,
+    reviewStatus: c.reviewStatus || null,
     ...extra,
   });
 
@@ -263,6 +265,8 @@ export function registerAdminCommunityRoutes(app, deps) {
       const c = await loadCommunity(req, res);
       if (!c) return;
       if (!!c.archivedAt === archive) return fail(res, 409, archive ? "already_archived" : "not_archived");
+      // A proposed community goes live only through /approve.
+      if (!archive && c.reviewStatus) return fail(res, 409, "review_pending");
       const before = communityView(c);
       await sequelize.transaction(async (t) => {
         await c.update({ archivedAt: archive ? new Date() : null }, { transaction: t });
@@ -650,6 +654,8 @@ export function registerAdminCommunityRoutes(app, deps) {
           const changed = await sequelize.transaction(async (t) => {
             const [n] = await Model.update({ status: target }, { where: { id: it.id, status: before }, transaction: t });
             if (!n) return false;
+            // A post refused before it was ever shown gives its monthly use back.
+            if (it.type === "post" && before === "held" && action !== "unhide") await release(found.UserId, "posts.monthly", t, found.createdAt);
             await record(req, `bulk_${action}_${it.type}`, it.type, it.id, { status: before }, { status: target, communityId }, t);
             return true;
           });

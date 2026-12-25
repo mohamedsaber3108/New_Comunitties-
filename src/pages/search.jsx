@@ -2,7 +2,7 @@
 // eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
 import React from "react";
 import { useEffect, useState } from "react";
-import { useLocation, useParams, Link } from "react-router-dom";
+import { useSearchParams, Link } from "react-router-dom";
 import { Search, UserRound, ArrowUpLeft, CalendarDays, Hash, X } from "lucide-react";
 import { api, useApp, useText } from "../core.jsx";
 import { useData, AppHeading, Loadable, PostList } from "./common.jsx";
@@ -93,19 +93,23 @@ export function TagPage() {
 export function SearchPage() {
   const [t, L] = useText();
   const { user } = useApp();
-  const [q, setQ] = useState(
-      new URLSearchParams(useLocation().search).get("q") || "",
-    ),
-    [submitted, setSubmitted] = useState(""),
-    [recentTick, setRecentTick] = useState(0);
+  // The address holds the search, so a link, a refresh and Back all work.
+  const [params, setParams] = useSearchParams();
+  const submitted = (params.get("q") || "").trim();
+  const [q, setQ] = useState(submitted);
+  const [recentTick, setRecentTick] = useState(0);
+  useEffect(() => setQ(submitted), [submitted]);
   const suggestions = useSuggestions(submitted === q ? "" : q);
   const run = (text) => {
-    setQ(text);
-    setSubmitted(text);
-    if (user && text.trim().length >= 2) api("/me/recent-searches", { method: "POST", body: JSON.stringify({ q: text }) }).then(() => setRecentTick((n) => n + 1), () => {});
+    const v = String(text || "").trim();
+    setQ(v);
+    setParams(v ? { q: v } : {});
+    if (user && v.length >= 2) api("/me/recent-searches", { method: "POST", body: JSON.stringify({ q: v }) }).then(() => setRecentTick((n) => n + 1), () => {});
   };
   const { data, loading, error, stale, updatedAt, reload } = useData(
     `/search?q=${encodeURIComponent(submitted)}`,
+    0,
+    submitted.length >= 2,
   );
   return (
     <>
@@ -121,12 +125,14 @@ export function SearchPage() {
         className="search-form"
         onSubmit={(e) => {
           e.preventDefault();
-          run(q);
+          run(new FormData(e.currentTarget).get("q"));
         }}
       >
         <Search size={20} />
         <input
-          value={q}
+          key={submitted}
+          name="q"
+          defaultValue={submitted}
           onChange={(e) => setQ(e.target.value)}
           minLength="2"
           placeholder={L(

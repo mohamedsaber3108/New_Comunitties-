@@ -9,6 +9,8 @@ import { useParams } from "react-router-dom";
 import { useText, useApp, api, personaData, tooManyText, API, labels } from "../core.jsx";
 import { useData, Loadable, formatEgp, Num, couponErrorText, useMorePages, loadMoreRow, stateOf, Empty, moderationWhere, ExperienceCatalog, HUB_TYPES } from "./common.jsx";
 import { AdminRoutes } from "../admin/AdminRoutes.jsx";
+import { ask } from "../ask.jsx";
+import { day, dateTime } from "../dates.js";
 
 // The same for a screen built from several loads: loading while any loads,
 // the first error wins, stale only if every failed load still holds data,
@@ -122,7 +124,7 @@ function AdminWorkflowPanel({ refresh, setRefresh }) {
               </strong>
               <small>
                 {a.checkedInAt
-                  ? `${L("حضر", "Checked in")} · ${new Date(a.checkedInAt).toLocaleString()}`
+                  ? `${L("حضر", "Checked in")} · ${dateTime(a.checkedInAt, L)}`
                   : L("لم يُسجَّل الحضور", "Not checked in")}
                 {a.rating ? ` · ${a.rating}/5` : ""}
               </small>
@@ -586,7 +588,7 @@ function AdminCouponsPanel() {
                     {describe(c)} · {L("الاستخدام", "Uses")} {c.uses}
                     {c.maxRedemptions ? `/${c.maxRedemptions}` : ""} · {L("مؤكد", "redeemed")} {c.redeemed} ·{" "}
                     {L("إجمالي الخصم", "discount given")} {formatEgp(c.discountGivenEgp, lang)}
-                    {c.expiresAt ? ` · ${L("ينتهي", "expires")} ${new Date(c.expiresAt).toLocaleDateString()}` : ""}
+                    {c.expiresAt ? ` · ${L("ينتهي", "expires")} ${day(c.expiresAt, L)}` : ""}
                   </small>
                 </div>
                 <div className="admin-perk-actions">
@@ -604,7 +606,7 @@ function AdminCouponsPanel() {
                         <small key={r.id}>
                           {r.member?.name} ({r.member?.email}) · {r.target} · {formatEgp(r.originalEgp, lang)} → {formatEgp(r.finalEgp, lang)} ·{" "}
                           {{ redeemed: L("مؤكد", "redeemed"), reserved: L("بانتظار الدفع", "awaiting payment"), released: L("أُلغي", "released") }[r.status]} ·{" "}
-                          {new Date(r.createdAt).toLocaleString()}
+                          {dateTime(r.createdAt, L)}
                         </small>
                       ))
                     ) : (
@@ -637,7 +639,7 @@ function AdminEventsList({ refresh, setRefresh }) {
             "Cancel this event and refund every paid ticket?",
           )
         : L("إلغاء الفعالية وإبلاغ المسجلين؟", "Cancel this event and notify registrants?");
-    if (!window.confirm(msg)) return;
+    if (!(await ask({ title: msg, confirm: L("إلغاء الفعالية", "Cancel event") }))) return;
     try {
       const r = await api(`/admin/events/${ev.id}`, {
         method: "PATCH",
@@ -665,7 +667,7 @@ function AdminEventsList({ refresh, setRefresh }) {
               <div>
                 <strong dir="auto">{ev.title}</strong>
                 <small>
-                  {new Date(ev.startsAt).toLocaleString()} · {ev.status} ·{" "}
+                  {dateTime(ev.startsAt, L)} · {ev.status} ·{" "}
                   {ev.registeredCount}/{ev.capacity} {L("مقعد", "seats")}
                   {ev.waitlistCount ? ` · ${ev.waitlistCount} ${L("انتظار", "waitlisted")}` : ""}
                   {ev.priceType === "paid"
@@ -1366,7 +1368,7 @@ function AdminPaymentsPanel() {
                 {p.status}
                 {p.failureCode ? ` · ${p.failureCode}` : ""}
                 {p.refundedAmountEgp ? ` · refunded ${p.refundedAmountEgp}` : ""} ·{" "}
-                {new Date(p.createdAt).toLocaleString()}
+                {dateTime(p.createdAt, L)}
               </small>
             </div>
             <div className="admin-perk-actions">
@@ -1596,8 +1598,8 @@ function AdminTagManager({ tags, colors, onAction }) {
               <small className="muted">{L(`${t.members} عضو`, `${t.members} members`)}</small>
               <button
                 type="button"
-                onClick={() => {
-                  const next = window.prompt(L("اسم جديد", "New name"), t.name);
+                onClick={async () => {
+                  const next = await ask({ title: L("إعادة تسمية الوسم", "Rename tag"), confirm: L("حفظ", "Save"), field: { label: L("اسم جديد", "New name"), value: t.name, single: true, max: 60 } });
                   if (next && next.trim() && next !== t.name)
                     onAction(`/admin/tags/${t.id}`, "PATCH", { name: next }, L("تمت إعادة التسمية", "Renamed"));
                 }}
@@ -1606,12 +1608,14 @@ function AdminTagManager({ tags, colors, onAction }) {
               </button>
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
                   if (
                     t.members > 0 &&
-                    !window.confirm(
-                      L(`سيُزال هذا الوسم من ${t.members} عضو. متابعة؟`, `This removes the tag from ${t.members} members. Continue?`),
-                    )
+                    !(await ask({
+                      title: L("حذف الوسم؟", "Delete this tag?"),
+                      body: L(`سيُزال هذا الوسم من ${t.members} عضو.`, `This removes the tag from ${t.members} members.`),
+                      confirm: L("حذف", "Delete"),
+                    }))
                   )
                     return;
                   onAction(`/admin/tags/${t.id}?confirm=true`, "DELETE", null, L("تم حذف الوسم", "Tag deleted"));
@@ -1747,12 +1751,10 @@ function AdminUsersPanel({ currentUser }) {
             <div className="admin-perk-actions">
               {u.status === "active" ? (
                 <button
-                  onClick={() =>
-                    act(u.id, {
-                      action: "suspend",
-                      reason: window.prompt(L("سبب الإيقاف", "Suspension reason")) || "",
-                    })
-                  }
+                  onClick={async () => {
+                    const reason = await ask({ title: L("إيقاف العضو", "Suspend member"), confirm: L("إيقاف", "Suspend"), field: { label: L("سبب الإيقاف", "Suspension reason") } });
+                    if (reason) act(u.id, { action: "suspend", reason });
+                  }}
                   disabled={u.id === currentUser.id}
                 >
                   {L("إيقاف", "Suspend")}
@@ -2054,7 +2056,7 @@ function AdminAuditPanel() {
                     L("النظام", "System")
                   )}
                 </span>
-                <small>{new Date(a.createdAt).toLocaleString()}</small>
+                <small>{dateTime(a.createdAt, L)}</small>
               </div>
             ))}
           </div>
@@ -2455,6 +2457,71 @@ function AdminStatusPanel() {
               {" · "}
               {L("بدأ", "Started")} {when(d.app.startedAt)}
             </p>
+            {d.metrics && (
+              <>
+                <h3>{L("الأداء (هذا الخادم، آخر 5 دقائق)", "Performance (this server, last 5 minutes)")}</h3>
+                <div className="table-scroll">
+                  <table className="roles-table" data-testid="status-metrics">
+                    <caption className="sr-only">{L("أرقام الطلبات وقاعدة البيانات والطوابير", "Request, database and queue numbers")}</caption>
+                    <tbody>
+                      {[
+                        [L("الطلبات", "Requests"), d.metrics.requests.requests],
+                        [L("نسبة الأخطاء (5xx)", "Error rate (5xx)"), `${(d.metrics.requests.errorRate * 100).toFixed(2)}%`],
+                        [L("زمن الاستجابة p50", "Latency p50"), d.metrics.requests.p50Ms === null ? "—" : `${Math.round(d.metrics.requests.p50Ms)} ms`],
+                        [L("زمن الاستجابة p95", "Latency p95"), d.metrics.requests.p95Ms === null ? "—" : `${Math.round(d.metrics.requests.p95Ms)} ms`],
+                        [L("اتصالات قاعدة البيانات (مستخدمة / الحد)", "Database connections (in use / max)"), d.metrics.dbPool.max === null ? "—" : `${d.metrics.dbPool.inUse ?? "—"} / ${d.metrics.dbPool.max}`],
+                        [L("المهام الخلفية المنتظرة", "Background jobs waiting"), d.metrics.queues.outbox.pending || 0],
+                        [L("المهام الخلفية الفاشلة", "Background jobs failed"), (d.metrics.queues.outbox.failed || 0) + (d.metrics.queues.outbox.dead || 0)],
+                        [L("بلاغات مفتوحة", "Open reports"), d.metrics.queues.reportsOpen],
+                        [L("مدة التشغيل", "Uptime"), L(`${Math.floor(d.app.uptimeSeconds / 3600)} ساعة`, `${Math.floor(d.app.uptimeSeconds / 3600)} h`)],
+                      ].map(([k, v]) => (
+                        <tr key={k}>
+                          <th scope="row">{k}</th>
+                          <td>{v}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <small className="muted">{L("الأرقام في ذاكرة الخادم وتُصفَّر عند إعادة التشغيل.", "These numbers are kept in server memory and reset on restart.")}</small>
+              </>
+            )}
+            {d.cspReports && (
+              <>
+                <h3>{L("مخالفات سياسة الأمان (CSP)", "CSP violations")}</h3>
+                {d.cspReports.groups.length === 0 ? (
+                  <p>{L("لم تصل أي تقارير منذ التشغيل.", "No reports since the server started.")}</p>
+                ) : (
+                  <div className="table-scroll">
+                    <table className="roles-table" data-testid="status-csp">
+                      <caption className="sr-only">{L("مخالفات سياسة الأمان حسب التوجيه والمصدر", "CSP violations by directive and source")}</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">{L("التوجيه", "Directive")}</th>
+                          <th scope="col">{L("المصدر المحجوب", "Blocked source")}</th>
+                          <th scope="col">{L("العدد", "Count")}</th>
+                          <th scope="col">{L("آخر مرة", "Last seen")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {d.cspReports.groups.map((g) => (
+                          <tr key={`${g.directive}|${g.blocked}`}>
+                            <td>
+                              <bdi dir="ltr">{g.directive}</bdi>
+                            </td>
+                            <td>
+                              <bdi dir="ltr">{g.blocked}</bdi>
+                            </td>
+                            <td>{g.count}</td>
+                            <td>{when(g.last)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
             <h3>{L("مفاتيح الميزات", "Feature flags")}</h3>
             <ul className="flag-list">
               {d.flags.map((f) => (
@@ -3404,7 +3471,7 @@ function useReportsQueue(state, list, refresh, bump, enabled) {
                   <strong>
                     {r.reason === "new_member_review" ? L("منشور عضو جديد ينتظر المراجعة", "New member's post waiting for review") : r.reason}
                   </strong>
-                  <small>{new Date(r.createdAt).toLocaleString()}</small>
+                  <small>{dateTime(r.createdAt, L)}</small>
                   {r.postBody && (
                     <p className="admin-held-post" dir="auto">
                       {r.postBody}
@@ -3658,7 +3725,7 @@ function AdminTabContent({ tab, setTab }) {
                   </p>
                   <small>
                     {item.user?.email} ·{" "}
-                    {new Date(item.createdAt).toLocaleString()}
+                    {dateTime(item.createdAt, L)}
                   </small>
                 </div>
                 <button onClick={() =>
@@ -3690,7 +3757,8 @@ function AdminTabContent({ tab, setTab }) {
               <div className="admin-row" key={m.id}>
                 <div>
                   <strong dir="auto">{m.User?.name}</strong>
-                  <p>{m.expertise}</p>
+                  <p dir="auto">{m.pendingExpertise || m.expertise}</p>
+                  {m.pendingExpertise && <small dir="auto">{L("تعديل. المنشور الآن:", "Edit. Public now:")} {m.expertise}</small>}
                 </div>
                 <button
                   onClick={async () => {
@@ -3728,7 +3796,7 @@ function AdminTabContent({ tab, setTab }) {
                   </strong>
                   <p dir="auto">{c.message}</p>
                   <small>
-                    {c.email} · {new Date(c.createdAt).toLocaleString()}
+                    {c.email} · {dateTime(c.createdAt, L)}
                   </small>
                 </div>
                 <button onClick={() => act(`/admin/contact/${c.id}`, "closed")}>
@@ -3997,8 +4065,8 @@ function ChallengeReview({ id }) {
               <button
                 onClick={async () => {
                   const feedback =
-                    window.prompt(L("ملاحظات المراجعة", "Review feedback")) ||
-                    "";
+                    await ask({ title: L("مراجعة المشاركة", "Review submission"), confirm: L("إرسال المراجعة", "Send review"), field: { label: L("ملاحظات المراجعة", "Review feedback"), max: 2000, optional: true } });
+                  if (feedback === null) return;
                   try {
                     await api(`/admin/submissions/${s.id}`, {
                       method: "PATCH",

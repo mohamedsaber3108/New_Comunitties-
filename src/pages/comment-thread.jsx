@@ -1,12 +1,14 @@
 /* eslint-disable react/prop-types -- internal components; props documented above each one */
 // eslint-disable-next-line no-unused-vars -- the build uses the classic JSX transform, which needs React in scope
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Heart, MessageCircle, Send, X, ChevronDown, ChevronUp } from "lucide-react";
+import { Heart, MessageCircle, Pencil, Send, X, ChevronDown, ChevronUp } from "lucide-react";
 import { SignInLink } from "../auth/AuthParts.jsx";
 import { api, useApp, useText } from "../core.jsx";
 import { RichBody } from "../RichText.jsx";
 import "./engagement.css";
 import { RichInput, useDraft, DraftNote } from "../rich/RichInput.jsx";
+import { ask } from "../ask.jsx";
+import { dateTime } from "../dates.js";
 
 // Threaded comments (feature 2). The server decides what is visible (hidden
 // parents hide their replies, deleted comments become placeholders); this file
@@ -18,12 +20,12 @@ const ROOT_PAGE = 20;
 const REPLY_PAGE = 10;
 const STAFF = ["moderator", "admin", "super_admin"];
 
-// One composer (top level or a reply). `context` keys the auto-saved draft.
-function CommentComposer({ postId, parent, prefill = "", context, Emoji, search, focusOnMount, onDone, onCancel }) {
+// One composer (top level, a reply, or `edit` = my comment being edited). `context` keys the auto-saved draft.
+function CommentComposer({ postId, parent, edit, prefill = "", context, Emoji, search, focusOnMount, onDone, onCancel }) {
   const [, L] = useText();
   const { setToast } = useApp();
-  const [text, setText] = useState(prefill);
-  const [rich, setRich] = useState(null);
+  const [text, setText] = useState(edit ? edit.body : prefill);
+  const [rich, setRich] = useState(edit?.bodyRich || null);
   const [resetKey, setResetKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const inputRef = useRef(null);
@@ -41,14 +43,15 @@ function CommentComposer({ postId, parent, prefill = "", context, Emoji, search,
     if (busy || !text.trim()) return;
     setBusy(true);
     try {
-      const r = await api(`/posts/${postId}/comments`, {
-        method: "POST",
+      const r = await api(`/posts/${postId}/comments${edit ? `/${edit.id}` : ""}`, {
+        method: edit ? "PATCH" : "POST",
         body: JSON.stringify({ ...(rich ? { bodyRich: rich } : { body: text }), ...(parent ? { parentCommentId: parent } : {}) }),
       });
       draft.discard();
       setText("");
       setRich(null);
       setResetKey((k) => k + 1);
+      if (r.pendingReview) setToast(L("سيظهر تعليقك بعد المراجعة", "Your comment will appear after review"));
       onDone?.(r);
     } catch (err) {
       setToast(err.message);
@@ -69,13 +72,13 @@ function CommentComposer({ postId, parent, prefill = "", context, Emoji, search,
         inputRef={inputRef}
         editorApiRef={editorApiRef}
         maxLength={800}
-        label={parent ? L("اكتب ردًا", "Write a reply") : L("اكتب تعليقًا", "Write a comment")}
+        label={edit ? L("عدّل تعليقك", "Edit your comment") : parent ? L("اكتب ردًا", "Write a reply") : L("اكتب تعليقًا", "Write a comment")}
         placeholder={parent ? L("اكتب ردًا محترمًا...", "Write a thoughtful reply...") : L("اكتب تعليقًا محترمًا...", "Write a thoughtful comment...")}
         search={search}
         L={L}
       />
       <button className="button button-accent" disabled={busy || text.trim().length < 1 || text.length > 800}>
-        {L("إرسال", "Send")}
+        {edit ? L("احفظ", "Save") : L("إرسال", "Send")}
         <Send size={16} />
       </button>
       {onCancel && (
@@ -92,6 +95,7 @@ function CommentNode({ c, depth, level, ctl }) {
   const { user } = useApp();
   const [, L] = useText();
   const [replying, setReplying] = useState(false);
+  const [editing, setEditing] = useState(false);
   const open = !!ctl.open[c.id];
   const lvl = ctl.levels[c.id];
   const canDelete = user && !c.deleted && (c.own || STAFF.includes(user.role));
@@ -108,9 +112,31 @@ function CommentNode({ c, depth, level, ctl }) {
           ) : (
             <>
               <strong dir="auto">{name}</strong>
-              <div className="comment-body" dir="auto">
-                <RichBody rich={c.bodyRich} text={c.body} />
-              </div>
+              {c.editedAt && (
+                <small className="muted" title={dateTime(c.editedAt, L)}>
+                  {" · "}
+                  {L("معدّل", "Edited")}
+                </small>
+              )}
+              {editing ? (
+                <CommentComposer
+                  postId={ctl.postId}
+                  edit={c}
+                  context=""
+                  Emoji={ctl.Emoji}
+                  search={ctl.search}
+                  focusOnMount
+                  onCancel={() => setEditing(false)}
+                  onDone={() => {
+                    setEditing(false);
+                    ctl.refresh();
+                  }}
+                />
+              ) : (
+                <div className="comment-body" dir="auto">
+                  <RichBody rich={c.bodyRich} text={c.body} />
+                </div>
+              )}
             </>
           )}
           {!c.deleted && (
@@ -129,6 +155,12 @@ function CommentNode({ c, depth, level, ctl }) {
                 <button type="button" aria-expanded={replying} onClick={() => setReplying((x) => !x)}>
                   <MessageCircle size={15} aria-hidden="true" />
                   {L("رد", "Reply")}
+                </button>
+              )}
+              {c.own && !editing && (
+                <button type="button" onClick={() => setEditing(true)}>
+                  <Pencil size={15} aria-hidden="true" />
+                  {L("تعديل", "Edit")}
                 </button>
               )}
             </div>
@@ -258,6 +290,7 @@ export function CommentThread({ postId, onCount, Emoji, search }) {
     open,
     Emoji,
     search,
+    refresh,
     loadingText: L("جارٍ التحميل…", "Loading…"),
     toggle(c) {
       const next = !open[c.id];
@@ -296,7 +329,7 @@ export function CommentThread({ postId, onCount, Emoji, search }) {
       }
     },
     async remove(c) {
-      if (!window.confirm(L("حذف التعليق؟", "Delete this comment?"))) return;
+      if (!(await ask({ title: L("حذف التعليق؟", "Delete this comment?"), confirm: L("حذف", "Delete") }))) return;
       try {
         await api(`/posts/${postId}/comments/${c.id}`, { method: "DELETE" });
         await refresh();

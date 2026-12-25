@@ -1,6 +1,6 @@
 // Round 8, helper B: hashtags, suggestions and recent searches, link-preview
 // safety, group-scoped moderators, checklist and prefs, trial, weekly digest,
-// banner dismiss key (migration 0033).
+// banner dismiss key (migration 0038).
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import os from "node:os";

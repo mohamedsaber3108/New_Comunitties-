@@ -1,4 +1,4 @@
-// Member-side P1 features (round 8; migration 0033).
+// Member-side P1 features (round 8; migration 0038).
 //   GET  /api/v1/me/prefs        { checklistDismissed, bannerDismissedKey, digestOptOut }
 //   PUT  /api/v1/me/prefs        any of the three; sets or clears them
 //   GET  /api/v1/me/checklist    { dismissed, complete, items:[{key, done}] } for photo, community, first post

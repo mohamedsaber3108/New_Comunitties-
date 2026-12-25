@@ -88,6 +88,7 @@ export const personaData = [
     icon: Rocket,
     color: "terracotta",
     tagsAr: ["شركات ناشئة", "إرشاد", "استثمار"],
+    tagLinks: ["/organizations", "/mentors", "/opportunities"], // same order as the tags
     tagsEn: ["Startups", "Mentorship", "Investment"],
   },
   {
@@ -103,6 +104,7 @@ export const personaData = [
     icon: PenLine,
     color: "blue",
     tagsAr: ["ملفات أعمال", "تعاون", "خبرات"],
+    tagLinks: ["/resources/portfolio-proof", "/opportunities", "/members"],
     tagsEn: ["Portfolios", "Collaboration", "Expertise"],
   },
   {
@@ -118,6 +120,7 @@ export const personaData = [
     icon: BriefcaseBusiness,
     color: "violet",
     tagsAr: ["مواهب", "شركات", "تدريب"],
+    tagLinks: ["/members", "/organizations", "/opportunities"],
     tagsEn: ["Talent", "Organizations", "Internships"],
   },
   {
@@ -133,6 +136,7 @@ export const personaData = [
     icon: GraduationCap,
     color: "green",
     tagsAr: ["مجتمعات جامعية", "تعلم", "تحديات"],
+    tagLinks: ["/communities", "/resources/learning-sprint", "/challenges"],
     tagsEn: ["Campus", "Learning", "Challenges"],
   },
 ];
@@ -1221,10 +1225,12 @@ export function usePageFade() {
     void el.offsetWidth; // restart the animation
     // Route change (not the first load): move focus to <main> so a screen
     // reader announces the new page and keyboard users start at its top. A
-    // page that already moved focus inside itself (an error heading) keeps it.
+    // page that already moved focus inside itself (an error heading) keeps it,
+    // and so does an open dialog (the first-run tour opens with the new page).
     if (pathname !== firstPagePath) {
       const active = document.activeElement;
-      if (!active || active === document.body || active === el || !el.contains(active)) el.focus({ preventScroll: true });
+      const keep = active && active !== document.body && (el.contains(active) || active.closest('[aria-modal="true"]'));
+      if (!keep || active === el) el.focus({ preventScroll: true });
     }
     // The landing shell already painted the page: no fade over it.
     if (pathname === firstPagePath && BOOTED_HOME) return;

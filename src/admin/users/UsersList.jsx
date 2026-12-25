@@ -1,4 +1,4 @@
-// /admin/users: search, filters, saved filter presets and a paged list. The
+// /admin/users: search, filters, saved segments (server side, shared by all admins) and a paged list. The
 // table turns into cards on a phone. Filters live in the address, so Back and
 // shared links keep them.
 // eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
@@ -7,13 +7,13 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Download, Upload, UserPlus, Users } from "lucide-react";
 import { adminDeps } from "../bridge.js";
 import { useToast } from "../../ui.jsx";
-import { ROLES, PERSONAS, roleLabel, personaLabel, statusLabel, fmtDate, maskEmail, errMsg, loadPresets, savePresets } from "./text.js";
+import { ROLES, PERSONAS, roleLabel, personaLabel, statusLabel, fmtDate, maskEmail, errMsg } from "./text.js";
 import { BulkBar, BulkDialog, BulkWaiting, TagBulkDialog, TAG_BULK_MAX, loadBulkWait, saveBulkWait } from "./BulkBar.jsx";
 import { ImportDialog } from "./ImportDialog.jsx";
 import { ExportDialog } from "./ExportDialog.jsx";
 import "./users.css";
 
-const FILTER_KEYS = ["q", "role", "status", "plan", "persona", "emailVerified", "tag", "joinFrom", "joinTo"];
+const FILTER_KEYS = ["q", "role", "status", "plan", "persona", "emailVerified", "tag", "joinFrom", "joinTo", "activity"];
 const PAGE_SIZE = 25;
 
 // "12 members" next to a saved filter: one tiny request (pageSize=1) for its total.
@@ -41,7 +41,8 @@ export default function UsersList() {
   const get = (k) => params.get(k) || "";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const [q, setQ] = useState(get("q"));
-  const [presets, setPresets] = useState(loadPresets);
+  const segments = useData("/admin/user-segments");
+  const presets = segments.data?.items || [];
   const [presetName, setPresetName] = useState("");
   // Selection survives paging: id -> name.
   const [selected, setSelected] = useState(() => new Map());
@@ -95,25 +96,31 @@ export default function UsersList() {
     setQ("");
     setParams(new URLSearchParams());
   };
-  function savePreset(e) {
+  async function savePreset(e) {
     e.preventDefault();
     const name = presetName.trim().slice(0, 60);
     if (!name || !activeCount) return;
     const filters = Object.fromEntries(FILTER_KEYS.filter((k) => get(k)).map((k) => [k, get(k)]));
-    const next = [...presets.filter((p) => p.name !== name), { name, filters }];
-    setPresets(next);
-    savePresets(next);
-    setPresetName("");
-    toast.show({ kind: "success", text: L("حُفظ الفلتر في هذا المتصفح.", "Filter saved in this browser.") });
+    try {
+      await api("/admin/user-segments", { method: "POST", body: JSON.stringify({ name, filters }) });
+      setPresetName("");
+      segments.reload();
+      toast.show({ kind: "success", text: L("حُفظ الفلتر لكل المديرين.", "Segment saved for all admins.") });
+    } catch (err) {
+      toast.show({ kind: "error", text: errMsg(err.message, L, lang) });
+    }
   }
   function applyPreset(p) {
     setQ(p.filters.q || "");
     setParams(new URLSearchParams(Object.entries(p.filters).filter(([k, v]) => FILTER_KEYS.includes(k) && typeof v === "string")));
   }
-  function removePreset(p) {
-    const next = presets.filter((x) => x.name !== p.name);
-    setPresets(next);
-    savePresets(next);
+  async function removePreset(p) {
+    try {
+      await api(`/admin/user-segments/${p.id}`, { method: "DELETE" });
+      segments.reload();
+    } catch (err) {
+      toast.show({ kind: "error", text: errMsg(err.message, L, lang) });
+    }
   }
 
   const items = list.data?.items || [];
@@ -256,6 +263,16 @@ export default function UsersList() {
           </select>
         </label>
         <label>
+          {L("النشاط", "Activity")}
+          <select value={get("activity")} onChange={(e) => setFilter({ activity: e.target.value })}>
+            <option value="">{L("الكل", "All")}</option>
+            <option value="active_7d">{L("نشط خلال 7 أيام", "Active in the last 7 days")}</option>
+            <option value="active_30d">{L("نشط خلال 30 يومًا", "Active in the last 30 days")}</option>
+            <option value="inactive_30d">{L("غير نشط منذ 30 يومًا", "Inactive for 30 days")}</option>
+            <option value="inactive_90d">{L("غير نشط منذ 90 يومًا", "Inactive for 90 days")}</option>
+          </select>
+        </label>
+        <label>
           {L("انضم من", "Joined from")}
           <input type="date" value={get("joinFrom")} max={get("joinTo") || undefined} onChange={(e) => setFilter({ joinFrom: e.target.value })} />
         </label>
@@ -279,7 +296,7 @@ export default function UsersList() {
 
       <section className="au-presets" aria-label={L("فلاتر محفوظة", "Saved filters")}>
         <strong>{L("فلاتر محفوظة:", "Saved filters:")}</strong>
-        {presets.length === 0 && <span className="au-help">{L("لا توجد فلاتر محفوظة بعد. تُحفظ في هذا المتصفح فقط.", "None yet. They are kept in this browser only.")}</span>}
+        {presets.length === 0 && <span className="au-help">{L("لا توجد فلاتر محفوظة بعد. تُحفظ على الخادم ويراها كل المديرين.", "None yet. They are saved on the server and shared by all admins.")}</span>}
         {presets.map((p) => (
           <span className="au-actions" key={p.name}>
             <button type="button" className="button button-outline" onClick={() => applyPreset(p)}>

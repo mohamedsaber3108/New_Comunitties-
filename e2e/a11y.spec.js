@@ -16,13 +16,13 @@ const require = createRequire(import.meta.url);
 const axeSource = fs.readFileSync(require.resolve("axe-core/axe.min.js"), "utf8");
 
 const GROUPS = {
-  public: { role: null, signedIn: false, pages: ["/", "/pricing", "/help", "/login", "/signup", "/privacy", "/status", "/500", "/programs", "/rooms", "/partners"] },
+  public: { role: null, signedIn: false, pages: ["/", "/pricing", "/help", "/login", "/signup", "/privacy", "/status", "/500", "/programs", "/rooms", "/partners", "/faq", "/contact", "/about", "/how-it-works", "/guidelines", "/terms", "/refund-policy", "/accessibility", "/explore", "/resources", "/forgot-password", "/403"] },
   member: {
     role: null,
     signedIn: true,
     // /me/activity: the shared Tabs (COM-SHC-02), with the old /participation panels. The catalogue pages
     // (/pricing, /communities, /perks, /programs) open inside the app shell for a member.
-    pages: ["/home", "/feed", "/events", "/checkout/plus?cycle=monthly", "/settings", "/messages", "/search", "/members?q=a&community=launchpad&sort=name", "/me/activity", "/me/activity?tab=groups", "/pricing", "/communities", "/communities/launchpad", "/perks", "/programs", "/welcome", "/settings/profile", "/settings/account", "/settings/security", "/settings/notifications", "/settings/privacy", "/settings/billing", "/communities/launchpad?tab=members", "/communities/launchpad?tab=events", "/communities/launchpad?tab=about", "/communities/launchpad?tab=rules", "/status", "/notifications", "/saved", "/feed?community=launchpad", "/messages?tab=requests"],
+    pages: ["/home", "/feed", "/events", "/checkout/plus?cycle=monthly", "/settings", "/messages", "/search", "/members?q=a&community=launchpad&sort=name", "/me/activity", "/me/activity?tab=groups", "/pricing", "/communities", "/communities/launchpad", "/perks", "/programs", "/welcome", "/settings/profile", "/settings/account", "/settings/security", "/settings/notifications", "/settings/privacy", "/settings/billing", "/communities/launchpad?tab=members", "/communities/launchpad?tab=events", "/communities/launchpad?tab=about", "/communities/launchpad?tab=rules", "/status", "/notifications", "/saved", "/invite", "/feed?community=launchpad", "/messages?tab=requests"],
   },
   // ?tab=audit: the shared Tabs with a tab other than the first open (COM-SHC-02).
   admin: {
@@ -40,6 +40,16 @@ const GROUPS = {
       "/admin/billing/plans",
       "/admin/billing/revenue",
       "/admin/ops/incidents",
+      "/admin?tab=status",
+      "/admin/ops/status",
+      "/admin/ops/logs",
+      "/admin/ops/backups",
+      "/admin/growth/flags",
+      "/admin/growth/referrals",
+      "/admin/growth/broadcasts",
+      "/admin/billing/gateway",
+      "/admin/health",
+      "/admin/settings",
     ],
   },
 };
@@ -182,12 +192,12 @@ test.describe("emoji picker accessibility", () => {
         // The feed itself may already scroll sideways at 320 px; the picker must add nothing.
         const before = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
         await page.locator(".emoji-btn").first().click();
-        await page.locator(".emoji-pop").waitFor();
+        await page.locator(".emoji-pop, .sheet").waitFor();
         await page.evaluate(axeSource);
         for (const theme of ["light", "dark"]) {
           await page.evaluate((th) => document.documentElement.setAttribute("data-theme", th), theme);
           const bad = await page.evaluate(async () => {
-            const r = await window.axe.run(document.querySelector(".emoji-pop"), { resultTypes: ["violations"] });
+            const r = await window.axe.run(document.querySelector(".emoji-pop, .sheet"), { resultTypes: ["violations"] });
             return r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
           });
           expect(bad, theme).toEqual([]);

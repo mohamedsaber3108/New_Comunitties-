@@ -6,6 +6,8 @@ import { useState } from "react";
 import { SignInLink } from "../auth/AuthParts.jsx";
 import { useText, useApp, api } from "../core.jsx";
 import { useData, AppHeading, Loadable, Empty } from "./common.jsx";
+import { day, dateTime } from "../dates.js";
+import { statusLabel } from "../statusLabels.js";
 
 export function ChallengesPage() {
   const [t, L] = useText();
@@ -40,7 +42,7 @@ export function ChallengesPage() {
                 <div className="directory-meta">
                   <Clock size={15} />
                   {L("ينتهي", "Deadline")}{" "}
-                  {new Date(c.deadline).toLocaleDateString()}
+                  {day(c.deadline, L)}
                 </div>
                 <span className="text-link">
                   {t.learnMore}
@@ -71,8 +73,9 @@ export function ChallengeDetail() {
     { user, setToast } = useApp();
   const [t, L] = useText();
   const [refresh, setRefresh] = useState(0),
-    [body, setBody] = useState("");
+    [draft, setDraft] = useState(null); // null = not touched yet: show the saved text
   const { data, loading, error, stale, updatedAt, reload } = useData(`/challenges/${id}`, refresh);
+  const body = draft ?? data?.mine?.body ?? "";
   async function submit(e) {
     e.preventDefault();
     try {
@@ -105,14 +108,14 @@ export function ChallengeDetail() {
                 <div>
                   <Clock size={18} />
                   {L("الموعد النهائي", "Deadline")}:{" "}
-                  {new Date(data.item.deadline).toLocaleString()}
+                  {dateTime(data.item.deadline, L)}
                 </div>
               </div>
               {data.mine && (
                 <div className="success-note">
                   <CheckCircle2 size={17} />
                   {L("مشاركتك محفوظة", "Your submission is saved")} ·{" "}
-                  {data.mine.status}
+                  {statusLabel(data.mine.status, L)}
                 </div>
               )}
               {user ? (
@@ -130,8 +133,8 @@ export function ChallengeDetail() {
                         minLength="20"
                         maxLength="5000"
                         required
-                        value={body || data.mine?.body || ""}
-                        onChange={(e) => setBody(e.target.value)}
+                        value={body}
+                        onChange={(e) => setDraft(e.target.value)}
                       />
                     </label>
                     <button className="button button-accent">

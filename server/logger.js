@@ -5,6 +5,7 @@
 //   CloudWatch), and a compact human line in dev.
 // - Never logs secrets: callers must pass already-safe fields.
 // -------------------------------------------------------------------------
+import { AsyncLocalStorage } from "node:async_hooks";
 import { config } from "./config.js";
 import { redact } from "./redact.js";
 
@@ -48,8 +49,16 @@ export function clearRecentLogs() {
   ring.length = 0;
 }
 
+// Request context: every log line written while a request runs carries its id
+// (same value as the X-Request-Id response header), so an error line can be
+// matched to the request a member reports. Only the id is stored here.
+const requestContext = new AsyncLocalStorage();
+export const runWithRequestId = (requestId, fn) => requestContext.run({ requestId }, fn);
+
 function emit(level, message, meta) {
   if (LEVELS[level] < threshold) return;
+  const requestId = requestContext.getStore()?.requestId;
+  if (requestId && !(meta && typeof meta === "object" && meta.requestId)) meta = meta && typeof meta === "object" ? { requestId, ...meta } : meta ? { requestId, meta } : { requestId };
   const record = {
     ts: new Date().toISOString(),
     level,

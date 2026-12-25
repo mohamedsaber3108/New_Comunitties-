@@ -208,9 +208,10 @@ test("the toggle button closes an open picker (it does not reopen it)", async ({
 
 test("320 px: the picker in the post-page comment form fits the screen", async ({ browser }) => {
   const { ctx, page } = await memberInFeed(browser);
-  await fillRich(page.locator(".compose"), "Narrow picker check");
+  const text = `Narrow picker check ${Date.now()}`;
+  await fillRich(page.locator(".compose"), text);
   await page.getByRole("button", { name: "Publish" }).click();
-  const post = page.locator(".post-card", { hasText: "Narrow picker check" });
+  const post = page.locator(".post-card", { hasText: text });
   await expect(post).toBeVisible();
   await post.locator('.post-actions a[href^="/posts/"]').first().click();
   await page.waitForURL("**/posts/*");

@@ -88,6 +88,9 @@ const ERR = {
   invalid_ids: ["الاختيار غير صالح أو أكبر من 1000 مستخدم.", "The selection is not valid or is larger than 1000 users."],
   unknown_users: ["بعض المختارين لم يعودوا موجودين. حدّث الصفحة.", "Some selected users no longer exist. Reload the page."],
   step_up_unavailable: ["التأكيد بالرمز غير متاح الآن.", "Code confirmation is not available right now."],
+  name_taken: ["هذا الاسم مستخدم لفلتر آخر.", "Another saved filter already has this name."],
+  too_many_segments: ["وصلت إلى الحد الأقصى من الفلاتر المحفوظة (50). احذف فلترًا أولًا.", "The limit of 50 saved filters is reached. Delete one first."],
+  invalid_filters: ["الفلتر الحالي غير صالح للحفظ.", "The current filter cannot be saved."],
 };
 
 // Row problems in the CSV practice check.
@@ -144,23 +147,4 @@ export function maskEmail(e) {
   const [local, domain] = e.split("@");
   const dot = domain.lastIndexOf(".");
   return `${local.slice(0, 1)}***@${domain.slice(0, 1)}***${dot > 0 ? domain.slice(dot) : ""}`;
-}
-
-// Saved filter presets (spec item 6) live in this browser only. No server
-// endpoint exists for them yet.
-const PRESET_KEY = "usam-admin-user-presets";
-export function loadPresets() {
-  try {
-    const v = JSON.parse(window.localStorage.getItem(PRESET_KEY) || "[]");
-    return Array.isArray(v) ? v.filter((p) => p && typeof p.name === "string" && p.filters && typeof p.filters === "object").slice(0, 30) : [];
-  } catch {
-    return [];
-  }
-}
-export function savePresets(list) {
-  try {
-    window.localStorage.setItem(PRESET_KEY, JSON.stringify(list.slice(0, 30)));
-  } catch {
-    /* storage full or blocked: the presets simply are not kept */
-  }
 }

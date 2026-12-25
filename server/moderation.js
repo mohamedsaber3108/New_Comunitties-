@@ -18,12 +18,10 @@
 import { publish } from "./realtime.js";
 import { logger } from "./logger.js";
 import { track } from "./events.js";
+import { rowFields, rowTexts, textIn } from "./notification-texts.js";
 
 const RANK = { member: 0, moderator: 1, admin: 2, super_admin: 3 };
 
-// Notification.text is STRING(240); a long reason is cut there (the full
-// reason stays on the action and in GET /me/moderation).
-const fit = (s) => (s.length > 240 ? Array.from(s.slice(0, 239)).slice(0, -1).join("") + "…" : s);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The active restriction that blocks this action, or null.
@@ -64,8 +62,8 @@ export function registerModerationRoutes(app, deps) {
   // notice: it is always written in-app, whatever the member chose for other
   // kinds. The live push goes out only after the commit.
   const NOTICE_HREF = "/settings?tab=moderation";
-  async function noticeRow(UserId, text, transaction) {
-    return Notification.create({ UserId, kind: "moderation", text: fit(text), href: NOTICE_HREF }, { transaction });
+  async function noticeRow(UserId, note, transaction) {
+    return Notification.create({ UserId, kind: "moderation", ...rowFields(note), href: NOTICE_HREF }, { transaction });
   }
   // After the commit: the live push, and the email exactly as notify() sends
   // it (member chose email with digest off, account active). Neither can fail
@@ -73,12 +71,12 @@ export function registerModerationRoutes(app, deps) {
   async function pushNotice(n) {
     if (!n) return;
     try {
-      publish(n.UserId, "notification", { id: n.id, kind: n.kind, text: n.text, href: n.href, createdAt: n.createdAt });
+      publish(n.UserId, "notification", { id: n.id, kind: n.kind, text: n.text, ...rowTexts(n), href: n.href, createdAt: n.createdAt });
       const prefs = await NotificationPreference.findOne({ where: { UserId: n.UserId } });
       if (prefs?.email && prefs.digest === "off") {
-        const member = await User.findByPk(n.UserId, { attributes: ["email", "name", "isDeleted", "status"] });
+        const member = await User.findByPk(n.UserId, { attributes: ["email", "name", "isDeleted", "status", "language"] });
         if (member && !member.isDeleted && member.status === "active")
-          await enqueueEmail(member.email, "notification", { name: member.name, text: n.text, href: n.href });
+          await enqueueEmail(member.email, "notification", { name: member.name, text: textIn(n, member.language), lang: member.language, href: n.href });
       }
     } catch (err) {
       // The saved rows stand; log it like notify() does.
@@ -137,8 +135,7 @@ export function registerModerationRoutes(app, deps) {
       const days = req.body.days === null || req.body.days === undefined ? (kind === "mute" ? 7 : null) : Number(req.body.days);
       if (days !== null && (!Number.isInteger(days) || days < 1 || days > 365)) return fail(res, 400, "invalid_days");
       const endsAt = days === null ? null : new Date(Date.now() + days * 86400_000);
-      const where = community ? ` (${community.nameEn})` : "";
-      const text = `${kind === "ban" ? "You were banned" : "You were muted"}${where}${endsAt ? ` until ${endsAt.toISOString().slice(0, 10)}` : ""}. You can appeal in Settings. Reason: ${reason}`;
+      const note = { t: "restricted", kind, communityAr: community?.nameAr, communityEn: community?.nameEn, until: endsAt?.toISOString().slice(0, 10), reason };
       // Action, audit row and notice: one transaction.
       const [a, n] = await sequelize.transaction(async (transaction) => {
         const row = await ModerationAction.create(
@@ -147,7 +144,7 @@ export function registerModerationRoutes(app, deps) {
         );
         // The audit row carries the reason too, so the log reads on its own.
         await audit(req, `moderation_${kind}`, "user", target.id, `${scope}${community ? ":" + community.slug : ""} until:${endsAt ? endsAt.toISOString() : "no end"} reason:${reason}`, transaction);
-        return [row, await noticeRow(target.id, text, transaction)];
+        return [row, await noticeRow(target.id, note, transaction)];
       });
       await pushNotice(n);
       res.status(201).json({ item: view(a) });
@@ -203,7 +200,7 @@ export function registerModerationRoutes(app, deps) {
   // The lift audit row and notice, inside the caller transaction.
   async function liftRecords(req, a, note, transaction) {
     await audit(req, "moderation_lift", "user", a.UserId, `${a.kind}:${a.id} note:${note}`, transaction);
-    return noticeRow(a.UserId, `Your ${a.kind} was lifted. ${note}`, transaction);
+    return noticeRow(a.UserId, { t: "restriction_lifted", kind: a.kind, note }, transaction);
   }
 
   app.post("/api/v1/admin/moderation/:id/lift", auth, moderator, async (req, res, next) => {
@@ -283,8 +280,8 @@ export function registerModerationRoutes(app, deps) {
         await audit(req, "appeal_decide", "appeal", ap.id, `${decision} note:${note}`, transaction);
         if (decision === "lift" && (await liftRow(req, ap.ModerationAction, liftNote, transaction)))
           return liftRecords(req, ap.ModerationAction, liftNote, transaction);
-        if (decision === "lift") return noticeRow(ap.UserId, `Your appeal was accepted. ${note}`, transaction);
-        return noticeRow(ap.UserId, `Your appeal was reviewed and the ${kind} stays. ${note}`, transaction);
+        if (decision === "lift") return noticeRow(ap.UserId, { t: "appeal_accepted", note }, transaction);
+        return noticeRow(ap.UserId, { t: "appeal_refused", kind, note }, transaction);
       });
       if (notice === false) return fail(res, 409, "appeal_decided");
       ap.status = status;

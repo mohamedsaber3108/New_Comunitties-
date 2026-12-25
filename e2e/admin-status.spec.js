@@ -45,7 +45,7 @@ test("system status shows integrations as set or not, with env names, never valu
   const { ctx, page } = await admin(browser);
   await page.goto("/admin");
   await page.getByRole("navigation", { name: "Admin sections" }).getByRole("tab", { name: "System status", exact: true }).click();
-  const table = page.locator(".admin-status table");
+  const table = page.locator(".admin-status table").filter({ hasText: "MPGS_API_PASSWORD" });
   await expect(table).toBeVisible();
   const payments = table.getByRole("row", { name: /Card payments \(MPGS\)/ });
   await expect(payments.getByRole("cell").first()).toHaveText("Not set");
@@ -54,5 +54,25 @@ test("system status shows integrations as set or not, with env names, never valu
   // The e2e server sets MFA_ENCRYPTION_KEY; its value must never reach the page.
   await expect(page.locator("body")).not.toContainText("00112233445566778899aabbccddeeff");
   await expect(page.getByText(/No backup found on this server|Backup folder not found|Last backup:/)).toBeVisible();
+  await ctx.close();
+});
+
+test("system status shows request numbers, queue sizes and the CSP violations table", async ({ browser }) => {
+  const { ctx, page } = await admin(browser);
+  // A browser sends reports without a cookie or origin, as a plain POST.
+  const report = await page.request.post("/api/v1/csp-report", {
+    headers: { "Content-Type": "application/csp-report" },
+    data: JSON.stringify({ "csp-report": { "effective-directive": "script-src-elem", "blocked-uri": "https://evil.example/x.js?token=abc", "document-uri": "http://127.0.0.1/" } }),
+  });
+  expect(report.status()).toBe(204);
+  await page.goto("/admin?tab=status");
+  const metrics = page.getByTestId("status-metrics");
+  await expect(metrics).toBeVisible();
+  await expect(metrics.getByRole("row", { name: /Latency p95/ })).toContainText(/\d+ ms/);
+  await expect(metrics.getByRole("row", { name: /Background jobs failed/ })).toBeVisible();
+  const csp = page.getByTestId("status-csp");
+  await expect(csp.getByRole("row", { name: /script-src-elem.*evil\.example/ })).toBeVisible();
+  // Only the host is kept, never the path or query.
+  await expect(page.locator("body")).not.toContainText("token=abc");
   await ctx.close();
 });

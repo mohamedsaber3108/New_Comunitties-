@@ -36,6 +36,7 @@ import {
   Notification,
   Report,
   AuditLog,
+  AdminSegment,
   ContactRequest,
   Plan,
   Subscription,
@@ -83,7 +84,7 @@ import {
 import { searchTokens, MAX_QUERY_LENGTH } from "./search-text.js";
 import { searchWhere, rankRows, mergeResults, SEARCH_LIMIT, MIN_QUERY_LENGTH } from "./search.js";
 import { config, assertProductionConfig, mpgsConfigErrors } from "./config.js";
-import { logger } from "./logger.js";
+import { logger, runWithRequestId } from "./logger.js";
 import { sessionHint } from "./session-hint.js";
 import { registerOnboardingRoutes, onboardingState } from "./routes/onboarding.js";
 import { registerCommunityPageRoutes, rulesHash, canSeeCommunity } from "./routes/community-pages.js";
@@ -118,6 +119,8 @@ import {
   moderationLimiter,
   hubContentLimiter,
   appealLimiter,
+  cspReportLimiter,
+  communityCreateLimiter,
 } from "./ratelimit.js";
 import { registerIdentityRoutes } from "./identity.js";
 import { registerMfaRoutes, checkSecondFactor, hasStrongFactor } from "./mfa.js";
@@ -135,7 +138,7 @@ import { runNotificationDigests } from "./notifications.js";
 import { runEventReminders } from "./event-reminders.js";
 import { runHousekeeping } from "./housekeeping.js";
 import mpgs from "./mpgs.js";
-import { buildCsp } from "./csp.js";
+import { buildCsp, CSP_REPORT_PATH } from "./csp.js";
 import { registerMediaRoutes, destroyAssets } from "./media.js";
 import { registerAccountRoutes } from "./account.js";
 import { registerTagRoutes } from "./tags.js";
@@ -147,6 +150,9 @@ import { registerAdminOpsRoutes } from "./routes/admin-ops.js";
 import { pricingFlags, isListed, hasPrice } from "./plan-pricing.js";
 import { registerAdminGatewayRoutes } from "./routes/admin-gateway.js";
 import { registerStatusRoutes } from "./status.js";
+import { registerAdminSegmentRoutes } from "./routes/admin-segments.js";
+import { registerMemberCommunityRoutes } from "./routes/member-communities.js";
+import { recordRequest, registerCspReport } from "./telemetry.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
 import { notifyMentions } from "./mentions.js";
 import { registerReportBulkRoutes } from "./report-bulk.js";
@@ -163,8 +169,13 @@ import { registerPublicPageRoutes } from "./routes/public-pages.js";
 import { precompressedStatic, originalPath } from "./static-compress.js";
 import { makeIsFlagOn, evaluateFlag } from "./flags.js";
 import { registerAdminFlagRoutes } from "./routes/admin-flags.js";
+import { registerMentorshipRoutes, askState } from "./routes/mentorship.js";
+import { consume, perkAccess, requireFeature, sendDenied } from "./entitlements.js";
+import { openTerm } from "./terms.js";
+import { registerEntitlementRoutes } from "./routes/entitlements.js";
 import { registerSiteSettingRoutes } from "./routes/site-settings.js";
 import { setPwaHeaders } from "./pwa.js";
+import { render, rowFields, rowTexts } from "./notification-texts.js";
 import { migrateUp } from "./migrate.js";
 import { isAppRoute } from "../src/routePaths.js";
 
@@ -198,8 +209,10 @@ app.use((req, res, next) => {
   res.set("X-Request-Id", req.id);
   const started = process.hrtime.bigint();
   res.on("finish", () => {
-    if (!req.path.startsWith("/api/") || (config.isTest && !process.env.LOG_ACCESS)) return;
+    if (!req.path.startsWith("/api/")) return;
     const ms = Number(process.hrtime.bigint() - started) / 1e6;
+    recordRequest(ms, res.statusCode); // in-process metrics for the admin health page
+    if (config.isTest && !process.env.LOG_ACCESS) return;
     const level = res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info";
     logger[level]("http", {
       requestId: req.id,
@@ -211,11 +224,14 @@ app.use((req, res, next) => {
       ip: req.ip,
     });
   });
-  next();
+  runWithRequestId(req.id, next);
 });
 // The deployment runbook terminates TLS in a loopback Nginx proxy.
 // Trust only that local proxy so per-IP abuse limits see the originating client.
 app.set("trust proxy", "loopback");
+// CSP violation reports come from the browser with their own content types and
+// a tiny body limit, so this route is registered BEFORE the general parser.
+registerCspReport(app, { express, limiter: cspReportLimiter });
 // Body parsing: a tight 80kb limit everywhere, and a larger limit ONLY for the
 // avatar upload path (a base64 image is ~1.37x its raw size). Express parsers
 // run in registration order, so the size policy must be chosen here, up front:
@@ -291,6 +307,7 @@ app.use((req, res, next) => {
   res.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
   res.set("Cross-Origin-Opener-Policy", "same-origin");
   res.set("Content-Security-Policy", CSP);
+  res.set("Reporting-Endpoints", `csp-endpoint="${CSP_REPORT_PATH}"`);
   if (config.isProduction)
     res.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   // API responses are per-user; never let a shared cache store them.
@@ -570,29 +587,6 @@ const requireVerified = (req, res, next) => {
   if (req.user.emailVerified) return next();
   return fail(res, 403, "email_verification_required");
 };
-async function paidAccess(UserId) {
-  const subscription = await Subscription.findOne({
-    where: {
-      UserId,
-      // "active" is only ever used for paid plans (free plans are "free").
-      // It is NOT keyed on the amount charged: a 100%-off coupon makes that 0
-      // while the member is still entitled to the paid plan.
-      status: "active",
-      // Entitlement ends with the paid term even if the expiry job hasn't
-      // flipped the status yet.
-      [Op.or]: [{ endsAt: null }, { endsAt: { [Op.gt]: new Date() } }],
-    },
-    include: [Plan],
-    order: [["createdAt", "DESC"]],
-  });
-  return {
-    eligible: !!subscription,
-    plan: subscription?.Plan
-      ? { code: subscription.Plan.code, nameAr: subscription.Plan.nameAr, nameEn: subscription.Plan.nameEn }
-      : null,
-    reason: subscription ? null : "paid_membership_required",
-  };
-}
 // Creates the in-app notification and honors the member's preferences:
 //   inApp=false  -> no in-app row
 //   kinds=[...]  -> optional allow-list (empty list = everything)
@@ -600,17 +594,22 @@ async function paidAccess(UserId) {
 //   email=true & digest!=off -> batched into the periodic digest instead
 // Notification delivery must never break the business action that triggered
 // it, so failures are logged and swallowed.
-async function notify(UserId, kind, text, href) {
+// `note` is { t: template, ...values } (server/notification-texts.js), or a
+// plain string for words a person wrote.
+async function notify(UserId, kind, note, href) {
   try {
+    const { text, data, ar, en } = render(note);
     const prefs = await NotificationPreference.findOne({ where: { UserId } });
     const allow = prefs ? JSON.parse(prefs.kinds || "[]") : [];
     if (allow.length && !allow.includes(kind)) return;
     if (!prefs || prefs.inApp !== false) {
-      const n = await Notification.create({ UserId, kind, text, href });
+      const n = await Notification.create({ UserId, kind, text, data, href });
       publish(UserId, "notification", {
         id: n.id,
         kind,
         text,
+        textAr: ar,
+        textEn: en,
         href,
         createdAt: n.createdAt,
       });
@@ -619,12 +618,13 @@ async function notify(UserId, kind, text, href) {
     await queuePush(UserId, kind, href).catch((err) => logger.warn("push.queue_failed", { UserId, error: String(err) }));
     if (prefs?.email && prefs.digest === "off") {
       const member = await User.findByPk(UserId, {
-        attributes: ["email", "name", "isDeleted", "status"],
+        attributes: ["email", "name", "isDeleted", "status", "language"],
       });
       if (member && !member.isDeleted && member.status === "active")
         await enqueueEmail(member.email, "notification", {
           name: member.name,
-          text,
+          text: member.language === "en" ? en : ar,
+          lang: member.language,
           href: typeof href === "string" && href.startsWith("/") ? href : "/notifications",
         });
     }
@@ -746,6 +746,7 @@ const safePost = (p, viewer, stats, poll) => ({
   bodyRich: parseRich(p.bodyRich),
   createdAt: p.createdAt,
   updatedAt: p.updatedAt,
+  editedAt: p.editedAt || null,
   author: p.User && {
     id: p.User.id,
     name: p.User.name,
@@ -1164,19 +1165,18 @@ app.post("/api/v1/subscriptions", auth, requireVerified, async (req, res, next) 
         if (!q.ok || q.finalEgp !== 0) throw Object.assign(new Error(q.error || "coupon_changed"), { status: 409 });
         await Subscription.update(
           { status: "canceled", canceledAt: new Date() },
-          { where: { UserId: req.user.id, status: { [Op.in]: ["free", "active", "pending_payment"] } }, transaction: t },
+          { where: { UserId: req.user.id, status: { [Op.in]: ["free", "pending_payment"] } }, transaction: t },
         );
-        const endsAt = new Date();
-        endsAt.setMonth(endsAt.getMonth() + (cycle === "yearly" ? 12 : 1));
+        const term = await openTerm({ userId: req.user.id, planId: plan.id, cycle }, t);
         const subscription = await Subscription.create(
-          { UserId: req.user.id, PlanId: plan.id, billingCycle: cycle, status: "active", amountEgp: 0, provider: "coupon", startsAt: new Date(), endsAt },
+          { UserId: req.user.id, PlanId: plan.id, billingCycle: cycle, amountEgp: 0, provider: "coupon", ...term },
           { transaction: t },
         );
         await reserveCoupon(couponModels, q, { user: req.user, target: couponTarget, subscriptionId: subscription.id, redeemed: true }, t);
         return { subscription, code: q.coupon.code };
       });
       await audit(req, "activate_subscription_with_coupon", "subscription", out.subscription.id, `${plan.code}:${cycle}:${out.code}`);
-      await notify(req.user.id, "subscription_active", "Your USAM membership is active", "/billing");
+      await notify(req.user.id, "subscription_active", { t: "membership_active" }, "/billing");
       return res.status(201).json({
         subscriptionId: out.subscription.id,
         status: "active",
@@ -1186,6 +1186,21 @@ app.post("/api/v1/subscriptions", auth, requireVerified, async (req, res, next) 
       });
     }
     if (listAmount === 0) {
+      // A paid term that is still running is kept to its end: choosing Free
+      // only stops the renewal (same as DELETE /subscriptions/current).
+      const running = await Subscription.findAll({
+        where: { UserId: req.user.id, status: "active", endsAt: { [Op.gt]: new Date() } },
+        include: [Plan],
+        order: [["endsAt", "DESC"]],
+      });
+      if (running.length) {
+        await Subscription.update(
+          { canceledAt: new Date() },
+          { where: { id: { [Op.in]: running.map((s) => s.id) }, canceledAt: null } },
+        );
+        await audit(req, "cancel_subscription_at_period_end", "subscription", running[0].id);
+        return res.json({ subscriptionId: running[0].id, status: "active", cancelsAt: running[0].endsAt, plan: publicPlan(running[0].Plan) });
+      }
       await Subscription.update(
         { status: "canceled", canceledAt: new Date() },
         {
@@ -1388,7 +1403,7 @@ app.get("/api/v1/perks", async (req, res, next) => {
         ],
       }),
       req.user
-        ? paidAccess(req.user.id)
+        ? perkAccess(req.user)
         : Promise.resolve({
             eligible: false,
             plan: null,
@@ -1415,6 +1430,33 @@ app.get("/api/v1/perks", async (req, res, next) => {
     next(e);
   }
 });
+// Offers I claimed, with their codes. An offer that was closed since stays listed.
+app.get("/api/v1/my-perks", auth, async (req, res, next) => {
+  try {
+    const rows = await Claim.findAll({
+      where: { UserId: req.user.id },
+      include: [{ model: Offer, required: true }],
+      order: [["createdAt", "DESC"]],
+      limit: 100,
+    });
+    res.set("Cache-Control", "private, no-store");
+    res.json({
+      items: rows.map((c) => ({
+        id: c.id,
+        offerId: c.OfferId,
+        title: c.Offer.title,
+        code: c.Offer.code || null,
+        claimId: c.claimCode,
+        terms: c.Offer.terms || "",
+        claimedAt: c.createdAt,
+        expiresAt: c.Offer.expiresAt || null,
+        expired: !!c.Offer.expiresAt && new Date(c.Offer.expiresAt) < new Date(),
+      })),
+    });
+  } catch (e) {
+    next(e);
+  }
+});
 app.get("/api/v1/my-perk-applications", auth, async (req, res, next) => {
   try {
     res.json({
@@ -1430,8 +1472,8 @@ app.get("/api/v1/my-perk-applications", auth, async (req, res, next) => {
 });
 app.post("/api/v1/perks/:id/apply", auth, requireVerified, async (req, res, next) => {
   try {
-    const access = await paidAccess(req.user.id);
-    if (!access.eligible) return fail(res, 403, "paid_membership_required");
+    const access = await perkAccess(req.user);
+    if (!access.eligible) return fail(res, 403, access.reason);
     const perk = await Perk.findOne({
       where: {
         id: req.params.id,
@@ -1454,7 +1496,7 @@ app.post("/api/v1/perks/:id/apply", auth, requireVerified, async (req, res, next
     await notify(
       req.user.id,
       "perk_application",
-      `Your ${perk.provider} perk application was received`,
+      { t: "perk_received", provider: perk.provider },
       "/perks",
     );
     await audit(req, "apply_perk", "perk_application", item.id, perk.slug);
@@ -1879,6 +1921,7 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
       // New-member review: a member's posts in their first days wait for a
       // moderator (hidden + a report in the queue). Staff are never held.
       const held = needsNewMemberReview(req.user);
+      await consume(req.user, "posts.monthly", t);
       const post = await Post.create(
         {
           UserId: req.user.id,
@@ -1916,6 +1959,7 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
     }).catch((err) => logger.warn("mentions.failed", { error: String(err) }));
     res.status(201).json({ id: p.id, ...(p.status === "hidden" || p.status === "held" ? { pendingReview: true } : {}) });
   } catch (e) {
+    if (sendDenied(res, e)) return;
     next(e);
   }
 });
@@ -1935,6 +1979,7 @@ app.patch("/api/v1/posts/:id", auth, async (req, res, next) => {
     await p.update({
       body,
       bodyRich: rich.bodyRich,
+      ...(body !== p.body || (rich.bodyRich || null) !== (p.bodyRich || null) ? { editedAt: new Date() } : {}),
       ...(ruleHit ? { flaggedRuleId: ruleHit.rule.id } : {}),
       ...(ruleHit?.action === "hold" && p.status === "published" ? { status: "held" } : {}),
     });
@@ -2052,14 +2097,14 @@ app.post("/api/v1/posts/:id/comments", auth, requireVerified, async (req, res, n
     // not get a second "commented" alert when they are the same person.
     const skip = [p.UserId];
     if (target && target.UserId !== req.user.id) {
-      await notify(target.UserId, "comment", `${req.user.name} replied to your comment`, `/posts/${p.id}`);
+      await notify(target.UserId, "comment", { t: "reply", name: req.user.name }, `/posts/${p.id}`);
       skip.push(target.UserId);
     }
     if (p.UserId !== req.user.id && !(target && target.UserId === p.UserId))
       await notify(
         p.UserId,
         "comment",
-        `${req.user.name} commented on your post`,
+        { t: "comment", name: req.user.name },
         `/posts/${p.id}`,
       );
     track("comment_create", req.user, { postId: p.id });
@@ -2073,6 +2118,33 @@ app.post("/api/v1/posts/:id/comments", auth, requireVerified, async (req, res, n
       skipIds: skip, // already alerted above
     }).catch((err) => logger.warn("mentions.failed", { error: String(err) }));
     res.status(201).json({ id: c.id, parentCommentId, depth });
+  } catch (e) {
+    next(e);
+  }
+});
+// The author edits their own comment: same rules as editing a post.
+app.patch("/api/v1/posts/:id/comments/:commentId", auth, async (req, res, next) => {
+  try {
+    if (!UUID_RE.test(req.params.id) || !UUID_RE.test(req.params.commentId)) return fail(res, 404, "not_found");
+    const c = await Comment.findOne({ where: { id: req.params.commentId, PostId: req.params.id, status: "published" } });
+    const p = c && (await Post.findOne({ where: { id: c.PostId, status: "published" }, attributes: ["id", "CommunityId"] }));
+    if (!p) return fail(res, 404, "not_found");
+    if (c.UserId !== req.user.id) return fail(res, 403, "forbidden");
+    const rich = bodyFromRequest(req, 800);
+    if (rich.error) return fail(res, 400, rich.error);
+    if (!rich.body) return fail(res, 400, "invalid_comment");
+    const held = await restriction(ModerationAction, Op, req.user.id, { kinds: ["mute", "ban"], communityId: p.CommunityId });
+    if (held) return res.status(403).json(restrictedBody(held));
+    const ruleHit = hasRole(req.user, "moderator") ? null : await checkContent(ContentRule, rich.body);
+    const changed = rich.body !== c.body || (rich.bodyRich || null) !== (c.bodyRich || null);
+    await c.update({
+      body: rich.body,
+      bodyRich: rich.bodyRich,
+      ...(changed ? { editedAt: new Date() } : {}),
+      ...(ruleHit ? { flaggedRuleId: ruleHit.rule.id } : {}),
+      ...(ruleHit?.action === "hold" ? { status: "held" } : {}),
+    });
+    res.json({ ok: true, editedAt: c.editedAt, ...(ruleHit?.action === "hold" ? { pendingReview: true } : {}) });
   } catch (e) {
     next(e);
   }
@@ -2326,7 +2398,7 @@ async function registerPaid(req, res, next) {
         eventId: outcome.event.id,
         ticketCode: outcome.registration.ticketCode,
       });
-      await notify(req.user.id, "event_ticket", `Your ticket for ${outcome.event.title} is confirmed`, `/events/${outcome.event.id}`);
+      await notify(req.user.id, "event_ticket", { t: "event_ticket", title: outcome.event.title }, `/events/${outcome.event.id}`);
       return res.json({ status: "registered", amountEgp: 0 });
     }
     if (outcome.status === "registered") return res.json({ status: "registered" });
@@ -2452,7 +2524,7 @@ app.delete("/api/v1/events/:id/register", auth, async (req, res, next) => {
             {
               UserId: next.UserId,
               kind: "event_waitlist",
-              text: "A place is now available for your event",
+              ...rowFields({ t: "event_place" }),
               href: `/events/${event.id}`,
             },
             { transaction: t },
@@ -2543,113 +2615,6 @@ app.post("/api/v1/organizations", auth, requireVerified, async (req, res, next) 
     next(e);
   }
 });
-app.get("/api/v1/mentors", async (req, res, next) => {
-  try {
-    const rows = await Mentor.findAll({
-      where: { published: true },
-      include: [
-        {
-          model: User,
-          attributes: ["id", "name", "username", "bio", "location"],
-        },
-      ],
-    });
-    res.json({ items: rows });
-  } catch (e) {
-    next(e);
-  }
-});
-app.post("/api/v1/mentors/:id/request", auth, requireVerified, async (req, res, next) => {
-  try {
-    const mentor = await Mentor.findOne({
-      where: { id: req.params.id, published: true },
-    });
-    if (!mentor || mentor.UserId === req.user.id)
-      return fail(res, 404, "not_found");
-    const message = clean(req.body.message, 1000);
-    if (message.length < 10) return fail(res, 400, "invalid_message");
-    // Prevent duplicate outstanding requests from the same member.
-    const prior = await MentorRequest.findOne({
-      where: { MentorId: mentor.id, UserId: req.user.id },
-    });
-    if (prior) return fail(res, 409, "request_exists");
-    const r = await MentorRequest.create({
-      MentorId: mentor.id,
-      UserId: req.user.id,
-      message,
-    });
-    await notify(
-      mentor.UserId,
-      "mentor_request",
-      `${req.user.name} requested mentorship`,
-      "/mentorship",
-    );
-    res.status(201).json({ id: r.id, status: r.status });
-  } catch (e) {
-    next(e);
-  }
-});
-app.post("/api/v1/mentors", auth, requireVerified, async (req, res, next) => {
-  try {
-    const expertise = clean(req.body.expertise, 160),
-      availability = clean(req.body.availability, 160);
-    if (expertise.length < 3) return fail(res, 400, "invalid_expertise");
-    const [m] = await Mentor.findOrCreate({
-      where: { UserId: req.user.id },
-      defaults: { expertise, availability, published: false },
-    });
-    await m.update({ expertise, availability, published: false });
-    res.json({ id: m.id, status: "pending_review" });
-  } catch (e) {
-    next(e);
-  }
-});
-app.get("/api/v1/mentorship", auth, async (req, res, next) => {
-  try {
-    const own = await Mentor.findOne({ where: { UserId: req.user.id } });
-    const [sent, incoming] = await Promise.all([
-      MentorRequest.findAll({
-        where: { UserId: req.user.id },
-        include: [
-          {
-            model: Mentor,
-            include: [{ model: User, attributes: ["name", "username"] }],
-          },
-        ],
-        order: [["createdAt", "DESC"]],
-      }),
-      own
-        ? MentorRequest.findAll({
-            where: { MentorId: own.id },
-            include: [{ model: User, attributes: ["name", "username"] }],
-            order: [["createdAt", "DESC"]],
-          })
-        : [],
-    ]);
-    res.json({ mentor: own, sent, incoming });
-  } catch (e) {
-    next(e);
-  }
-});
-app.patch("/api/v1/mentorship/:id", auth, async (req, res, next) => {
-  try {
-    const r = await MentorRequest.findByPk(req.params.id, { include: Mentor });
-    if (!r) return fail(res, 404, "not_found");
-    if (r.Mentor.UserId !== req.user.id) return fail(res, 403, "forbidden");
-    if (!["accepted", "declined"].includes(req.body.status))
-      return fail(res, 400, "invalid_status");
-    await r.update({ status: req.body.status });
-    await notify(
-      r.UserId,
-      "mentor_response",
-      `Your mentorship request was ${r.status}`,
-      "/mentorship",
-    );
-    res.json({ status: r.status });
-  } catch (e) {
-    next(e);
-  }
-});
 async function blocked(a, b) {
   return !!(await Block.findOne({
     where: {
@@ -2732,7 +2697,7 @@ app.put("/api/v1/members/:id/follow", auth, requireVerified, async (req, res, ne
       await notify(
         target.id,
         "follow",
-        `${req.user.name} followed your profile`,
+        { t: "follow", name: req.user.name },
         `/members/${req.user.username}`,
       );
     res.json({ following: true });
@@ -2855,36 +2820,6 @@ app.get("/api/v1/my-submissions", auth, async (req, res, next) => {
     next(e);
   }
 });
-app.get("/api/v1/admin/mentors", auth, admin, async (req, res, next) => {
-  try {
-    res.json({
-      items: await Mentor.findAll({
-        where: { published: false },
-        include: [{ model: User, attributes: ["name", "username"] }],
-      }),
-    });
-  } catch (e) {
-    next(e);
-  }
-});
-app.patch("/api/v1/admin/mentors/:id", auth, admin, async (req, res, next) => {
-  try {
-    const m = await Mentor.findByPk(req.params.id);
-    if (!m) return fail(res, 404, "not_found");
-    if (req.body.published !== true) return fail(res, 400, "invalid_status");
-    await m.update({ published: true });
-    await audit(req, "approve_mentor", "mentor", m.id);
-    await notify(
-      m.UserId,
-      "mentor_review",
-      "Your mentor profile is now published",
-      "/mentorship",
-    );
-    res.json({ ok: true });
-  } catch (e) {
-    next(e);
-  }
-});
 app.post("/api/v1/admin/challenges", auth, admin, async (req, res, next) => {
   try {
     const title = clean(req.body.title, 160),
@@ -2946,7 +2881,7 @@ app.patch(
       await notify(
         s.UserId,
         "submission_review",
-        "Your challenge submission was reviewed",
+        { t: "submission_reviewed" },
         "/my-submissions",
       );
       res.json({ ok: true });
@@ -2974,16 +2909,14 @@ app.get("/api/v1/members/:username", async (req, res, next) => {
     });
     let mentor = null;
     if (mentorProfile) {
-      const requested =
-        req.user &&
-        !!(await MentorRequest.findOne({
-          where: { MentorId: mentorProfile.id, UserId: req.user.id },
-        }));
+      const last = req.user
+        ? await MentorRequest.findOne({ where: { MentorId: mentorProfile.id, UserId: req.user.id }, order: [["createdAt", "DESC"]] })
+        : null;
       mentor = {
         id: mentorProfile.id,
         expertise: mentorProfile.expertise,
         availability: mentorProfile.availability,
-        requested: !!requested,
+        requested: !askState(last).can,
       };
     }
     // Referral badge: the count is public only when the member has at least one rewarded invite.
@@ -3160,7 +3093,10 @@ app.get("/api/v1/notifications", auth, async (req, res, next) => {
       Notification.count({ where: { UserId: req.user.id, readAt: null } }),
     ]);
     const hasMore = rows.length > PAGE;
-    const items = rows.slice(0, PAGE);
+    const items = rows.slice(0, PAGE).map((n) => {
+      const { data: _data, ...row } = n.toJSON();
+      return { ...row, ...rowTexts(n) };
+    });
     res.json({
       items,
       unreadCount,
@@ -3465,6 +3401,7 @@ app.post(
         }))
       )
         return fail(res, 403, "join_community_first");
+      await requireFeature(req.user, "rooms.curated_apply");
       const [item, created] = await RoomApplication.findOrCreate({
         where: { RoomId: room.id, UserId: req.user.id },
         defaults: { motivation, status: "pending" },
@@ -3485,6 +3422,7 @@ app.post(
         .status(created ? 201 : 200)
         .json({ id: item.id, status: item.status });
     } catch (e) {
+      if (sendDenied(res, e)) return;
       next(e);
     }
   },
@@ -3716,7 +3654,7 @@ app.post("/api/v1/organizations/:id/team", auth, requireVerified, async (req, re
     await notify(
       member.id,
       "organization_team",
-      `You were added to ${org.name}`,
+      { t: "org_added", name: org.name },
       "/participation",
     );
     await audit(
@@ -3768,7 +3706,7 @@ app.patch(
         item.UserId,
       );
       if (!self)
-        await notify(item.UserId, "organization_team", `You were removed from ${org.name}`, "/participation");
+        await notify(item.UserId, "organization_team", { t: "org_removed", name: org.name }, "/participation");
       res.json({ ok: true });
     } catch (e) {
       next(e);
@@ -3913,7 +3851,7 @@ app.patch(
       await notify(
         item.UserId,
         "group_review",
-        `Your group request was ${item.status}`,
+        { t: "group_status", status: item.status },
         "/participation",
       );
       await audit(
@@ -4001,7 +3939,7 @@ app.patch(
       await notify(
         item.UserId,
         "room_review",
-        `Your room application was ${item.status}`,
+        { t: "room_status", status: item.status },
         "/participation",
       );
       await audit(
@@ -4062,7 +4000,7 @@ app.patch(
       await notify(
         item.UserId,
         "partnership_review",
-        `Partnership status: ${item.status}`,
+        { t: "partnership_status", status: item.status },
         "/participation",
       );
       await audit(
@@ -4204,7 +4142,7 @@ app.patch("/api/v1/admin/events/:id", auth, admin, async (req, res, next) => {
         where: { EventId: e.id, status: { [Op.in]: ["registered", "waitlisted", "pending_payment"] } },
       });
       for (const r of regs) {
-        await notify(r.UserId, "event_cancelled", `${e.title} was cancelled`, `/events/${e.id}`);
+        await notify(r.UserId, "event_cancelled", { t: "event_cancelled", title: e.title }, `/events/${e.id}`);
       }
       if (e.priceType === "paid") {
         const attempts = await PaymentAttempt.findAll({
@@ -4397,7 +4335,7 @@ app.patch(
       await notify(
         item.UserId,
         "perk_review",
-        `${item.Perk?.provider || "Perk"} application: ${status}`,
+        { t: "perk_status", provider: item.Perk?.provider || "", status },
         "/perks",
       );
       await audit(req, "review_perk_application", "perk_application", item.id, status);
@@ -4558,7 +4496,7 @@ app.patch(
       await notify(
         o.OwnerId,
         "organization_review",
-        `Organization ${o.name}: ${o.status}`,
+        { t: "org_status", name: o.name, status: o.status },
         "/organizations",
       );
       res.json({ ok: true });
@@ -4680,7 +4618,6 @@ const routeDeps = {
   denyStaff,
   notify,
   authLimit,
-  paidAccess,
   publicUser,
   publicPlan,
   bcrypt,
@@ -4721,11 +4658,13 @@ registerEventRoutes(app, routeDeps);
 const cmsDeps = { ...routeDeps, CmsProgram, CmsRoom, CmsPartner, Offer, Claim, Perk, PerkApplication, moderationLimiter };
 registerAdminCmsRoutes(app, cmsDeps);
 registerPublicPageRoutes(app, cmsDeps);
+registerEntitlementRoutes(app, { auth, admin });
+registerMentorshipRoutes(app, { ...routeDeps, sequelize, auth, admin, requireVerified, fail, clean, audit, notify, blocked, publish, User, Mentor, MentorRequest, Conversation, Message });
 registerSeoRoutes(app, cmsDeps);
 registerAdminFlagRoutes(app, routeDeps);
 registerSiteSettingRoutes(app, { ...routeDeps, superAdmin });
 registerOnboardingRoutes(app, routeDeps);
-// Round 8 (P1 features, migration 0033).
+// Round 8 (P1 features, migration 0038).
 registerHashtagRoutes(app, { ...routeDeps, Post, Community, Membership, PostHashtag, RecentSearch, Event, getPosts });
 registerLinkPreviewRoutes(app, { ...routeDeps, FeatureFlag, LinkPreview });
 registerCommunityModRoutes(app, { ...routeDeps, canModerateIn, CommunityRole, Community, Post, Report });
@@ -4733,6 +4672,8 @@ registerP1MemberRoutes(app, { ...routeDeps, UserPref, Membership, Post, Plan, Su
 registerDigestRoutes(app, { ...routeDeps, UserPref, Membership, Post, Reaction, Event, FeatureFlag, config });
 registerCommunityPageRoutes(app, routeDeps);
 registerStatusPageRoutes(app, routeDeps);
+registerAdminSegmentRoutes(app, { ...routeDeps, AdminSegment });
+registerMemberCommunityRoutes(app, { ...routeDeps, Membership, CommunityRole, ContentRule, communityCreateLimiter });
 
 app.use("/api", (req, res) => fail(res, 404, "not_found"));
 const dist = path.resolve(
@@ -4789,7 +4730,7 @@ app.use((err, req, res, next) => {
       error: err.name === "SequelizeUniqueConstraintError" ? "already_exists" : "invalid_request",
     });
   }
-  if (!err.status) logger.error("api.unhandled_error", { path: req.path, error: String(err && err.stack ? err.stack : err) });
+  if (!err.status) logger.error("api.unhandled_error", { requestId: req.id, method: req.method, path: req.path, error: String(err && err.stack ? err.stack : err) });
   res
     .status(err.status || 500)
     .json({ error: err.status ? err.message : "internal_error" });

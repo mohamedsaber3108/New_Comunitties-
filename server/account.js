@@ -211,6 +211,14 @@ export function registerAccountRoutes(app, deps) {
           ...(to ? { [Op.lt]: new Date(to.getTime() + 86400000) } : {}),
         };
       }
+      // Activity (saved segments): last sign-in within or not within N days.
+      const ACTIVITY = { active_7d: [7, true], active_30d: [30, true], inactive_30d: [30, false], inactive_90d: [90, false] };
+      const act = ACTIVITY[req.query.activity];
+      if (act) {
+        const since = new Date(Date.now() - act[0] * 86400000);
+        const rule = act[1] ? { lastLoginAt: { [Op.gte]: since } } : { [Op.or]: [{ lastLoginAt: null }, { lastLoginAt: { [Op.lt]: since } }] };
+        where[Op.and] = [...(where[Op.and] || []), rule];
+      }
       const { rows, count } = await User.findAndCountAll({
         where,
         order: [["createdAt", "DESC"]],

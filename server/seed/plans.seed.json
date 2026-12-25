@@ -1,0 +1,54 @@
+{
+  "note": "First seed only. After that the database is the source. Owner prices from the USAM pricing files. EGP includes 14% tax; USD excludes tax.",
+  "plans": [
+    {
+      "code": "free", "audience": "individual", "public": true, "active": true, "featured": false,
+      "nameAr": "مجاني", "nameEn": "Free",
+      "descriptionAr": "ادخل المجتمعات الأربع، اقرأ وعلّق، وابدأ أول تواصل. بدون بطاقة.",
+      "descriptionEn": "Enter all four communities, read, comment and make first contacts. No card needed.",
+      "prices": [],
+      "features": [
+        { "key": "rooms.access", "enabled": true },
+        { "key": "social.read_comment_save", "enabled": true },
+        { "key": "events.open", "enabled": true },
+        { "key": "posts.monthly", "enabled": true, "limit": 3 },
+        { "key": "contacts.monthly", "enabled": true, "limit": 5 }
+      ]
+    },
+    {
+      "code": "pro", "audience": "individual", "public": true, "active": true, "featured": true,
+      "nameAr": "برو", "nameEn": "Pro",
+      "descriptionAr": "كل حاجة مفتوحة في باقة واحدة: اعرض شغلك، قُد مجموعة، وادخل البرامج والغرف الصغيرة.",
+      "descriptionEn": "Everything open in one plan: show your work, lead a group, and join programmes and small rooms.",
+      "prices": [
+        { "cycle": "monthly", "currency": "USD", "amountMinor": 199, "kind": "base" },
+        { "cycle": "yearly", "currency": "USD", "amountMinor": 1990, "kind": "base" },
+        { "cycle": "monthly", "currency": "EGP", "amountMinor": 9900, "kind": "own" },
+        { "cycle": "yearly", "currency": "EGP", "amountMinor": 99000, "kind": "own" }
+      ],
+      "features": [
+        { "key": "rooms.access", "enabled": true },
+        { "key": "social.read_comment_save", "enabled": true },
+        { "key": "events.open", "enabled": true },
+        { "key": "posts.monthly", "enabled": true, "limit": null },
+        { "key": "contacts.monthly", "enabled": true, "limit": null },
+        { "key": "events.online_all", "enabled": true },
+        { "key": "events.priority", "enabled": true },
+        { "key": "groups.lead", "enabled": true, "limit": 1 },
+        { "key": "portfolio.publish", "enabled": true },
+        { "key": "opensource.publish", "enabled": true },
+        { "key": "matching.suggestions", "enabled": true },
+        { "key": "programs.apply", "enabled": true },
+        { "key": "rooms.curated_apply", "enabled": true },
+        { "key": "library.pro", "enabled": true },
+        { "key": "profile.pro_badge", "enabled": true },
+        { "key": "profile.ai", "enabled": true, "limit": 20 },
+        { "key": "perks.access", "enabled": true, "cycleCondition": "yearly" }
+      ]
+    }
+  ],
+  "existingPlans": {
+    "plus": "archive; active subscribers get the Pro feature set until endsAt",
+    "organization": "hide from the public list; change nothing else"
+  }
+}

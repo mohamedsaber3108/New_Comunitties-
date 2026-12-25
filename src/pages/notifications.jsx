@@ -6,6 +6,7 @@ import { Link } from "react-router-dom";
 import { useText, useApp, api } from "../core.jsx";
 import { useData, AppHeading, Loadable, Empty } from "./common.jsx";
 import { usePullToRefresh, PullIndicator, RefreshButton } from "../pullRefresh.jsx";
+import { dateTime } from "../dates.js";
 
 export function Notifications() {
   const [t, L] = useText();
@@ -77,8 +78,8 @@ export function Notifications() {
                     <Bell size={19} />
                   </span>
                   <span>
-                    <strong dir="auto">{n.text}</strong>
-                    <small>{new Date(n.createdAt).toLocaleString()}</small>
+                    <strong dir="auto">{L(n.textAr || n.text, n.textEn || n.text)}</strong>
+                    <small>{dateTime(n.createdAt, L)}</small>
                   </span>
                   <ArrowUpLeft size={18} />
                 </Link>

@@ -877,6 +877,15 @@ export default async function previewApi(endpoint, options = {}) {
     }
     return { item: previewEventView(event, state) };
   }
+  if (path === "/my-perks") {
+    if (!state.user) fail("sign_in_required");
+    return {
+      items: state.claims.map((c) => {
+        const o = seedOffers.find((x) => x.id === c.OfferId) || {};
+        return { id: c.id, offerId: c.OfferId, title: o.title, code: o.code || null, claimId: c.id.slice(0, 8).toUpperCase(), terms: o.terms || "", claimedAt: c.createdAt, expiresAt: o.expiresAt || null, expired: false };
+      }),
+    };
+  }
   if (path === "/offers") return { items: seedOffers };
   const offerMatch = path.match(/^\/offers\/([^/]+)\/claim$/);
   if (offerMatch && method === "POST") {

@@ -1,4 +1,4 @@
-// Weekly digest (round 8, P1 item 3; migration 0033).
+// Weekly digest (round 8, P1 item 3; migration 0038).
 //   buildDigest         pure-ish content generator for one member (top posts, upcoming events, new members)
 //   sendWeeklyDigests   the scheduled job; does NOTHING unless BOTH switches are on:
 //                       feature flag digest.weekly (default OFF) AND BROADCAST_EMAIL_ENABLED=true

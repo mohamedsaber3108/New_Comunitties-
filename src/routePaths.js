@@ -23,6 +23,7 @@ export const ROUTE_PATHS = [
   "/dashboard",
   "/events",
   "/events/:id",
+  "/events/:id/ticket",
   "/explore",
   "/faq",
   "/feed",

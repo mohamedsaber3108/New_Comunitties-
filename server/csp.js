@@ -8,6 +8,8 @@
 // -------------------------------------------------------------------------
 import { gatewayOrigin } from "./mpgs.js";
 
+export const CSP_REPORT_PATH = "/api/v1/csp-report";
+
 export function buildCsp(mpgsConfig, production) {
   const origin = gatewayOrigin(mpgsConfig, production);
   const gw = origin ? ` ${origin}` : "";
@@ -31,5 +33,9 @@ export function buildCsp(mpgsConfig, production) {
     "base-uri 'self'",
     "form-action 'self'",
     "frame-ancestors 'none'",
+    // Violation reports (server/telemetry.js). report-uri is the widely
+    // supported form; report-to names the endpoint sent in Reporting-Endpoints.
+    `report-uri ${CSP_REPORT_PATH}`,
+    "report-to csp-endpoint",
   ].join("; ");
 }

@@ -6,6 +6,7 @@ import { ArrowUpLeft, BadgeCheck, Info, CreditCard } from "lucide-react";
 import { useApp, useText, api } from "../core.jsx";
 import { LottieStage } from "../motion/LottieStage.jsx";
 import { useData, couponErrorText, Loadable, AppHeading, formatEgp, CouponField, Empty } from "./common.jsx";
+import { day, dateTime } from "../dates.js";
 
 export function CheckoutPage() {
   const { planCode } = useParams(),
@@ -61,6 +62,17 @@ export function CheckoutPage() {
           ...(coupon ? { couponCode: coupon.code } : {}),
         }),
       });
+      if (result.cancelsAt) {
+        // Free was chosen while a paid term runs: the term is kept to its end.
+        setToast(
+          L(
+            `ستبقى عضويتك فعّالة حتى ${day(result.cancelsAt, L)}`,
+            `Your membership stays active until ${day(result.cancelsAt, L)}`,
+          ),
+        );
+        navigate("/billing", { replace: true });
+        return;
+      }
       if (result.status === "active") {
         // A 100% promo code: active immediately, nothing to pay.
         setToast(L("تم تفعيل عضويتك", "Your membership is active"));
@@ -508,8 +520,8 @@ export function BillingPage() {
       setToast(
         r.cancelsAt
           ? L(
-              `ستبقى عضويتك فعّالة حتى ${new Date(r.cancelsAt).toLocaleDateString(lang === "ar" ? "ar-EG" : "en-US")}`,
-              `Your membership stays active until ${new Date(r.cancelsAt).toLocaleDateString()}`,
+              `ستبقى عضويتك فعّالة حتى ${day(r.cancelsAt, L)}`,
+              `Your membership stays active until ${day(r.cancelsAt, L)}`,
             )
           : L("تم إلغاء الخطة الحالية", "Current plan canceled"),
       );
@@ -639,12 +651,12 @@ export function BillingPage() {
               <p className="muted">
                 {data.subscription.cancelsAt
                   ? L(
-                      `أُلغي التجديد. تبقى عضويتك فعّالة حتى ${new Date(data.subscription.endsAt).toLocaleDateString("ar-EG")}.`,
-                      `Cancelled. Your membership stays active until ${new Date(data.subscription.endsAt).toLocaleDateString()}.`,
+                      `أُلغي التجديد. تبقى عضويتك فعّالة حتى ${day(data.subscription.endsAt, L)}.`,
+                      `Cancelled. Your membership stays active until ${day(data.subscription.endsAt, L)}.`,
                     )
                   : L(
-                      `تنتهي الفترة الحالية في ${new Date(data.subscription.endsAt).toLocaleDateString("ar-EG")}.`,
-                      `Current term ends ${new Date(data.subscription.endsAt).toLocaleDateString()}.`,
+                      `تنتهي الفترة الحالية في ${day(data.subscription.endsAt, L)}.`,
+                      `Current term ends ${day(data.subscription.endsAt, L)}.`,
                     )}
               </p>
             )}
@@ -688,7 +700,7 @@ export function BillingPage() {
                     · {formatEgp(p.amountEgp, lang)}
                   </strong>
                   <small>
-                    {new Date(p.createdAt).toLocaleString()} ·{" "}
+                    {dateTime(p.createdAt, L)} ·{" "}
                     {{
                       paid: L("مدفوعة", "Paid"),
                       pending: L("قيد الانتظار", "Pending"),

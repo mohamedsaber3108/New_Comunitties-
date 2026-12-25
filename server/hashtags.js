@@ -1,5 +1,5 @@
 // Hashtags, search suggestions and recent searches (round 8, P1 items 8 and
-// 19-21; migration 0033). The parsing lives in src/hashtags.js (shared with
+// 19-21; migration 0038). The parsing lives in src/hashtags.js (shared with
 // the client).
 //   GET    /api/v1/tags/trending?days=7&limit=10   most used tags of public communities
 //   GET    /api/v1/tags/:tag?limit=30              published posts with that tag
