@@ -1,0 +1,96 @@
+/* Round 8 P1 features: hashtags, search suggestions, link preview, banner dismiss, trial. Logical properties only (RTL safe). */
+.hashtag {
+  color: var(--accent);
+  font-weight: 600;
+  unicode-bidi: isolate;
+  text-decoration: none;
+}
+.hashtag:hover,
+.hashtag:focus-visible {
+  text-decoration: underline;
+}
+.tag-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: var(--space-3);
+}
+.tag-chip {
+  border: 1px solid var(--line);
+  padding: var(--space-1) var(--space-3);
+  font-size: var(--fs-14);
+  color: var(--ink);
+  text-decoration: none;
+}
+.tag-chip span {
+  color: var(--muted, inherit);
+  margin-inline-start: var(--space-1);
+}
+.search-suggest,
+.search-recent {
+  list-style: none;
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  background: var(--paper, #fff);
+}
+.search-suggest {
+  max-inline-size: 820px;
+  margin-block: calc(var(--space-4, 16px) * -1) var(--space-4, 16px);
+}
+.search-suggest li,
+.search-recent li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.search-suggest a {
+  display: flex;
+  flex: 1;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  color: inherit;
+  text-decoration: none;
+}
+.search-suggest a:hover,
+.search-suggest a:focus-visible {
+  background: var(--soft);
+}
+.search-recent button.button-reset {
+  padding: var(--space-2) var(--space-3);
+}
+.search-recent .recent-text {
+  flex: 1;
+  text-align: start;
+}
+.link-preview {
+  display: block;
+  margin-block-start: var(--space-3);
+  border: 1px solid var(--line);
+  padding: var(--space-3);
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.link-preview small {
+  display: block;
+  color: var(--muted, inherit);
+}
+.announcement-dismiss {
+  margin-inline-start: auto;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  padding: var(--space-1);
+  min-inline-size: 44px;
+  min-block-size: 44px;
+}
+.trial-box {
+  border: 1px solid var(--line);
+  padding: var(--space-4, 16px);
+  margin-block: var(--space-4, 16px);
+}
+.digest-preview li {
+  margin-block: var(--space-2);
+}

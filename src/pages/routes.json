@@ -23,7 +23,7 @@
   {"re": "^/500/?$", "pages": ["ServerErrorPage"], "chunks": ["server-error"]},
   {"re": "^/(invite|join)/?$", "pages": ["InvitePage", "JoinPage", "AppShell"], "chunks": ["invite", "shell"]},
   {"re": "^/notifications/?$", "pages": ["Notifications", "AppShell"], "chunks": ["notifications", "shell"]},
-  {"re": "^/search/?$", "pages": ["SearchPage", "AppShell"], "chunks": ["search", "shell"]},
+  {"re": "^/(search|tags/[^/]+)/?$", "pages": ["SearchPage", "TagPage", "AppShell"], "chunks": ["search", "shell"]},
   {"re": "^/(opportunities|organization/new)/?$", "pages": ["Opportunities", "OrganizationNew", "AppShell"], "chunks": ["organizations", "shell"]},
   {"re": "^/(programs|rooms|partners|organizations|mentors|offers)/[^/]+/?$", "pages": ["ProgramDetail", "RoomDetail", "PartnerDetail", "OrganizationDetail", "MentorDetail", "OfferDetail"], "chunks": ["detail", "common"]},
   {"re": "^/perks/?$", "pages": ["PerksPage", "AppShell"], "chunks": ["perks", "shell"]},

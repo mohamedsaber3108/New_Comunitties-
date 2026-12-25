@@ -421,6 +421,21 @@ export default async function previewApi(endpoint, options = {}) {
         .length,
       profileDone: !!(state.user?.bio?.trim() && state.user?.skills?.length),
     };
+  if (path === "/me/checklist")
+    return {
+      dismissed: !!state.checklistDismissed,
+      complete: false,
+      items: [
+        { key: "photo", done: !!state.user?.avatarUrl },
+        { key: "community", done: state.joined.length > 0 },
+        { key: "post", done: state.posts.some((p) => p.author.id === state.user?.id) },
+      ],
+    };
+  if (path === "/me/prefs" && method === "PUT") {
+    if (body.checklistDismissed === true) state.checklistDismissed = true;
+    save(state);
+    return { checklistDismissed: !!state.checklistDismissed, digestOptOut: false, bannerDismissedKey: null };
+  }
   if (path === "/my-events")
     return {
       items: state.registrations

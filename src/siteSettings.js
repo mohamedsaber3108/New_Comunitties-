@@ -13,8 +13,8 @@ export function pickText(pair, lang) {
 export function bannerFor(site, cmsText, lang) {
   const b = site?.banner;
   const text = b ? pickText(b.text, lang) : "";
-  if (text) return { text, link: b.link || null, level: b.level || "info" };
-  return cmsText ? { text: cmsText, link: null, level: "info" } : null;
+  if (text) return { text, link: b.link || null, level: b.level || "info", key: b.key || null };
+  return cmsText ? { text: cmsText, link: null, level: "info", key: null } : null;
 }
 
 // Plain text -> paragraphs (blank line = new paragraph). Rendered as text nodes, never HTML.

@@ -41,6 +41,7 @@ const PAGE = {
   entities: lazy(() => import("./cms/EntitiesList.jsx")),
   contentForm: lazy(() => import("./cms/ContentForm.jsx")),
   referrals: lazy(() => import("./referrals/ReferralsPage.jsx")),
+  digest: lazy(() => import("./digest/DigestPage.jsx")),
   broadcasts: lazy(() => import("./broadcasts/BroadcastsList.jsx")),
   broadcastPage: lazy(() => import("./broadcasts/BroadcastPage.jsx")),
   broadcastTemplates: lazy(() => import("./broadcasts/Templates.jsx")),

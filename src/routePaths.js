@@ -76,6 +76,7 @@ export const ROUTE_PATHS = [
   "/settings/:section",
   "/signup",
   "/status",
+  "/tags/:tag",
   "/terms",
   "/verify-email",
   "/welcome",

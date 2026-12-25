@@ -102,7 +102,7 @@ export const isBlockedIp = (ip) => (net.isIPv4(ip) ? isBlockedV4(ip) : net.isIPv
 
 // "https://example.org/a" -> URL, or null when the shape is not allowed.
 export function parseTarget(raw) {
-  if (typeof raw !== "string" || raw.length > 500 || /[\s\u0000-\u001f]/.test(raw)) return null;
+  if (typeof raw !== "string" || raw.length > 500 || /[\s\p{Cc}]/u.test(raw)) return null;
   let u;
   try {
     u = new URL(raw);
@@ -168,7 +168,7 @@ const decode = (s) =>
     .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Math.min(Number(n), 0x10ffff)))
     .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(Math.min(Number.parseInt(n, 16), 0x10ffff)))
     .replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'");
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- stripping control characters is the point
 const plain = (s, max) => decode(String(s || "")).replace(/<[^>]*>/g, " ").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
 // Title, description and site name from the head of an HTML page. Text only.

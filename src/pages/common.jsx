@@ -240,6 +240,25 @@ function Num({ value }) {
 }
 // How recent your own post must be to slide in when a list first mounts.
 const JUST_POSTED_MS = 15000;
+// Link preview under a post (round 8). Only when the owner switched the flag
+// linkpreview.enabled on; the server does the fetching, so a failure is simply
+// no card. Text only: title, description and host, opened in a new tab.
+const URL_IN_TEXT = /https?:\/\/[^\s<>"')]+/i;
+function LinkPreviewCard({ body }) {
+  const { platform, user } = useApp();
+  const url = platform?.flags?.["linkpreview.enabled"] === true && user ? String(body || "").match(URL_IN_TEXT)?.[0] : null;
+  const { data } = useData(url ? `/link-preview?url=${encodeURIComponent(url)}` : "", 0, !!url);
+  const p = data?.preview;
+  if (!p) return null;
+  return (
+    <a className="link-preview" href={p.url} target="_blank" rel="noopener noreferrer nofollow ugc">
+      <strong dir="auto">{p.title || p.host}</strong>
+      {p.description && <span dir="auto">{p.description}</span>}
+      <small dir="ltr">{p.host}</small>
+    </a>
+  );
+}
+
 export function PostList({ posts, onChange, stagger }) {
   const { user, setToast } = useApp();
   const [t, L] = useText();
@@ -364,9 +383,10 @@ export function PostList({ posts, onChange, stagger }) {
             </div>
           ) : (
             <Link to={`/posts/${p.id}`} className="post-body" dir="auto">
-              <MentionText text={p.body} />
+              <MentionText text={p.body} links={false} />
             </Link>
           )}
+          <LinkPreviewCard body={p.body} />
           <PostImages images={p.images} />
           <PollCard
             poll={p.poll}

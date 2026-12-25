@@ -40,6 +40,7 @@ export const ADMIN_SECTIONS = [
   { key: "cms", path: "/admin/growth/cms", group: "growth", min: "admin" },
   { key: "entities", path: "/admin/growth/content", group: "growth", min: "admin" },
   { key: "referrals", path: "/admin/growth/referrals", group: "growth", min: "admin" },
+  { key: "digest", path: "/admin/growth/digest", group: "growth", min: "admin" },
   { key: "flags", path: "/admin/growth/flags", group: "growth", min: "admin" },
   { key: "broadcasts", path: "/admin/growth/broadcasts", group: "growth", min: "admin" },
   { key: "jobs", path: "/admin/ops/jobs", group: "security", min: "admin" },
