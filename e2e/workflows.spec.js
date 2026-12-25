@@ -63,7 +63,7 @@ test("groups and curated rooms: admin creates, member requests, admin decides, a
   await member.page.goto("/participation");
   const card = member.page.locator(".directory-card", { hasText: "E2E Private Circle" });
   await card.getByRole("button", { name: "Join" }).click();
-  await expect(card.getByText("Status: pending")).toBeVisible();
+  await expect(card.getByText("Status: Under review")).toBeVisible();
   await member.page.getByRole("tab", { name: "Room applications" }).click();
   const room = member.page.locator(".directory-card", { hasText: roomTitle });
   await room.locator("textarea").fill("I am building a startup and want structured peer feedback.");
@@ -84,7 +84,7 @@ test("groups and curated rooms: admin creates, member requests, admin decides, a
 
   // Member sees the outcomes and leaves feedback.
   await member.page.goto("/participation");
-  await expect(member.page.locator(".directory-card", { hasText: "E2E Private Circle" }).getByText("Status: active")).toBeVisible();
+  await expect(member.page.locator(".directory-card", { hasText: "E2E Private Circle" }).getByText("Status: Member")).toBeVisible();
   await member.page.getByRole("tab", { name: "Room applications" }).click();
   const mine = member.page.locator(".directory-card", { hasText: roomTitle });
   await expect(mine.getByText("Accepted")).toBeVisible();
