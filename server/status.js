@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { config } from "./config.js";
 import { buildSha } from "./version.js";
+import { requestMetrics, cspSummary } from "./telemetry.js";
 
 const STARTED_AT = new Date();
 // Backups are written by deploy/install-alongside.sh to <data>/backups, next
@@ -30,6 +31,13 @@ export function lastBackup(dir = backupDir()) {
     // No folder (or no access): say so, so the page does not claim "no backup".
     return { found: false, count: 0, folderMissing: true };
   }
+}
+
+// Connection pool numbers when the driver exposes them (PostgreSQL); null otherwise (SQLite has one connection).
+export function poolStats(sequelize) {
+  const p = sequelize.connectionManager?.pool;
+  const n = (v) => (Number.isFinite(v) ? v : null);
+  return { max: n(sequelize.options?.pool?.max), size: n(p?.size), inUse: n(p?.using), idle: n(p?.available), waiting: n(p?.waiting) };
 }
 
 // Integrations: only "is it set", never the value. Where the app has its own
@@ -64,6 +72,8 @@ export function registerStatusRoutes(app, deps) {
       } catch {
         lastMigration = null; // dev and test databases use sync(), not migrations
       }
+      const outboxRows = await OutboxMessage.findAll({ attributes: ["status", [sequelize.fn("COUNT", sequelize.col("id")), "n"]], group: ["status"], raw: true });
+      const outbox = Object.fromEntries(outboxRows.map((r) => [r.status, Number(r.n)]));
       const flags = await FeatureFlag.findAll({ attributes: ["key", "enabled"], order: [["key", "ASC"]] });
       res.json({
         checkedAt: new Date().toISOString(),
@@ -76,6 +86,9 @@ export function registerStatusRoutes(app, deps) {
         },
         database: { dialect: sequelize.getDialect(), lastMigration },
         backup: lastBackup(),
+        // In-process numbers (this server only, reset on restart): see server/telemetry.js.
+        metrics: { requests: requestMetrics(), dbPool: poolStats(sequelize), queues: { outbox, reportsOpen: await Report.count({ where: { status: "open" } }) } },
+        cspReports: cspSummary(),
         integrations: integrations(),
         flags: flags.map((f) => ({ key: f.key, enabled: f.enabled })),
       });

@@ -62,7 +62,7 @@ export function InvitePage() {
     }
   }
   return (
-    <main className="invite-page" data-testid="invite-page">
+    <div className="invite-page" data-testid="invite-page">
       <AppHeading title={L("ادعُ أصدقاءك", "Invite friends")} />
       {error === "feature_disabled" && <p role="status">{L("الدعوات متوقفة مؤقتًا.", "Invitations are paused for now.")}</p>}
       {error && error !== "feature_disabled" && <p role="alert">{L("تعذّر التحميل. حاول مرة أخرى.", "Could not load this. Try again.")}</p>}
@@ -124,7 +124,7 @@ export function InvitePage() {
           )}
         </>
       )}
-    </main>
+    </div>
   );
 }
 

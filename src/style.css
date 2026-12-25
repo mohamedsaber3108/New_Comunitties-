@@ -4261,8 +4261,13 @@ strong {
 }
 .contact-honeypot {
   position: absolute !important;
-  left: -9999px;
+  inset-inline-start: 0;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   opacity: 0;
+  pointer-events: none;
 }
 .contact-success {
   padding: 35px 0;
