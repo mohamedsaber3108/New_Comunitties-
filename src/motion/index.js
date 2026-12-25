@@ -14,3 +14,5 @@ export { Burst } from "./Burst.jsx";
 export { MorphIcon } from "./MorphIcon.jsx";
 export { LottieStage } from "./LottieStage.jsx";
 export { useTiltGroup } from "./useTiltGroup.js";
+export { Parallax } from "./Parallax.jsx";
+export { MorphButton } from "./MorphButton.jsx";

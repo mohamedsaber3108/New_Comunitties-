@@ -1,0 +1,109 @@
+/* Site-wide motion, round 5. Tiers (html[data-motion-tier], set once in
+   main.jsx): full = everything; lite = transform and opacity only, no
+   parallax, no pointer pull; reduced = nothing moves, content shows at once.
+   Only transform, opacity and translate animate. Durations and curves come
+   from motion-tokens.css. */
+
+/* CountUp: while it counts, an invisible copy of the final text holds the
+   width, so nothing around the number shifts. */
+.usam-countup.is-counting {
+  display: inline-grid;
+}
+.usam-countup-size,
+.usam-countup-live {
+  grid-area: 1 / 1;
+}
+.usam-countup-size {
+  visibility: hidden;
+}
+
+/* Feed: the like count springs when it changes (the span is keyed). */
+.usam-count-spring {
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  animation: usam-count-spring calc(var(--usam-motion-duration-page-fade) * 1.6) var(--usam-easing-spring-bouncy);
+}
+@keyframes usam-count-spring {
+  0% {
+    opacity: 0.4;
+    transform: translateY(40%) scale(0.7);
+  }
+}
+
+/* Messages: a new bubble springs in from its own side. The distance follows
+   --usam-dir (-1 in RTL), so the slide mirrors. */
+.message-bubble {
+  animation-name: usam-bubble-in-side;
+}
+@keyframes usam-bubble-in-side {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--usam-dir) * var(--usam-motion-distance-slide) * -1)) scale(0.85);
+  }
+}
+.message-bubble.mine {
+  animation-name: usam-bubble-in-mine;
+}
+@keyframes usam-bubble-in-mine {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--usam-dir) * var(--usam-motion-distance-slide))) scale(0.85);
+  }
+}
+
+/* Join: the morph button keeps a steady box (see .usam-morph). */
+.usam-morph-button {
+  position: relative;
+}
+
+/* Parallax wrapper: composited, never shifts layout. */
+.usam-parallax {
+  will-change: translate;
+}
+html:not([data-motion-tier="full"]) .usam-parallax {
+  will-change: auto;
+  translate: none;
+}
+
+/* Payment success: the Lottie sits beside the message; its box is reserved. */
+.pay-success-mark {
+  display: block;
+  margin-inline: auto;
+  margin-block-end: var(--space-2);
+}
+
+/* Reduced tier (also when forced by the tier switch, not only the browser
+   setting): nothing moves, everything is visible at once. */
+html[data-motion-tier="reduced"] .usam-count-spring,
+html[data-motion-tier="reduced"] .message-bubble,
+html[data-motion-tier="reduced"] .usam-bell,
+html[data-motion-tier="reduced"] .usam-pop,
+html[data-motion-tier="reduced"] .usam-shake,
+html[data-motion-tier="reduced"] .price-amount,
+html[data-motion-tier="reduced"] .not-found-code b,
+html[data-motion-tier="reduced"] .mesh-blob,
+html[data-motion-tier="reduced"] .page-fade,
+html[data-motion-tier="reduced"] .page-fade-admin {
+  animation: none;
+}
+html[data-motion-tier="reduced"] .usam-burst {
+  display: none;
+}
+html[data-motion-tier="reduced"] .usam-morph-icon {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .usam-count-spring,
+  .message-bubble,
+  .message-bubble.mine {
+    animation: none;
+  }
+  .usam-morph-icon {
+    transition: none;
+  }
+}
+
+/* Route changes focus <main> from code; it is a container, not a control. */
+main:focus {
+  outline: none;
+}

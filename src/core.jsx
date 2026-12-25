@@ -653,7 +653,6 @@ export function Home() {
     document.getElementById(decodeURIComponent(window.location.hash.slice(1)))?.scrollIntoView();
   }, [below]);
   useLenis();
-  useTierAttribute();
   return (
     <div className="landing" ref={landingRef}>
       <HeroScene
@@ -1162,6 +1161,15 @@ export function usePageFade() {
     if (!el) return;
     el.classList.remove("page-fade", "page-fade-admin", "page-rise");
     void el.offsetWidth; // restart the animation
+    // Route change (not the first load): move focus to <main> so a screen
+    // reader announces the new page and keyboard users start at its top. A
+    // page that already moved focus inside itself (an error heading) keeps it,
+    // and so does an open dialog (the first-run tour opens with the new page).
+    if (pathname !== firstPagePath) {
+      const active = document.activeElement;
+      const keep = active && active !== document.body && (el.contains(active) || active.closest('[aria-modal="true"]'));
+      if (!keep || active === el) el.focus({ preventScroll: true });
+    }
     // The landing shell already painted the page: no fade over it.
     if (pathname === firstPagePath && BOOTED_HOME) return;
     el.classList.add(pathname.startsWith("/admin") ? "page-fade-admin" : "page-fade");
@@ -1225,6 +1233,11 @@ function RouteFrame({ children, protectedRoute = false, bare = false }) {
       {bare ? children : <div className="public-app-page wrap">{children}</div>}
     </PublicLayout>
   );
+}
+// Marks <html data-motion-tier> for the whole app (CSS follows the same tier as JS).
+export function TierMark() {
+  useTierAttribute();
+  return null;
 }
 export function RouteMeta() {
   const { pathname } = useLocation(),

@@ -4,6 +4,7 @@ import { useParams, useLocation, useNavigate, Link } from "react-router-dom";
 import { useState, useRef, useEffect } from "react";
 import { ArrowUpLeft, BadgeCheck, Info, CreditCard } from "lucide-react";
 import { useApp, useText, api } from "../core.jsx";
+import { LottieStage } from "../motion/LottieStage.jsx";
 import { useData, couponErrorText, Loadable, AppHeading, formatEgp, CouponField, Empty } from "./common.jsx";
 
 export function CheckoutPage() {
@@ -431,6 +432,7 @@ function PayReturnPage() {
     <div className="billing-page">
       <AppHeading eyebrow={L("الدفع", "PAYMENT")} title={copy[0]} description={copy[1]} headingRef={headingRef} />
       <div className="billing-card">
+        {kind === "success" && <LottieStage name="success" size={96} className="pay-success-mark" />}
         <div
           className="billing-alert"
           role={["failure", "review", "error", "not_found"].includes(kind) ? "alert" : "status"}

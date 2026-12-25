@@ -6,6 +6,7 @@ import "./landing/hero-scene.css";
 import "./style.css";
 import "./nav/nav.css";
 import "./motion/page-life.css";
+import "./motion/site-motion.css";
 import { useLocation, useNavigate, Routes, Route, Navigate, HashRouter, BrowserRouter } from "react-router-dom";
 import { useHistoryTrail } from "./components/PageHeader.jsx";
 import React, { useEffect } from "react";
@@ -16,7 +17,7 @@ import { createRoot } from "react-dom/client";
 import { ImpersonationBanner } from "./admin/users/ImpersonationBanner.jsx";
 import { AppErrorBoundary } from "./ErrorBoundary.jsx";
 import { CursorLayer } from "./motion/CursorLayer.jsx";
-import { RouteMeta, PublicLayout, Home, RouteFrame, Forbidden, Protected, ToMeActivity, NotFound, PREVIEW_MODE, AppProvider } from "./core.jsx";
+import { RouteMeta, TierMark, PublicLayout, Home, RouteFrame, Forbidden, Protected, ToMeActivity, NotFound, PREVIEW_MODE, AppProvider } from "./core.jsx";
 import { Communities, CommunityDetail, Auth, ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage, InfoPage, HelpPage, FAQPage, ContactPage, Explore, ExperienceCatalog, ResourcesPage, ResourceDetail, PricingPage, CheckoutPage, PayPage, PayReturnPage, BillingPage, Dashboard, Feed, PostDetail, Directory, MemberProfile, MeAlias, EventDetail, MeActivityPage, SettingsPage, Notifications, SearchPage, OrganizationNew, Opportunities, PerksPage, MessagesPage, ChallengesPage, ChallengeDetail, MentorshipPage, HubPreviewPage, AdminRoutes } from "./pages/lazyPages.jsx";
 
 function RouteApp() {
@@ -39,6 +40,7 @@ function RouteApp() {
   return (
     <>
     <RouteMeta />
+    <TierMark />
     <React.Suspense fallback={<div className="page-pending" aria-hidden="true" />}>
     <Routes>
       <Route

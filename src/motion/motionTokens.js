@@ -9,6 +9,7 @@ export const motionTokens = {
     stagger: 0.04,
     chartDraw: 0.6,
     countUp: 1.4,
+    countUpPrice: 0.6,
   },
   ease: {
     standard: [0.22, 1, 0.36, 1],
@@ -20,11 +21,15 @@ export const motionTokens = {
   spring: {
     soft: { type: "spring", stiffness: 140, damping: 20, mass: 1 },
     snappy: { type: "spring", stiffness: 380, damping: 30, mass: 0.8 },
+    bouncy: { type: "spring", stiffness: 520, damping: 17, mass: 0.7 },
+    gentle: { type: "spring", stiffness: 90, damping: 18, mass: 1 },
   },
   staggerCap: 12,
   // Act 3 cards and other tilt surfaces.
   tilt: { max: 6, lift: 6 },
   magnetic: { strength: 10 },
+  // Parallax: max shift in px (Full tier only).
+  parallax: { max: 24 },
   // CountUp resets to 0 this many px before the number reaches the screen.
   countUpAhead: 160,
   // Landing WebGL layer: pixel ratio range and the wait after first paint.

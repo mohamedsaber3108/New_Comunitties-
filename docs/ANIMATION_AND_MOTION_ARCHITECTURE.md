@@ -96,3 +96,57 @@ Device tier `low` (4 or fewer cores, Save-Data) gives the same static fallbacks 
 3. Add `animation: none` for every infinite loop under `prefers-reduced-motion: reduce`.
 4. Mirror horizontal motion from `useMotionPrefs().dir` or `[dir="rtl"]`.
 5. Wait for `document.getAnimations()` to finish in tests that check colour (`e2e/a11y.spec.js:52-59`).
+
+## 8. Tiers and the shared primitives (round 5)
+
+`<html data-motion-tier="full|lite|reduced">` is set once for the whole app (`TierMark` in `src/core.jsx`, using `useTierAttribute`). Rules: `src/motion/useDeviceTier.js`; unit test `server/motion-tier.test.js`.
+
+| Tier | Who | What runs |
+|---|---|---|
+| Full | more than 4 cores, width 1024 px or more, no reduced motion, no Save-Data | everything: WebGL hero, pin, Lenis, `Parallax`, pointer pull and tilt |
+| Lite | everyone else | CSS and Motion `transform` and `opacity` only. No WebGL, no pin, no parallax. Reveals, count-up, burst, morph, springs run. |
+| Reduced | `prefers-reduced-motion` (or forced in tests) | nothing moves. Content is visible at once. `Burst` renders nothing, `Reveal` renders at rest, `CountUp` shows the final number, loops are `animation: none`. |
+
+Hooks: `useMotionPrefs()` returns `{ reduced, tier, full, rtl, dir, rise, slide }`. Springs: `motionTokens.spring.soft | snappy | bouncy | gentle` (CSS twins `--usam-spring-*`, curves `--usam-easing-spring`, `--usam-easing-spring-bouncy`). `--usam-dir` is `1` (LTR) or `-1` (RTL): multiply horizontal distances by it. Site-wide CSS for round 5: `src/motion/site-motion.css`.
+
+Primitives (all in `src/motion/`, exported from `index.js`). Arabic text splits by word only (`SplitWords`); no primitive splits by letter.
+
+| Primitive | Engine | Props | Example |
+|---|---|---|---|
+| `Reveal` | Motion (lazy chunk) | `delay` (s), `as`, `axis` `"y"` or `"x"` (inline axis, mirrored in RTL) | `<Reveal axis="x">...</Reveal>` |
+| `Stagger` | Motion | `as`; first 12 children delayed 40 ms each | `<Stagger as="ul"><li/>...</Stagger>` |
+| `Tilt` | Motion | `max`, `lift`, render-prop child gets `active`; fine pointer only | `<Tilt>{(on) => <Card active={on} />}</Tilt>` |
+| `Magnetic` | CSS vars | `className`; desktop, no-reduced only | `<Magnetic><a className="button">Join</a></Magnetic>` |
+| `CountUp` | rAF | `value`, `locale`, `plain`, `duration`, `format(n)`, `tween` (count from the shown number on later changes) | `<CountUp value={1000} tween format={(n) => formatEgp(n, lang)} />` |
+| `Burst` | CSS | `fire` (counter), `kind` `"spark"` or `"confetti"`; nothing in Reduced | `<Burst fire={n} kind="confetti" />` |
+| `Parallax` | `translate` + scroll | `speed`, `max`, `axis`, `as`; Full only, stops when hidden or off screen | `<Parallax className="auth-art-content">...</Parallax>` |
+| `MorphButton` | CSS | `done`, `label`, `doneLabel`, `idle`, `doneIcon`, `burst`, `pending` | `<MorphButton done={joined} label="Join" doneLabel="Leave" idle={<Plus/>} doneIcon={<Check/>} burst={n} onClick={toggle} />` |
+| `PageTransition` | Motion | wraps route content; 250 ms site, 150 ms admin; no animation in Reduced or on the first path | inside `AnimatePresence` in a lazy chunk |
+| `LottieStage` | lottie_light, lazy | `name` (`success`, `empty`), `loop`, `size` | `<LottieStage name="success" size={96} />` |
+
+## 9. Page transitions: decision
+
+- React Router `viewTransition`: tested on the header links. The app uses `BrowserRouter`, and with it `document.startViewTransition` was never called (0 calls in a Playwright probe), so the prop has no effect. It needs a data router (`createBrowserRouter` + `RouterProvider`), which means rewriting every route. Not adopted.
+- Used instead: the CSS page fade on `<main>` (`usePageFade`, `.page-fade` 250 ms, `.page-fade-admin` 150 ms, 8 px rise after the first page). It works with the lazy route chunks and `Suspense` (the reserved-height fallback shows inside `<main>`), adds no library to the entry chunk and does not remount anything.
+- Focus: on every route change (not the first load) `usePageFade` moves focus to `<main id="main" tabindex="-1">` with `preventScroll`, unless the new page already moved focus inside itself (the payment result heading does). This did not exist before round 5. `main:focus` has no outline (it is a container).
+- Known, not changed: each `<Route>` wraps its own layout element, so the header and shell remount on a route change (measured in the e2e work: the shell element is replaced). Fixing it needs layout routes.
+
+## 10. Every page and its moment
+
+| Page | Moment | Primitive | Full | Lite | Reduced |
+|---|---|---|---|---|---|
+| `/` landing | hero words, threads, pinned pathways, tilt, stats count | `SplitWords`, GSAP, `Tilt`, `CountUp`, `Marquee` | all, WebGL and Lenis | no WebGL or pin, rest runs | static, content at once |
+| `/communities`, `/explore`, directories | cards reveal in order, hover lift | `useScrollReveal`, `useTiltGroup` | yes | yes | none |
+| `/communities/:slug` | Join button morphs to a check, confetti | `MorphButton` (+ `Burst`) | yes | yes | icon swaps, no burst |
+| `/feed`, post cards | reaction heart pops, spark burst, like count springs | `Burst`, `.usam-pop`, `.usam-count-spring` | yes | yes | none |
+| app shell | notification bell rings when unread rises, badge bounces | `.usam-bell`, `.usam-bounce` | yes | yes | none |
+| `/messages` | new bubble springs in from its own side (mirrored in RTL) | `.message-bubble` + `--usam-dir` | yes | yes | none |
+| `/pricing` | monthly/yearly toggle counts the prices; featured plan glow | `CountUp tween` | yes | yes | final price at once |
+| `/pay/return` (success) | success Lottie, loaded only here | `LottieStage` | yes | yes | last frame, still |
+| `/login`, `/signup`, reset | slow mesh behind the art panel, error shake, art text parallax | mesh CSS, `Parallax` | mesh + parallax | mesh | still |
+| 404, 403 | digits bob over a Lottie orbit | `.not-found-code b`, `LottieStage` | yes | yes | still |
+| `/events/:id` | date card flip, countdown digits roll | CSS | yes | yes | none |
+| `/me/*`, profile | avatar glow ring, onboarding ring draws | CSS | yes | yes | none |
+| `/admin/*` | 150 ms page fade, count-up on dashboard numbers, chart bars draw in, first 12 table rows stagger | `usePageFade`, `CountUp`, `usam-draw`, `useScrollReveal` | restrained | same | none |
+
+Tests: `e2e/site-motion.spec.js` (each moment per tier, English and Arabic, RTL mirroring, route focus, axe on pricing, 404 and payment success), `e2e/motion*.spec.js`, `e2e/landing-tiers.spec.js`.

@@ -352,7 +352,9 @@ export function PostList({ posts, onChange, stagger }) {
                 <Heart size={17} fill={p.liked ? "currentColor" : "none"} />
               </span>
               <Burst fire={bursts[p.id] || 0} />
-              {p.reactionsCount}
+              <span className="usam-count-spring" key={p.reactionsCount}>
+                {p.reactionsCount}
+              </span>
             </button>
             <Link to={`/posts/${p.id}`}>
               <MessageCircle size={17} />

@@ -4,7 +4,7 @@ import { ArrowUpLeft, Users, Check, MessageCircle } from "lucide-react";
 import { useStagger } from "../ui.jsx";
 import React, { useState } from "react";
 import { PageNav } from "../components/PageHeader.jsx";
-import { MorphIcon, Burst } from "../motion/index.js";
+import { MorphButton } from "../motion/index.js";
 import { useApp, useText, personaData, NotFound, api, SectionHead } from "../core.jsx";
 import { PageHero, useData, Loadable, stateOf, PostList, Empty } from "./common.jsx";
 
@@ -125,11 +125,17 @@ export function CommunityDetail() {
               <span>{L(item.ar, item.en)}</span>
               <h1>{item.name}</h1>
               <p>{L(item.descAr, item.descEn)}</p>
-              <button className="button button-dark join-button" onClick={membership} disabled={joining} aria-disabled={joining} aria-busy={joining}>
-                {data?.joined ? t.leave : t.join}
-                <MorphIcon done={!!data?.joined} idle={<ArrowUpLeft size={17} />} doneIcon={<Check size={17} />} />
-                <Burst fire={joinedBurst} kind="confetti" />
-              </button>
+              <MorphButton
+                className="button button-dark join-button"
+                onClick={membership}
+                done={!!data?.joined}
+                label={t.join}
+                doneLabel={t.leave}
+                idle={<ArrowUpLeft size={17} />}
+                doneIcon={<Check size={17} />}
+                burst={joinedBurst}
+                pending={joining}
+              />
             </div>
             <div className="big-community-icon">
               <Icon size={104} strokeWidth={0.9} />

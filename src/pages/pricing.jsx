@@ -4,6 +4,7 @@ import { useState } from "react";
 import { CreditCard, Check, ArrowUpLeft, Shield, RefreshCcw, Handshake } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useApp, useText } from "../core.jsx";
+import { CountUp, motionTokens } from "../motion/index.js";
 import { useData, PageHero, Loadable, formatEgp } from "./common.jsx";
 
 export function PricingPage() {
@@ -75,8 +76,12 @@ export function PricingPage() {
                     {lang === "ar" ? plan.descriptionAr : plan.descriptionEn}
                   </p>
                   <div className="price-line">
-                    <strong className="price-amount" key={`${cycle}-${amount}`}>
-                      {cycleUnset ? "—" : formatEgp(amount, lang)}
+                    <strong className="price-amount" data-cycle={cycle}>
+                      {cycleUnset ? (
+                        "—"
+                      ) : (
+                        <CountUp value={amount || 0} tween duration={motionTokens.duration.countUpPrice} format={(n) => formatEgp(n, lang)} />
+                      )}
                     </strong>
                     <span>
                       {cycleUnset
