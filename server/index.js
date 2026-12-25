@@ -159,6 +159,7 @@ import { precompressedStatic, originalPath } from "./static-compress.js";
 import { makeIsFlagOn, evaluateFlag } from "./flags.js";
 import { registerAdminFlagRoutes } from "./routes/admin-flags.js";
 import { registerMentorshipRoutes, askState } from "./routes/mentorship.js";
+import { consume, perkAccess, requireFeature, sendDenied } from "./entitlements.js";
 import { openTerm } from "./terms.js";
 import { registerEntitlementRoutes } from "./routes/entitlements.js";
 import { registerSiteSettingRoutes } from "./routes/site-settings.js";
@@ -569,29 +570,6 @@ const requireVerified = (req, res, next) => {
   if (req.user.emailVerified) return next();
   return fail(res, 403, "email_verification_required");
 };
-async function paidAccess(UserId) {
-  const subscription = await Subscription.findOne({
-    where: {
-      UserId,
-      // "active" is only ever used for paid plans (free plans are "free").
-      // It is NOT keyed on the amount charged: a 100%-off coupon makes that 0
-      // while the member is still entitled to the paid plan.
-      status: "active",
-      // Entitlement ends with the paid term even if the expiry job hasn't
-      // flipped the status yet.
-      [Op.or]: [{ endsAt: null }, { endsAt: { [Op.gt]: new Date() } }],
-    },
-    include: [Plan],
-    order: [["createdAt", "DESC"]],
-  });
-  return {
-    eligible: !!subscription,
-    plan: subscription?.Plan
-      ? { code: subscription.Plan.code, nameAr: subscription.Plan.nameAr, nameEn: subscription.Plan.nameEn }
-      : null,
-    reason: subscription ? null : "paid_membership_required",
-  };
-}
 // Creates the in-app notification and honors the member's preferences:
 //   inApp=false  -> no in-app row
 //   kinds=[...]  -> optional allow-list (empty list = everything)
@@ -1408,7 +1386,7 @@ app.get("/api/v1/perks", async (req, res, next) => {
         ],
       }),
       req.user
-        ? paidAccess(req.user.id)
+        ? perkAccess(req.user)
         : Promise.resolve({
             eligible: false,
             plan: null,
@@ -1477,8 +1455,8 @@ app.get("/api/v1/my-perk-applications", auth, async (req, res, next) => {
 });
 app.post("/api/v1/perks/:id/apply", auth, requireVerified, async (req, res, next) => {
   try {
-    const access = await paidAccess(req.user.id);
-    if (!access.eligible) return fail(res, 403, "paid_membership_required");
+    const access = await perkAccess(req.user);
+    if (!access.eligible) return fail(res, 403, access.reason);
     const perk = await Perk.findOne({
       where: {
         id: req.params.id,
@@ -1926,6 +1904,7 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
       // New-member review: a member's posts in their first days wait for a
       // moderator (hidden + a report in the queue). Staff are never held.
       const held = needsNewMemberReview(req.user);
+      await consume(req.user, "posts.monthly", t);
       const post = await Post.create(
         {
           UserId: req.user.id,
@@ -1962,6 +1941,7 @@ app.post("/api/v1/posts", auth, requireVerified, async (req, res, next) => {
     }).catch((err) => logger.warn("mentions.failed", { error: String(err) }));
     res.status(201).json({ id: p.id, ...(p.status === "hidden" || p.status === "held" ? { pendingReview: true } : {}) });
   } catch (e) {
+    if (sendDenied(res, e)) return;
     next(e);
   }
 });
@@ -3402,6 +3382,7 @@ app.post(
         }))
       )
         return fail(res, 403, "join_community_first");
+      await requireFeature(req.user, "rooms.curated_apply");
       const [item, created] = await RoomApplication.findOrCreate({
         where: { RoomId: room.id, UserId: req.user.id },
         defaults: { motivation, status: "pending" },
@@ -3422,6 +3403,7 @@ app.post(
         .status(created ? 201 : 200)
         .json({ id: item.id, status: item.status });
     } catch (e) {
+      if (sendDenied(res, e)) return;
       next(e);
     }
   },
@@ -4617,7 +4599,6 @@ const routeDeps = {
   denyStaff,
   notify,
   authLimit,
-  paidAccess,
   publicUser,
   publicPlan,
   bcrypt,
@@ -4658,7 +4639,7 @@ registerEventRoutes(app, routeDeps);
 const cmsDeps = { ...routeDeps, CmsProgram, CmsRoom, CmsPartner, Offer, Claim, Perk, PerkApplication, moderationLimiter };
 registerAdminCmsRoutes(app, cmsDeps);
 registerPublicPageRoutes(app, cmsDeps);
-registerEntitlementRoutes(app, { auth });
+registerEntitlementRoutes(app, { auth, admin });
 registerMentorshipRoutes(app, { ...routeDeps, sequelize, auth, admin, requireVerified, fail, clean, audit, notify, blocked, publish, User, Mentor, MentorRequest, Conversation, Message });
 registerSeoRoutes(app, cmsDeps);
 registerAdminFlagRoutes(app, routeDeps);

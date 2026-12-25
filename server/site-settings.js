@@ -49,7 +49,9 @@ export const SCHEMA = {
   bannerActive: { kind: "bool" },
   bannerStart: { kind: "date" },
   bannerEnd: { kind: "date" },
+  entitlementsMode: { kind: "mode" }, // plan limits: see server/entitlements.js
 };
+export const ENTITLEMENT_MODES = ["off", "shadow", "enforce"];
 export const SETTING_KEYS = Object.keys(SCHEMA);
 
 const bad = (error) => ({ ok: false, error });
@@ -93,6 +95,8 @@ export async function checkValue(key, raw, deps = {}) {
     }
     case "accent":
       return ACCENTS.includes(s) ? good(s) : bad("invalid_accent");
+    case "mode":
+      return ENTITLEMENT_MODES.includes(s) ? good(s) : bad("invalid_value");
     case "level":
       return BANNER_LEVELS.includes(s) ? good(s) : bad("invalid_level");
     case "asset":
@@ -139,9 +143,9 @@ export async function validatePatch(body, current, deps = {}) {
 }
 
 // ---- storage ---------------------------------------------------------------
-export async function loadSettings() {
+export async function loadSettings(transaction) {
   const out = Object.fromEntries(SETTING_KEYS.map((k) => [k, null]));
-  const rows = await SiteSetting.findAll();
+  const rows = await SiteSetting.findAll({ transaction });
   for (const row of rows) {
     if (!Object.hasOwn(SCHEMA, row.key)) continue;
     try {
@@ -199,14 +203,22 @@ export const invalidateSettingsCache = () => {
   cache = null;
 };
 
-export async function getPublicSettings(now = new Date()) {
+async function cached(transaction) {
   if (!cache || Date.now() - cache.at > CACHE_MS) {
-    const values = await loadSettings();
+    const values = await loadSettings(transaction);
     let logoUrl = null;
-    if (values.logoAssetId) logoUrl = (await MediaAsset.findByPk(values.logoAssetId, { attributes: ["url"] }))?.url || null;
+    if (values.logoAssetId) logoUrl = (await MediaAsset.findByPk(values.logoAssetId, { attributes: ["url"], transaction }))?.url || null;
     cache = { at: Date.now(), values, logoUrl };
   }
-  return publicView(cache.values, cache.logoUrl, now);
+  return cache;
+}
+// Every saved value, for the server's own use (never sent to a browser). Inside a
+// transaction pass it: asking the pool for a second connection there can deadlock.
+export const getSettingValues = async (transaction) => (await cached(transaction)).values;
+
+export async function getPublicSettings(now = new Date()) {
+  const { values, logoUrl } = await cached();
+  return publicView(values, logoUrl, now);
 }
 
 // Asset ids the clean-up job must not delete although no post uses them: the

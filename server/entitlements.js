@@ -5,8 +5,9 @@
 // running, a USAM bundle and an admin grant add to it: a feature is on when any
 // source turns it on, and the highest limit wins (null = unlimited).
 import { Op } from "sequelize";
-import { EntitlementGrant, FeatureDefinition, Plan, PlanFeature, PlanVersion, Subscription, UsageCounter } from "./db.js";
+import { sequelize, EntitlementGrant, FeatureDefinition, Plan, PlanFeature, PlanVersion, Subscription, UsageCounter } from "./db.js";
 import { FREE_PLAN_CODE } from "./plan-pricing.js";
+import { getSettingValues } from "./site-settings.js";
 
 const ZONE = "Africa/Cairo";
 const cairoParts = (d) =>
@@ -99,4 +100,84 @@ export async function resolveEntitlements(userId, { now = new Date(), transactio
 
 export async function can(userId, key, opts) {
   return !!(await resolveEntitlements(userId, opts)).features[key]?.enabled;
+}
+
+// ---- limits ----------------------------------------------------------------
+// The site setting `entitlementsMode`:
+//   off      nothing is counted or blocked
+//   shadow   uses are counted, and what a limit would have stopped is counted
+//            too, but nothing is blocked (the default)
+//   enforce  the limits apply
+export async function entitlementsMode(transaction) {
+  return (await getSettingValues(transaction)).entitlementsMode || "shadow";
+}
+const isStaff = (user) => ["moderator", "admin", "super_admin"].includes(user.role);
+const denied = (code, key, extra = {}) => Object.assign(new Error(code), { status: 403, code, key, ...extra });
+
+// Answers a request stopped by a plan. Returns false when `e` is another error.
+export function sendDenied(res, e) {
+  if (!["limit_reached", "upgrade_required", "annual_required"].includes(e?.code)) return false;
+  res.status(403).json({ error: e.code, feature: e.key, ...(e.resetsAt ? { limit: e.limit, resetsAt: e.resetsAt } : {}) });
+  return true;
+}
+
+async function counter(UserId, featureKey, now, transaction) {
+  const where = { UserId, featureKey, periodKey: periodKey(now) };
+  // ON CONFLICT DO NOTHING: two first uses at the same moment make one row.
+  await UsageCounter.bulkCreate([where], { ignoreDuplicates: true, transaction });
+  return where;
+}
+
+// Takes one use of a monthly limit. Call it inside the transaction of the
+// action, so a failed action gives the use back. The check and the count are
+// one UPDATE: two requests cannot both take the last use.
+export async function consume(user, key, transaction, now = new Date()) {
+  const mode = await entitlementsMode(transaction);
+  if (mode === "off" || isStaff(user)) return;
+  const f = (await resolveEntitlements(user.id, { now, transaction })).features[key];
+  const where = await counter(user.id, key, now, transaction);
+  const max = f?.enabled ? f.limit : 0;
+  const free = max === null ? {} : { used: { [Op.lt]: sequelize.literal(`${Number(max)} + "bonus"`) } };
+  const [taken] = await UsageCounter.update({ used: sequelize.literal('"used" + 1') }, { where: { ...where, ...free }, transaction });
+  if (taken) return;
+  if (mode === "enforce") throw denied("limit_reached", key, { limit: max, resetsAt: periodEnd(now) });
+  await UsageCounter.update({ used: sequelize.literal('"used" + 1'), blocked: sequelize.literal('"blocked" + 1') }, { where, transaction });
+}
+
+// Gives one use back, in the period it was taken (`at`).
+export async function release(userId, key, transaction, at = new Date()) {
+  await UsageCounter.update(
+    { used: sequelize.literal('"used" - 1') },
+    { where: { UserId: userId, featureKey: key, periodKey: periodKey(at), used: { [Op.gt]: 0 } }, transaction },
+  );
+}
+
+// A yes/no feature. Throws in enforce mode; counts in shadow mode.
+export async function requireFeature(user, key, now = new Date()) {
+  const mode = await entitlementsMode();
+  if (mode === "off" || isStaff(user) || (await can(user.id, key, { now }))) return;
+  if (mode === "enforce") throw denied("upgrade_required", key);
+  await UsageCounter.update({ blocked: sequelize.literal('"blocked" + 1') }, { where: await counter(user.id, key, now) });
+}
+
+// Perks: any paid plan until the limits are enforced, then the plan's own rule
+// (yearly only). `reason` tells the member what is missing.
+export async function perkAccess(user) {
+  const r = await resolveEntitlements(user.id);
+  const paid = r.sources.find((s) => s.plan && s.plan !== FREE_PLAN_CODE);
+  const plan = paid ? await Plan.findOne({ where: { code: paid.plan }, attributes: ["code", "nameAr", "nameEn"] }) : null;
+  const allowed = !!r.features["perks.access"]?.enabled;
+  const eligible = (await entitlementsMode()) === "enforce" ? allowed : !!paid || allowed;
+  return { eligible, plan, reason: eligible ? null : paid ? "annual_required" : "paid_membership_required" };
+}
+
+// Members a limit stopped (or would have stopped) this month, by feature.
+export async function blockedMembers(now = new Date()) {
+  const rows = await UsageCounter.findAll({
+    where: { periodKey: periodKey(now), blocked: { [Op.gt]: 0 } },
+    attributes: ["featureKey", [sequelize.fn("COUNT", sequelize.col("UserId")), "members"], [sequelize.fn("SUM", sequelize.col("blocked")), "times"]],
+    group: ["featureKey"],
+    raw: true,
+  });
+  return rows.map((r) => ({ feature: r.featureKey, members: Number(r.members), times: Number(r.times) }));
 }
