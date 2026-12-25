@@ -1031,6 +1031,7 @@ export const UsageCounter = sequelize.define(
     periodKey: { type: DataTypes.STRING(7), allowNull: false }, // YYYY-MM
     used: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
     bonus: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 },
+    blocked: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 0 }, // stopped, or would have been in shadow mode
   },
   { indexes: [{ unique: true, fields: ["UserId", "featureKey", "periodKey"] }] },
 );

@@ -13,6 +13,7 @@
 //   GET/POST/PATCH/DELETE /api/v1/admin/content-rules  admin+   keyword / link rules
 //   POST   /api/v1/admin/content-rules/test            admin+   which rules a sample text would hit
 // Every write is audited with before/after, IP and request id (JSON in details).
+import { release } from "../entitlements.js";
 import { Op } from "sequelize";
 import { COMMUNITY_ROLES } from "../db.js";
 import { checkSecondFactor } from "../mfa.js";
@@ -650,6 +651,8 @@ export function registerAdminCommunityRoutes(app, deps) {
           const changed = await sequelize.transaction(async (t) => {
             const [n] = await Model.update({ status: target }, { where: { id: it.id, status: before }, transaction: t });
             if (!n) return false;
+            // A post refused before it was ever shown gives its monthly use back.
+            if (it.type === "post" && before === "held" && action !== "unhide") await release(found.UserId, "posts.monthly", t, found.createdAt);
             await record(req, `bulk_${action}_${it.type}`, it.type, it.id, { status: before }, { status: target, communityId }, t);
             return true;
           });

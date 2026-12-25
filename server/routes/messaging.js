@@ -26,6 +26,7 @@
 //     delivers it and records an audit row. Staff are never held.
 //   - No link previews are ever fetched (links are plain text).
 // -------------------------------------------------------------------------
+import { consume, sendDenied } from "../entitlements.js";
 import { checkContent } from "./admin-communities.js";
 import { decodeCursor, encodeCursor } from "./engagement.js";
 import storage from "../storage.js";
@@ -304,12 +305,18 @@ export function registerMessagingRoutes(app, deps) {
       )
         return fail(res, 403, "shared_community_required");
       if ((await newStartsSince(req.user.id)) >= newConversationsPerDay()) return fail(res, 429, "dm_new_conversation_limit");
-      const [c] = await Conversation.findOrCreate({
-        where: { pairKey },
-        defaults: { FirstUserId: req.user.id, SecondUserId: target.id, initiatorId: req.user.id, status: "request" },
+      const c = await deps.sequelize.transaction(async (transaction) => {
+        const [row, created] = await Conversation.findOrCreate({
+          where: { pairKey },
+          defaults: { FirstUserId: req.user.id, SecondUserId: target.id, initiatorId: req.user.id, status: "request" },
+          transaction,
+        });
+        if (created) await consume(req.user, "contacts.monthly", transaction);
+        return row;
       });
       res.json({ id: c.id });
     } catch (e) {
+      if (sendDenied(res, e)) return;
       next(e);
     }
   });

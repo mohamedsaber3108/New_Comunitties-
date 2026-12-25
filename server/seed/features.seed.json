@@ -31,7 +31,7 @@
     {
       "key": "posts.monthly",
       "type": "limit",
-      "status": "planned",
+      "status": "live",
       "group": "community",
       "labelAr": "منشورات جديدة في الشهر",
       "labelEn": "New posts a month",
@@ -40,7 +40,7 @@
     {
       "key": "contacts.monthly",
       "type": "limit",
-      "status": "planned",
+      "status": "live",
       "group": "community",
       "labelAr": "محادثات جديدة في الشهر",
       "labelEn": "New conversations a month",
@@ -112,7 +112,7 @@
     {
       "key": "rooms.curated_apply",
       "type": "boolean",
-      "status": "planned",
+      "status": "live",
       "group": "learning",
       "labelAr": "الغرف الصغيرة المنسقة",
       "labelEn": "Small curated rooms",
@@ -148,7 +148,7 @@
     {
       "key": "perks.access",
       "type": "boolean",
-      "status": "planned",
+      "status": "live",
       "group": "perks",
       "labelAr": "المزايا، مع الاشتراك السنوي",
       "labelEn": "Perks, with the annual plan",
