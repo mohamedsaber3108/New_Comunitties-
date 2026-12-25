@@ -6662,3 +6662,8 @@ html[data-theme="dark"][data-accent="rust"] { --accent: #f0a58c; --accent-dark: 
 .shell-skeleton .app-topbar {
   min-height: 64px;
 }
+.ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}

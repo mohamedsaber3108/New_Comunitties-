@@ -84,8 +84,8 @@ test("reply flow: reply, nested thread, like, delete keeps a placeholder", async
   await expect(like).toHaveAttribute("aria-pressed", "true");
   await expect(like).toContainText("1");
   // Deleting the top comment keeps its replies under a "deleted" placeholder.
-  page.once("dialog", (d) => d.accept());
   await top.getByRole("button", { name: "Delete comment" }).first().click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
   await expect(panel.getByText("This comment was deleted")).toBeVisible();
   await expect(panel.getByText("First reply")).toBeVisible();
   await expect(panel.locator("h2 span")).toHaveText("2");

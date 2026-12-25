@@ -7,6 +7,7 @@ import { Dialog, Tabs } from "../ui.jsx";
 import { useData, AppHeading, Loadable, stateOf, Empty } from "./common.jsx";
 import { mergeMessages, sinceCursor, lastSeenId, typingActive, newClientId, TYPING_TTL_MS } from "./messages-live.js";
 import "./messages.css";
+import { dateTime, clock } from "../dates.js";
 
 const MAX_IMAGES = 4;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -54,7 +55,7 @@ function Bubble({ m, mine, seen, onRetry, onDiscard, onOpenImage, L, errorText }
       )}
       {m.body ? <p dir="auto">{m.body}</p> : null}
       <small>
-        {new Date(m.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+        {clock(m.createdAt, L)}
         {m.pending ? ` · ${L("جارٍ الإرسال", "Sending")}` : ""}
         {seen ? ` · ${L("شوهدت", "Seen")}` : ""}
       </small>
@@ -400,7 +401,7 @@ export function MessagesPage() {
                           <bdi>{c.lastMessage.body || (c.lastMessage.hasImage ? L("صورة", "Photo") : "")}</bdi>
                         </small>
                       )}
-                      <small>{new Date(c.updatedAt).toLocaleString()}</small>
+                      <small>{dateTime(c.updatedAt, L)}</small>
                     </span>
                     {c.unread > 0 ? (
                       <span className="unread-badge" aria-label={L(`${c.unread} غير مقروءة`, `${c.unread} unread`)}>

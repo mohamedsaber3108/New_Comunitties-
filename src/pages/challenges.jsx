@@ -6,6 +6,8 @@ import { useState } from "react";
 import { SignInLink } from "../auth/AuthParts.jsx";
 import { useText, useApp, api } from "../core.jsx";
 import { useData, AppHeading, Loadable, Empty } from "./common.jsx";
+import { day, dateTime } from "../dates.js";
+import { statusLabel } from "../statusLabels.js";
 
 export function ChallengesPage() {
   const [t, L] = useText();
@@ -40,7 +42,7 @@ export function ChallengesPage() {
                 <div className="directory-meta">
                   <Clock size={15} />
                   {L("ينتهي", "Deadline")}{" "}
-                  {new Date(c.deadline).toLocaleDateString()}
+                  {day(c.deadline, L)}
                 </div>
                 <span className="text-link">
                   {t.learnMore}
@@ -105,14 +107,14 @@ export function ChallengeDetail() {
                 <div>
                   <Clock size={18} />
                   {L("الموعد النهائي", "Deadline")}:{" "}
-                  {new Date(data.item.deadline).toLocaleString()}
+                  {dateTime(data.item.deadline, L)}
                 </div>
               </div>
               {data.mine && (
                 <div className="success-note">
                   <CheckCircle2 size={17} />
                   {L("مشاركتك محفوظة", "Your submission is saved")} ·{" "}
-                  {data.mine.status}
+                  {statusLabel(data.mine.status, L)}
                 </div>
               )}
               {user ? (

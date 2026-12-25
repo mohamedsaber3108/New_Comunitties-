@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Lightbulb, Send, Info, ArrowUpLeft } from "lucide-react";
 import { useText, useApp, api } from "../core.jsx";
 import { useData, AppHeading, Loadable, Empty } from "./common.jsx";
+import { statusLabel } from "../statusLabels.js";
 
 export function MentorshipPage() {
   const [t, L] = useText();
@@ -50,7 +51,7 @@ export function MentorshipPage() {
                   <div>
                     <strong dir="auto">{r.User?.name}</strong>
                     <p dir="auto">{r.message}</p>
-                    <small>{r.status}</small>
+                    <small>{statusLabel(r.status, L)}</small>
                   </div>
                   {r.status === "pending" && (
                     <div>
@@ -77,7 +78,7 @@ export function MentorshipPage() {
                   <div>
                     <strong dir="auto">{r.Mentor?.User?.name}</strong>
                     <p dir="auto">{r.message}</p>
-                    <small>{r.status}</small>
+                    <small>{statusLabel(r.status, L)}</small>
                   </div>
                 </div>
               ))

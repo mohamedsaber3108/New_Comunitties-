@@ -7,6 +7,7 @@ import { api, useApp, useText } from "../core.jsx";
 import { RichBody } from "../RichText.jsx";
 import "./engagement.css";
 import { RichInput, useDraft, DraftNote } from "../rich/RichInput.jsx";
+import { ask } from "../ask.jsx";
 
 // Threaded comments (feature 2). The server decides what is visible (hidden
 // parents hide their replies, deleted comments become placeholders); this file
@@ -296,7 +297,7 @@ export function CommentThread({ postId, onCount, Emoji, search }) {
       }
     },
     async remove(c) {
-      if (!window.confirm(L("حذف التعليق؟", "Delete this comment?"))) return;
+      if (!(await ask({ title: L("حذف التعليق؟", "Delete this comment?"), confirm: L("حذف", "Delete") }))) return;
       try {
         await api(`/posts/${postId}/comments/${c.id}`, { method: "DELETE" });
         await refresh();

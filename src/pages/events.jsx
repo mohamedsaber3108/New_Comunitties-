@@ -7,6 +7,7 @@ import { Countdown } from "../motion/Countdown.jsx";
 import { downloadIcs, googleCalendarUrl } from "../calendar.js";
 import { useApp, useText, api } from "../core.jsx";
 import { useAskSignIn, useData, couponErrorText, AppHeading, Loadable, formatEgp, CouponField, Empty } from "./common.jsx";
+import { cairoDay, cairoClock, memberTime } from "../dates.js";
 
 export function EventDetail() {
   // Page-open time, for "is this event still ahead?" (no clock reads while rendering).
@@ -111,22 +112,16 @@ export function EventDetail() {
               <div className="event-date-card">
                 <CalendarDays size={28} />
                 <strong>
-                  {new Date(e.startsAt).toLocaleDateString(
-                    lang === "ar" ? "ar-EG" : "en-GB",
-                    {
+                  {cairoDay(e.startsAt, L, {
                       weekday: "long",
                       day: "numeric",
                       month: "long",
                       year: "numeric",
-                    },
-                  )}
+                    })}
                 </strong>
                 <span>
-                  {new Date(e.startsAt).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}{" "}
-                  · {e.timezone}
+                  {cairoClock(e.startsAt, L)}
+                  {memberTime(e.startsAt, L) && <small> · {memberTime(e.startsAt, L)}</small>}
                 </span>
                 <Countdown
                   to={e.startsAt}

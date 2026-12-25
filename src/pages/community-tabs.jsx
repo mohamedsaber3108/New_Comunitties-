@@ -8,6 +8,7 @@ import { ArrowUpLeft, CalendarDays, MapPin, ScrollText, Users } from "lucide-rea
 import { Dialog } from "../ui.jsx";
 import { AvatarImage, useApp, useText } from "../core.jsx";
 import { Empty, Loadable, loadMoreRow, stateOf, useData, useMorePages } from "./common.jsx";
+import { eventTime } from "../dates.js";
 
 // Members: paginated, only people who chose to be listed (same rule as the
 // member directory; the server filters blocked people too).
@@ -67,7 +68,7 @@ export function EventsTab({ slug }) {
                 <strong dir="auto">{ev.title}</strong>
                 <span>
                   <CalendarDays size={15} aria-hidden="true" />{" "}
-                  {new Date(ev.startsAt).toLocaleString(lang === "ar" ? "ar-EG" : "en-GB", { dateStyle: "medium", timeStyle: "short" })}
+                  {eventTime(ev.startsAt, L)}
                 </span>
                 <span>
                   <MapPin size={15} aria-hidden="true" /> {ev.venue || L("المكان يحدد لاحقًا", "Venue to be confirmed")}

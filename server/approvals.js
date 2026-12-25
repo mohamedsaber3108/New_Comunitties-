@@ -192,7 +192,7 @@ export function registerApprovalRoutes(app, deps) {
           if (e.status) return fail(res, e.status, e.message);
           throw e;
         }
-        await notify(out.userId, "subscription_active", "Your USAM Communities plan was updated", "/billing");
+        await notify(out.userId, "subscription_active", { t: "plan_updated" }, "/billing");
         return res.json({ id: r.id, status: "approved", subscriptionId: out.subscriptionId, endsAt: out.endsAt });
       }
       if (r.action === "activate_subscription") {
@@ -234,7 +234,7 @@ export function registerApprovalRoutes(app, deps) {
           if (e.status) return fail(res, e.status, e.message);
           throw e;
         }
-        await notify(userId, "subscription_active", "Your USAM Communities subscription is active", "/billing");
+        await notify(userId, "subscription_active", { t: "membership_active" }, "/billing");
         return res.json({ id: r.id, status: "approved", subscriptionStatus: "active", endsAt });
       }
 

@@ -84,8 +84,7 @@ export async function notifyMentions({ models, notify, actor, post, text, kindLa
     const ok = new Set(inside.map((m) => m.UserId));
     users = users.filter((u) => u.discoverable !== false || ok.has(u.id));
   }
-  const text2 = `${actor.name} mentioned you in a ${kindLabel}`;
-  for (const u of users) await notify(u.id, "mention", text2, `/posts/${post.id}`);
+  for (const u of users) await notify(u.id, "mention", { t: "mention", name: actor.name, place: kindLabel }, `/posts/${post.id}`);
   return users.map((u) => u.id);
 }
 
