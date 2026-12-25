@@ -132,7 +132,7 @@ test("feature flags: create with roles and a percentage, edit, protect built-ins
   const { ctx, page } = await person(browser, "Flag Boss", "admin");
   const key = `e2e_${rand()}`;
   await page.goto("/admin/growth/flags");
-  await expect(page.getByRole("heading", { name: "Feature flags" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Feature flags", level: 2 })).toBeVisible();
 
   // Built-in flags (read by the site) cannot be deleted.
   const builtIn = page.locator("tr", { hasText: "saved_searches" });
