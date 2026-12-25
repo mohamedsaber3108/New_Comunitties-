@@ -73,8 +73,9 @@ export function ChallengeDetail() {
     { user, setToast } = useApp();
   const [t, L] = useText();
   const [refresh, setRefresh] = useState(0),
-    [body, setBody] = useState("");
+    [draft, setDraft] = useState(null); // null = not touched yet: show the saved text
   const { data, loading, error, stale, updatedAt, reload } = useData(`/challenges/${id}`, refresh);
+  const body = draft ?? data?.mine?.body ?? "";
   async function submit(e) {
     e.preventDefault();
     try {
@@ -132,8 +133,8 @@ export function ChallengeDetail() {
                         minLength="20"
                         maxLength="5000"
                         required
-                        value={body || data.mine?.body || ""}
-                        onChange={(e) => setBody(e.target.value)}
+                        value={body}
+                        onChange={(e) => setDraft(e.target.value)}
                       />
                     </label>
                     <button className="button button-accent">

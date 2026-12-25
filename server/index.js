@@ -749,6 +749,7 @@ const safePost = (p, viewer, stats, poll) => ({
   bodyRich: parseRich(p.bodyRich),
   createdAt: p.createdAt,
   updatedAt: p.updatedAt,
+  editedAt: p.editedAt || null,
   author: p.User && {
     id: p.User.id,
     name: p.User.name,
@@ -1937,6 +1938,7 @@ app.patch("/api/v1/posts/:id", auth, async (req, res, next) => {
     await p.update({
       body,
       bodyRich: rich.bodyRich,
+      ...(body !== p.body || (rich.bodyRich || null) !== (p.bodyRich || null) ? { editedAt: new Date() } : {}),
       ...(ruleHit ? { flaggedRuleId: ruleHit.rule.id } : {}),
       ...(ruleHit?.action === "hold" && p.status === "published" ? { status: "held" } : {}),
     });
@@ -2074,6 +2076,33 @@ app.post("/api/v1/posts/:id/comments", auth, requireVerified, async (req, res, n
       skipIds: skip, // already alerted above
     }).catch((err) => logger.warn("mentions.failed", { error: String(err) }));
     res.status(201).json({ id: c.id, parentCommentId, depth });
+  } catch (e) {
+    next(e);
+  }
+});
+// The author edits their own comment: same rules as editing a post.
+app.patch("/api/v1/posts/:id/comments/:commentId", auth, async (req, res, next) => {
+  try {
+    if (!UUID_RE.test(req.params.id) || !UUID_RE.test(req.params.commentId)) return fail(res, 404, "not_found");
+    const c = await Comment.findOne({ where: { id: req.params.commentId, PostId: req.params.id, status: "published" } });
+    const p = c && (await Post.findOne({ where: { id: c.PostId, status: "published" }, attributes: ["id", "CommunityId"] }));
+    if (!p) return fail(res, 404, "not_found");
+    if (c.UserId !== req.user.id) return fail(res, 403, "forbidden");
+    const rich = bodyFromRequest(req, 800);
+    if (rich.error) return fail(res, 400, rich.error);
+    if (!rich.body) return fail(res, 400, "invalid_comment");
+    const held = await restriction(ModerationAction, Op, req.user.id, { kinds: ["mute", "ban"], communityId: p.CommunityId });
+    if (held) return res.status(403).json(restrictedBody(held));
+    const ruleHit = hasRole(req.user, "moderator") ? null : await checkContent(ContentRule, rich.body);
+    const changed = rich.body !== c.body || (rich.bodyRich || null) !== (c.bodyRich || null);
+    await c.update({
+      body: rich.body,
+      bodyRich: rich.bodyRich,
+      ...(changed ? { editedAt: new Date() } : {}),
+      ...(ruleHit ? { flaggedRuleId: ruleHit.rule.id } : {}),
+      ...(ruleHit?.action === "hold" ? { status: "held" } : {}),
+    });
+    res.json({ ok: true, editedAt: c.editedAt, ...(ruleHit?.action === "hold" ? { pendingReview: true } : {}) });
   } catch (e) {
     next(e);
   }

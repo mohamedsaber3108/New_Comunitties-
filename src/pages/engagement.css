@@ -83,6 +83,8 @@
 }
 .rich-plain-line {
   min-height: 44px;
+  max-height: 40vh;
+  field-sizing: content;
 }
 .compose-row .rich-input {
   flex: 1;

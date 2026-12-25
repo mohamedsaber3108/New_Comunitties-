@@ -270,6 +270,8 @@ export const Post = sequelize.define("Post", {
   // src/richText.js. `body` always holds its plain-text projection, so old
   // clients, search and mentions keep working. NULL = plain-text post.
   bodyRich: { type: DataTypes.TEXT, allowNull: true },
+  // Migration 0034: set when the author edits the text. NULL = never edited.
+  editedAt: { type: DataTypes.DATE, allowNull: true },
   ...searchColumn,
 }, hideSearchText);
 // Uploaded media owned by a member (post images). Unattached uploads
@@ -301,6 +303,7 @@ export const Comment = sequelize.define("Comment", {
   parentCommentId: { type: DataTypes.UUID, allowNull: true },
   depth: { type: DataTypes.INTEGER, allowNull: false, defaultValue: 1 },
   bodyRich: { type: DataTypes.TEXT, allowNull: true },
+  editedAt: { type: DataTypes.DATE, allowNull: true }, // migration 0034, as on Post
 }, { indexes: [{ fields: ["PostId", "parentCommentId", "createdAt"] }] });
 // A like on a comment (same model and limits as the post Reaction).
 export const CommentReaction = sequelize.define(
