@@ -234,6 +234,7 @@ test("360 px: bottom sheets for emoji, post actions and share; focus, Esc and sw
   // Swipe down closes (pointer drag on the header).
   await post.getByRole("button", { name: "More actions" }).click();
   const head = page.locator(".sheet-head");
+  await head.hover(); // waits until the sheet has finished sliding in
   const hb = await head.boundingBox();
   await page.mouse.move(hb.x + 80, hb.y + 12);
   await page.mouse.down();
@@ -243,7 +244,8 @@ test("360 px: bottom sheets for emoji, post actions and share; focus, Esc and sw
   await expect(page.locator(".sheet")).toHaveCount(0);
   // A short drag springs back.
   await post.getByRole("button", { name: "More actions" }).click();
-  const hb2 = await page.locator(".sheet-head").boundingBox();
+  await head.hover();
+  const hb2 = await head.boundingBox();
   await page.mouse.move(hb2.x + 80, hb2.y + 12);
   await page.mouse.down();
   await page.mouse.move(hb2.x + 80, hb2.y + 30, { steps: 3 });
