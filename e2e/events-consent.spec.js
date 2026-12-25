@@ -54,6 +54,15 @@ for (const [lang, label] of [
     await expect(page.getByRole("checkbox", { name: new RegExp(label) })).toBeChecked();
 
     // The page for this switch has no axe violation on the switch itself.
+    // The page fade blends colours while it runs; measure after it ends.
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime))
+          .map((a) => a.finished.catch(() => {})),
+      ),
+    );
     await page.evaluate(axeSource);
     const found = await page.evaluate(async () => {
       const r = await window.axe.run(document.querySelector("form.settings-form"), { resultTypes: ["violations"] });
