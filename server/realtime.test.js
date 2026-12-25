@@ -31,7 +31,7 @@ async function req(route, method = "GET", body, cookie) {
 async function member(email) {
   const r = await signupLogin(req, { name: "RT " + email.split("@")[0], email, password: "abcdef1234", persona: "launchpad" });
   await User.update({ emailVerified: true }, { where: { email } });
-  await req("/me", "PATCH", { messagesEnabled: true, discoverable: true }, r.cookie);
+  await req("/me", "PATCH", { messagesEnabled: true, discoverable: true, dmPolicy: "everyone" }, r.cookie);
   await req("/communities/launchpad/join", "POST", undefined, r.cookie);
   return { cookie: r.cookie, user: await User.findOne({ where: { email } }) };
 }
@@ -114,7 +114,8 @@ test("a sent message is pushed live to the recipient (and not to anyone else)", 
   assert.equal(sent.status, 201);
   assert.ok(await waitFor(() => sb.some((e) => e.event === "message")), "recipient got the message event");
   const ev = sb.find((e) => e.event === "message");
-  assert.deepEqual(ev.data, { conversationId: convId, messageId: sent.body.id, senderId: a.user.id });
+  assert.deepEqual({ ...ev.data, createdAt: undefined }, { conversationId: convId, messageId: sent.body.id, senderId: a.user.id, createdAt: undefined });
+  assert.ok(ev.data.createdAt);
   assert.ok(!JSON.stringify(ev.data).includes("live hello"), "payload carries ids, not message bodies");
   assert.ok(await waitFor(() => sb.some((e) => e.event === "notification" && e.data.kind === "message")));
   await new Promise((r) => setTimeout(r, 150));

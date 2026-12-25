@@ -25,6 +25,8 @@ import {
   MentorRequest,
   Conversation,
   Message,
+  MessageImage,
+  MessageReport,
   Block,
   Follow,
   Challenge,
@@ -113,6 +115,7 @@ import {
 import { registerIdentityRoutes } from "./identity.js";
 import { registerMfaRoutes, checkSecondFactor } from "./mfa.js";
 import { registerRealtimeRoutes, publish, closeAllStreams } from "./realtime.js";
+import { registerMessagingRoutes, DM_POLICIES, DM_IMAGE_PATH_RE, messagingReplay, visibleConversationIds } from "./routes/messaging.js";
 import { registerGoogleRoutes } from "./google.js";
 import { registerCouponRoutes, quoteCoupon, reserveCoupon } from "./coupons.js";
 import { registerAnalyticsRoutes } from "./analytics.js";
@@ -161,6 +164,8 @@ const selfUser = (u) =>
     authProvider: u.authProvider,
     googleLinked: !!u.googleId,
     analyticsConsent: !!u.analyticsConsent,
+    dmPolicy: u.dmPolicy || "followed-or-requests",
+    readReceiptsEnabled: u.readReceiptsEnabled !== false,
     // Google-created accounts have no usable password until they set one.
     hasPassword: !String(u.passwordHash || "").startsWith("!"),
   };
@@ -210,7 +215,7 @@ const uploadJson = express.json({
 });
 const UPLOAD_PATHS = new Set(["/api/v1/users/me/avatar", "/api/v1/media/images"]);
 app.use((req, res, next) =>
-  UPLOAD_PATHS.has(req.path) ? uploadJson(req, res, next) : smallJson(req, res, next),
+  UPLOAD_PATHS.has(req.path) || DM_IMAGE_PATH_RE.test(req.path) ? uploadJson(req, res, next) : smallJson(req, res, next),
 );
 app.use(cookieParser());
 app.use(sessionHint());
@@ -241,6 +246,9 @@ app.use((req, res, next) => {
 if (config.storage.driver === "local") {
   app.use(
     config.storage.localPublicPath,
+    // DM images live under dm/ and are served only by the authorized
+    // /messages/:id/images/:imageId route, never from this public mount.
+    (req, res, next) => (/^\/dm(\/|$)/i.test(req.path) ? res.status(404).json({ error: "not_found" }) : next()),
     (req, res, next) => {
       res.set("X-Content-Type-Options", "nosniff");
       res.set("Content-Security-Policy", "default-src 'none'; img-src 'self'; sandbox");
@@ -1568,6 +1576,9 @@ app.patch("/api/v1/me", auth, async (req, res, next) => {
       updates.discoverable = req.body.discoverable;
     if (typeof req.body.messagesEnabled === "boolean")
       updates.messagesEnabled = req.body.messagesEnabled;
+    if (DM_POLICIES.includes(req.body.dmPolicy)) updates.dmPolicy = req.body.dmPolicy;
+    if (typeof req.body.readReceiptsEnabled === "boolean")
+      updates.readReceiptsEnabled = req.body.readReceiptsEnabled;
     if (typeof req.body.analyticsConsent === "boolean")
       updates.analyticsConsent = req.body.analyticsConsent;
     if (Array.isArray(req.body.skills))
@@ -2658,227 +2669,6 @@ app.get("/api/v1/me/network", auth, async (req, res, next) => {
     next(e);
   }
 });
-app.get("/api/v1/messages", auth, async (req, res, next) => {
-  try {
-    const rows = await Conversation.findAll({
-      where: {
-        [Op.or]: [{ FirstUserId: req.user.id }, { SecondUserId: req.user.id }],
-      },
-      include: [
-        { model: User, as: "first", attributes: ["id", "name", "username"] },
-        { model: User, as: "second", attributes: ["id", "name", "username"] },
-      ],
-      order: [["updatedAt", "DESC"]],
-      limit: 50,
-    });
-    const ids = rows.map((c) => c.id);
-    // Last message preview + unread count per conversation (two grouped
-    // queries, not 2N).
-    const [lastRows, unreadRows] = ids.length
-      ? await Promise.all([
-          Message.findAll({
-            where: { ConversationId: { [Op.in]: ids } },
-            attributes: [
-              "ConversationId",
-              [sequelize.fn("MAX", sequelize.col("createdAt")), "at"],
-            ],
-            group: ["ConversationId"],
-            raw: true,
-          }).then((maxes) =>
-            maxes.length
-              ? Message.findAll({
-                  where: {
-                    [Op.or]: maxes.map((x) => ({
-                      ConversationId: x.ConversationId,
-                      createdAt: new Date(x.at),
-                    })),
-                  },
-                  attributes: ["ConversationId", "body", "SenderId", "createdAt"],
-                })
-              : [],
-          ),
-          Message.findAll({
-            where: {
-              ConversationId: { [Op.in]: ids },
-              SenderId: { [Op.ne]: req.user.id },
-              readAt: null,
-            },
-            attributes: [
-              "ConversationId",
-              [sequelize.fn("COUNT", sequelize.col("id")), "n"],
-            ],
-            group: ["ConversationId"],
-            raw: true,
-          }),
-        ])
-      : [[], []];
-    const last = new Map();
-    for (const m of lastRows) if (!last.has(m.ConversationId)) last.set(m.ConversationId, m);
-    const unread = new Map(unreadRows.map((r) => [r.ConversationId, Number(r.n)]));
-    res.json({
-      items: rows.map((c) => {
-        const m = last.get(c.id);
-        return {
-          id: c.id,
-          other: c.FirstUserId === req.user.id ? c.second : c.first,
-          updatedAt: c.updatedAt,
-          lastMessage: m
-            ? { body: m.body.slice(0, 120), mine: m.SenderId === req.user.id, createdAt: m.createdAt }
-            : null,
-          unread: unread.get(c.id) || 0,
-        };
-      }),
-      unreadTotal: [...unread.values()].reduce((a, b) => a + b, 0),
-    });
-  } catch (e) {
-    next(e);
-  }
-});
-app.post("/api/v1/messages/start", auth, requireVerified, async (req, res, next) => {
-  try {
-    const target = await User.findOne({
-      where: { username: clean(req.body.username, 50) },
-    });
-    if (
-      !target ||
-      target.id === req.user.id ||
-      !target.discoverable ||
-      !target.messagesEnabled ||
-      !req.user.messagesEnabled
-    )
-      return fail(res, 403, "messaging_unavailable");
-    if (await blocked(req.user.id, target.id))
-      return fail(res, 403, "messaging_unavailable");
-    const muted = await restriction(ModerationAction, Op, req.user.id, { kinds: ["mute"] });
-    if (muted) return res.status(403).json(restrictedBody(muted));
-    const mine = await Membership.findAll({
-      where: { UserId: req.user.id },
-      attributes: ["CommunityId"],
-    });
-    if (
-      !mine.length ||
-      !(await Membership.findOne({
-        where: {
-          UserId: target.id,
-          CommunityId: { [Op.in]: mine.map((m) => m.CommunityId) },
-        },
-      }))
-    )
-      return fail(res, 403, "shared_community_required");
-    const pairKey = [req.user.id, target.id].sort().join(":");
-    const [c] = await Conversation.findOrCreate({
-      where: { pairKey },
-      defaults: { FirstUserId: req.user.id, SecondUserId: target.id },
-    });
-    res.json({ id: c.id });
-  } catch (e) {
-    next(e);
-  }
-});
-async function ownConversation(req, res) {
-  const c = await Conversation.findByPk(req.params.id);
-  if (!c || ![c.FirstUserId, c.SecondUserId].includes(req.user.id)) {
-    fail(res, 404, "not_found");
-    return null;
-  }
-  if (await blocked(c.FirstUserId, c.SecondUserId)) {
-    fail(res, 403, "messaging_unavailable");
-    return null;
-  }
-  return c;
-}
-app.get("/api/v1/messages/:id", auth, async (req, res, next) => {
-  try {
-    const c = await ownConversation(req, res);
-    if (!c) return;
-    const other = await User.findByPk(
-      c.FirstUserId === req.user.id ? c.SecondUserId : c.FirstUserId,
-      { attributes: ["id", "name", "username"] },
-    );
-    // Newest page first (previously the OLDEST 100 were returned, so long
-    // threads stopped showing new messages). `before` = ISO timestamp cursor
-    // for loading older history.
-    const PAGE = 50;
-    const where = { ConversationId: c.id };
-    if (req.query.before) {
-      const before = new Date(String(req.query.before));
-      if (Number.isNaN(before.getTime())) return fail(res, 400, "invalid_cursor");
-      where.createdAt = { [Op.lt]: before };
-    }
-    const page = await Message.findAll({
-      where,
-      order: [["createdAt", "DESC"]],
-      limit: PAGE + 1,
-    });
-    const hasMore = page.length > PAGE;
-    const items = page.slice(0, PAGE).reverse();
-    res.json({
-      other,
-      items,
-      hasMore,
-      nextBefore: hasMore ? items[0].createdAt : null,
-    });
-  } catch (e) {
-    next(e);
-  }
-});
-app.post("/api/v1/messages/:id", auth, requireVerified, async (req, res, next) => {
-  try {
-    const c = await ownConversation(req, res);
-    if (!c) return;
-    const recipientId =
-      c.FirstUserId === req.user.id ? c.SecondUserId : c.FirstUserId;
-    const recipient = await User.findByPk(recipientId);
-    if (!recipient?.messagesEnabled || !req.user.messagesEnabled)
-      return fail(res, 403, "messaging_unavailable");
-    const body = clean(req.body.body, 2000);
-    if (!body) return fail(res, 400, "invalid_message");
-    const muted = await restriction(ModerationAction, Op, req.user.id, { kinds: ["mute"] });
-    if (muted) return res.status(403).json(restrictedBody(muted));
-    const m = await Message.create({
-      ConversationId: c.id,
-      SenderId: req.user.id,
-      body,
-    });
-    await c.update({ updatedAt: new Date() });
-    track("message_send", req.user);
-    const live = { conversationId: c.id, messageId: m.id, senderId: req.user.id };
-    publish(recipientId, "message", live);
-    publish(req.user.id, "message", live); // the sender's other tabs
-    await notify(
-      recipientId,
-      "message",
-      `New message from ${req.user.name}`,
-      `/messages/${c.id}`,
-    );
-    res.status(201).json({ id: m.id });
-  } catch (e) {
-    next(e);
-  }
-});
-app.patch("/api/v1/messages/:id/read", auth, async (req, res, next) => {
-  try {
-    const c = await ownConversation(req, res);
-    if (!c) return;
-    await Message.update(
-      { readAt: new Date() },
-      {
-        where: {
-          ConversationId: c.id,
-          SenderId: { [Op.ne]: req.user.id },
-          readAt: null,
-        },
-      },
-    );
-    // Read receipts: the other participant's open thread can update.
-    const otherId = c.FirstUserId === req.user.id ? c.SecondUserId : c.FirstUserId;
-    publish(otherId, "read", { conversationId: c.id });
-    publish(req.user.id, "read", { conversationId: c.id });
-    res.json({ ok: true });
-  } catch (e) {
-    next(e);
-  }
-});
 app.get("/api/v1/challenges", async (req, res, next) => {
   try {
     res.json({
@@ -3272,23 +3062,21 @@ app.get("/api/v1/notifications", auth, async (req, res, next) => {
 // Badge counts for the app shell (one cheap call, refreshed on live events).
 app.get("/api/v1/me/unread", auth, async (req, res, next) => {
   try {
-    const convs = await Conversation.findAll({
-      where: { [Op.or]: [{ FirstUserId: req.user.id }, { SecondUserId: req.user.id }] },
-      attributes: ["id"],
-    });
+    // Only the inbox counts: message requests add a separate request count.
+    const { inbox, requests } = await visibleConversationIds({ Conversation, Op }, req.user.id);
     const [notifications, messages] = await Promise.all([
       Notification.count({ where: { UserId: req.user.id, readAt: null } }),
-      convs.length
+      inbox.length
         ? Message.count({
             where: {
-              ConversationId: { [Op.in]: convs.map((c) => c.id) },
+              ConversationId: { [Op.in]: inbox },
               SenderId: { [Op.ne]: req.user.id },
               readAt: null,
             },
           })
         : 0,
     ]);
-    res.json({ notifications, messages });
+    res.json({ notifications, messages, requests });
   } catch (e) {
     next(e);
   }
@@ -4789,7 +4577,8 @@ registerMfaRoutes(app, routeDeps);
 registerGoogleRoutes(app, routeDeps);
 registerCouponRoutes(app, routeDeps);
 registerAnalyticsRoutes(app, routeDeps);
-registerRealtimeRoutes(app, routeDeps);
+registerRealtimeRoutes(app, { ...routeDeps, replay: messagingReplay({ Conversation, Message, User, Op }) });
+registerMessagingRoutes(app, { ...routeDeps, Conversation, Message, MessageImage, MessageReport, Follow, Block, ContentRule, Membership, blocked, restriction, restrictedBody, track, publish });
 registerPaymentRoutes(app, routeDeps);
 registerApprovalRoutes(app, routeDeps);
 registerMediaRoutes(app, routeDeps);
