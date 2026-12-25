@@ -43,8 +43,9 @@ test("a comment and a post are edited and marked as edited", async ({ browser })
 
 test("the challenge box can be emptied and rewritten", async ({ browser }) => {
   const id = crypto.randomUUID();
-  const at = new Date().toISOString();
-  await dbRun("INSERT INTO Challenges (id, title, description, deadline, status, createdAt, updatedAt) VALUES (?,?,?,?,?,?,?)", [id, "Edit challenge", "Try it", new Date(Date.now() + 5 * 86400_000).toISOString(), "published", at, at]);
+  const sql = (d) => new Date(d).toISOString().replace("T", " ").replace("Z", " +00:00"); // the format the server reads back
+  const at = sql(Date.now());
+  await dbRun("INSERT INTO Challenges (id, title, description, deadline, status, createdAt, updatedAt) VALUES (?,?,?,?,?,?,?)", [id, "Edit challenge", "Try it", sql(Date.now() + 5 * 86400_000), "published", at, at]);
   const { ctx, page } = await member(browser);
   await page.goto(`/challenges/${id}`);
   const box = page.getByLabel(/Your idea or solution/);
