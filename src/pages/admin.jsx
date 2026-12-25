@@ -2455,6 +2455,71 @@ function AdminStatusPanel() {
               {" · "}
               {L("بدأ", "Started")} {when(d.app.startedAt)}
             </p>
+            {d.metrics && (
+              <>
+                <h3>{L("الأداء (هذا الخادم، آخر 5 دقائق)", "Performance (this server, last 5 minutes)")}</h3>
+                <div className="table-scroll">
+                  <table className="roles-table" data-testid="status-metrics">
+                    <caption className="sr-only">{L("أرقام الطلبات وقاعدة البيانات والطوابير", "Request, database and queue numbers")}</caption>
+                    <tbody>
+                      {[
+                        [L("الطلبات", "Requests"), d.metrics.requests.requests],
+                        [L("نسبة الأخطاء (5xx)", "Error rate (5xx)"), `${(d.metrics.requests.errorRate * 100).toFixed(2)}%`],
+                        [L("زمن الاستجابة p50", "Latency p50"), d.metrics.requests.p50Ms === null ? "—" : `${Math.round(d.metrics.requests.p50Ms)} ms`],
+                        [L("زمن الاستجابة p95", "Latency p95"), d.metrics.requests.p95Ms === null ? "—" : `${Math.round(d.metrics.requests.p95Ms)} ms`],
+                        [L("اتصالات قاعدة البيانات (مستخدمة / الحد)", "Database connections (in use / max)"), d.metrics.dbPool.max === null ? "—" : `${d.metrics.dbPool.inUse ?? "—"} / ${d.metrics.dbPool.max}`],
+                        [L("المهام الخلفية المنتظرة", "Background jobs waiting"), d.metrics.queues.outbox.pending || 0],
+                        [L("المهام الخلفية الفاشلة", "Background jobs failed"), (d.metrics.queues.outbox.failed || 0) + (d.metrics.queues.outbox.dead || 0)],
+                        [L("بلاغات مفتوحة", "Open reports"), d.metrics.queues.reportsOpen],
+                        [L("مدة التشغيل", "Uptime"), L(`${Math.floor(d.app.uptimeSeconds / 3600)} ساعة`, `${Math.floor(d.app.uptimeSeconds / 3600)} h`)],
+                      ].map(([k, v]) => (
+                        <tr key={k}>
+                          <th scope="row">{k}</th>
+                          <td>{v}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <small className="muted">{L("الأرقام في ذاكرة الخادم وتُصفَّر عند إعادة التشغيل.", "These numbers are kept in server memory and reset on restart.")}</small>
+              </>
+            )}
+            {d.cspReports && (
+              <>
+                <h3>{L("مخالفات سياسة الأمان (CSP)", "CSP violations")}</h3>
+                {d.cspReports.groups.length === 0 ? (
+                  <p>{L("لم تصل أي تقارير منذ التشغيل.", "No reports since the server started.")}</p>
+                ) : (
+                  <div className="table-scroll">
+                    <table className="roles-table" data-testid="status-csp">
+                      <caption className="sr-only">{L("مخالفات سياسة الأمان حسب التوجيه والمصدر", "CSP violations by directive and source")}</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">{L("التوجيه", "Directive")}</th>
+                          <th scope="col">{L("المصدر المحجوب", "Blocked source")}</th>
+                          <th scope="col">{L("العدد", "Count")}</th>
+                          <th scope="col">{L("آخر مرة", "Last seen")}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {d.cspReports.groups.map((g) => (
+                          <tr key={`${g.directive}|${g.blocked}`}>
+                            <td>
+                              <bdi dir="ltr">{g.directive}</bdi>
+                            </td>
+                            <td>
+                              <bdi dir="ltr">{g.blocked}</bdi>
+                            </td>
+                            <td>{g.count}</td>
+                            <td>{when(g.last)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </>
+            )}
             <h3>{L("مفاتيح الميزات", "Feature flags")}</h3>
             <ul className="flag-list">
               {d.flags.map((f) => (

@@ -148,6 +148,7 @@ export function registerAdminCommunityRoutes(app, deps) {
     coverAssetId: c.coverAssetId || null,
     visibility: c.visibility || "public",
     archivedAt: c.archivedAt || null,
+    reviewStatus: c.reviewStatus || null,
     ...extra,
   });
 
@@ -263,6 +264,8 @@ export function registerAdminCommunityRoutes(app, deps) {
       const c = await loadCommunity(req, res);
       if (!c) return;
       if (!!c.archivedAt === archive) return fail(res, 409, archive ? "already_archived" : "not_archived");
+      // A proposed community goes live only through /approve.
+      if (!archive && c.reviewStatus) return fail(res, 409, "review_pending");
       const before = communityView(c);
       await sequelize.transaction(async (t) => {
         await c.update({ archivedAt: archive ? new Date() : null }, { transaction: t });

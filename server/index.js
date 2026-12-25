@@ -36,6 +36,7 @@ import {
   Notification,
   Report,
   AuditLog,
+  AdminSegment,
   ContactRequest,
   Plan,
   Subscription,
@@ -83,7 +84,7 @@ import {
 import { searchTokens, MAX_QUERY_LENGTH } from "./search-text.js";
 import { searchWhere, rankRows, mergeResults, SEARCH_LIMIT, MIN_QUERY_LENGTH } from "./search.js";
 import { config, assertProductionConfig, mpgsConfigErrors } from "./config.js";
-import { logger } from "./logger.js";
+import { logger, runWithRequestId } from "./logger.js";
 import { sessionHint } from "./session-hint.js";
 import { registerOnboardingRoutes, onboardingState } from "./routes/onboarding.js";
 import { registerCommunityPageRoutes, rulesHash, canSeeCommunity } from "./routes/community-pages.js";
@@ -113,6 +114,8 @@ import {
   moderationLimiter,
   hubContentLimiter,
   appealLimiter,
+  cspReportLimiter,
+  communityCreateLimiter,
 } from "./ratelimit.js";
 import { registerIdentityRoutes } from "./identity.js";
 import { registerMfaRoutes, checkSecondFactor, hasStrongFactor } from "./mfa.js";
@@ -130,7 +133,7 @@ import { runNotificationDigests } from "./notifications.js";
 import { runEventReminders } from "./event-reminders.js";
 import { runHousekeeping } from "./housekeeping.js";
 import mpgs from "./mpgs.js";
-import { buildCsp } from "./csp.js";
+import { buildCsp, CSP_REPORT_PATH } from "./csp.js";
 import { registerMediaRoutes, destroyAssets } from "./media.js";
 import { registerAccountRoutes } from "./account.js";
 import { registerTagRoutes } from "./tags.js";
@@ -142,6 +145,9 @@ import { registerAdminOpsRoutes } from "./routes/admin-ops.js";
 import { pricingFlags, isListed, hasPrice } from "./plan-pricing.js";
 import { registerAdminGatewayRoutes } from "./routes/admin-gateway.js";
 import { registerStatusRoutes } from "./status.js";
+import { registerAdminSegmentRoutes } from "./routes/admin-segments.js";
+import { registerMemberCommunityRoutes } from "./routes/member-communities.js";
+import { recordRequest, registerCspReport } from "./telemetry.js";
 import { registerModerationRoutes, restriction, restrictedBody } from "./moderation.js";
 import { notifyMentions } from "./mentions.js";
 import { registerReportBulkRoutes } from "./report-bulk.js";
@@ -193,8 +199,10 @@ app.use((req, res, next) => {
   res.set("X-Request-Id", req.id);
   const started = process.hrtime.bigint();
   res.on("finish", () => {
-    if (!req.path.startsWith("/api/") || (config.isTest && !process.env.LOG_ACCESS)) return;
+    if (!req.path.startsWith("/api/")) return;
     const ms = Number(process.hrtime.bigint() - started) / 1e6;
+    recordRequest(ms, res.statusCode); // in-process metrics for the admin health page
+    if (config.isTest && !process.env.LOG_ACCESS) return;
     const level = res.statusCode >= 500 ? "error" : res.statusCode >= 400 ? "warn" : "info";
     logger[level]("http", {
       requestId: req.id,
@@ -206,11 +214,14 @@ app.use((req, res, next) => {
       ip: req.ip,
     });
   });
-  next();
+  runWithRequestId(req.id, next);
 });
 // The deployment runbook terminates TLS in a loopback Nginx proxy.
 // Trust only that local proxy so per-IP abuse limits see the originating client.
 app.set("trust proxy", "loopback");
+// CSP violation reports come from the browser with their own content types and
+// a tiny body limit, so this route is registered BEFORE the general parser.
+registerCspReport(app, { express, limiter: cspReportLimiter });
 // Body parsing: a tight 80kb limit everywhere, and a larger limit ONLY for the
 // avatar upload path (a base64 image is ~1.37x its raw size). Express parsers
 // run in registration order, so the size policy must be chosen here, up front:
@@ -286,6 +297,7 @@ app.use((req, res, next) => {
   res.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
   res.set("Cross-Origin-Opener-Policy", "same-origin");
   res.set("Content-Security-Policy", CSP);
+  res.set("Reporting-Endpoints", `csp-endpoint="${CSP_REPORT_PATH}"`);
   if (config.isProduction)
     res.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   // API responses are per-user; never let a shared cache store them.
@@ -4720,6 +4732,8 @@ registerSiteSettingRoutes(app, { ...routeDeps, superAdmin });
 registerOnboardingRoutes(app, routeDeps);
 registerCommunityPageRoutes(app, routeDeps);
 registerStatusPageRoutes(app, routeDeps);
+registerAdminSegmentRoutes(app, { ...routeDeps, AdminSegment });
+registerMemberCommunityRoutes(app, { ...routeDeps, Membership, CommunityRole, ContentRule, communityCreateLimiter });
 
 app.use("/api", (req, res) => fail(res, 404, "not_found"));
 const dist = path.resolve(
@@ -4776,7 +4790,7 @@ app.use((err, req, res, next) => {
       error: err.name === "SequelizeUniqueConstraintError" ? "already_exists" : "invalid_request",
     });
   }
-  if (!err.status) logger.error("api.unhandled_error", { path: req.path, error: String(err && err.stack ? err.stack : err) });
+  if (!err.status) logger.error("api.unhandled_error", { requestId: req.id, method: req.method, path: req.path, error: String(err && err.stack ? err.stack : err) });
   res
     .status(err.status || 500)
     .json({ error: err.status ? err.message : "internal_error" });

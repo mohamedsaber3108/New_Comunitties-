@@ -239,4 +239,20 @@ export const eventsLimiter = createLimiter({
   key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
 });
 
-export default { createLimiter, normalizeKey, signupIpLimiter, pollVoteLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, paymentReturnLimiter, moderationLimiter, adminUsersLimiter, adminBroadcastReadLimiter, hubContentLimiter, appealLimiter, resetLimiters };
+// Browser CSP violation reports (no sign-in): 60 per IP per 10 minutes.
+export const cspReportLimiter = createLimiter({
+  name: "csp-report",
+  windowMs: 10 * MIN,
+  max: num(process.env.RATE_LIMIT_CSP_REPORT_PER_10MIN, 60),
+});
+
+// A member proposing a new community (flag communities.member_create): 3 per day.
+export const communityCreateLimiter = createLimiter({
+  name: "community-create",
+  windowMs: 24 * 60 * MIN,
+  max: num(process.env.RATE_LIMIT_COMMUNITY_CREATE_PER_DAY, 3),
+  key: (req) => (req.user ? `u:${req.user.id}` : `ip:${req.ip}`),
+  countIf: (res) => res.statusCode < 400,
+});
+
+export default { cspReportLimiter, communityCreateLimiter, createLimiter, normalizeKey, signupIpLimiter, pollVoteLimiter, eventsLimiter, apiLimiter, authLimiter, emailLimiter, forgotLimiter, writeLimiter, paymentLimiter, paymentReturnLimiter, moderationLimiter, adminUsersLimiter, adminBroadcastReadLimiter, hubContentLimiter, appealLimiter, resetLimiters };

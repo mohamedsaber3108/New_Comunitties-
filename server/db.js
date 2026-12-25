@@ -247,6 +247,11 @@ export const Community = sequelize.define("Community", {
   coverAssetId: { type: DataTypes.UUID, allowNull: true },
   visibility: { type: DataTypes.STRING(16), allowNull: false, defaultValue: "public" },
   archivedAt: { type: DataTypes.DATE, allowNull: true },
+  // Member-created communities (migration 0032, flag communities.member_create):
+  // "pending" or "rejected" while archivedAt is set by the request itself; NULL
+  // for every community an admin made or approved. Pending ones stay hidden
+  // from every public query because they are archived.
+  reviewStatus: { type: DataTypes.STRING(16), allowNull: true },
 });
 export const Membership = sequelize.define(
   "Membership",
@@ -843,6 +848,18 @@ export const UserNote = sequelize.define(
     body: { type: DataTypes.TEXT, allowNull: false },
   },
   { indexes: [{ fields: ["UserId", "createdAt"] }] },
+);
+// Saved user segments (migration 0032): named filter sets for the admin Users list,
+// shared by every admin. `filters` is JSON of allow-listed list filters only.
+export const AdminSegment = sequelize.define(
+  "AdminSegment",
+  {
+    ...common,
+    name: { type: DataTypes.STRING(60), allowNull: false },
+    filters: { type: DataTypes.TEXT, allowNull: false, defaultValue: "{}" },
+    createdById: { type: DataTypes.UUID, allowNull: true },
+  },
+  { indexes: [{ unique: true, fields: ["name"] }] },
 );
 // Admin broadcasts (migration 0024). Text is plain; the only placeholder is {{name}}.
 export const BROADCAST_STATUSES = ["draft", "scheduled", "sending", "sent", "canceled"];
@@ -1604,21 +1621,33 @@ export async function ensureIndexes({ log = () => {} } = {}) {
   // index instead of scanning every row. PostgreSQL-only, and creating an
   // extension needs privileges the app role may not have (on RDS: rds_superuser),
   // so this is best-effort and reported rather than fatal.
-  let trigram = false;
-  if (isPostgres) {
-    try {
-      await sequelize.query("CREATE EXTENSION IF NOT EXISTS pg_trgm");
-      for (const [table, col] of [["Users", "name"], ["Users", "email"], ["Posts", "body"], ["Events", "title"]]) {
-        await sequelize.query(
-          `CREATE INDEX IF NOT EXISTS ${quoteId(`idx_${table.toLowerCase()}_${col}_trgm`)} ON ${quoteId(table)} USING gin (${quoteId(col)} gin_trgm_ops)`,
-        );
-      }
-      trigram = true;
-    } catch (err) {
-      log(`pg_trgm indexes skipped: ${String(err.message || err)}`);
-    }
-  }
+  const trigram = await ensureTrigramIndexes({ log });
   return { created, trigram };
+}
+
+// Trigram GIN indexes. The search endpoints run `search_text LIKE '%term%'`
+// (server/search.js), so the folded search_text columns are the ones that must
+// be indexed; the older name/email/body/title ones serve the admin user search.
+// Returns true when every index exists, false when it was skipped (not
+// PostgreSQL, or the extension is not available to this role).
+export const TRIGRAM_INDEXES = [
+  ["Users", "name"], ["Users", "email"], ["Posts", "body"], ["Events", "title"],
+  ["Users", "search_text"], ["Posts", "search_text"], ["Events", "search_text"],
+];
+export async function ensureTrigramIndexes({ log = () => {} } = {}) {
+  if (!isPostgres) return false;
+  try {
+    await sequelize.query("CREATE EXTENSION IF NOT EXISTS pg_trgm");
+    for (const [table, col] of TRIGRAM_INDEXES) {
+      await sequelize.query(
+        `CREATE INDEX IF NOT EXISTS ${quoteId(`idx_${table.toLowerCase()}_${col}_trgm`)} ON ${quoteId(table)} USING gin (${quoteId(col)} gin_trgm_ops)`,
+      );
+    }
+    return true;
+  } catch (err) {
+    log(`pg_trgm indexes skipped: ${String(err.message || err)}`);
+    return false;
+  }
 }
 
 // Audit log rows are insert-only (COM-ADM-01, plan A-01): database triggers
@@ -1918,6 +1947,8 @@ export async function seedReferenceData() {
       // Migration 0031. Invite links are ON; web push is OFF until the owner sets VAPID keys.
       { key: "referrals.enabled", description: "Member invite links and the Invited members counter", descriptionEn: "Member invite links and the Invited members counter", enabled: true },
       { key: "push.enabled", description: "Web push notifications (also needs the VAPID keys)", descriptionEn: "Web push notifications (also needs the VAPID keys)", enabled: false },
+      // Migration 0032. OFF: members cannot propose communities until the owner decides.
+      { key: "communities.member_create", description: "Members may propose new communities (they wait for an admin to approve)", descriptionEn: "Members may propose new communities (they wait for an admin to approve)", enabled: false },
     ])
       await FeatureFlag.findOrCreate({
         where: { key: item.key },
