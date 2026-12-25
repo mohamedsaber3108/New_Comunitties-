@@ -15,6 +15,7 @@
 // Plan list, create and edit already exist in server/account.js (/admin/plans).
 // Every write is audited with before, after, ip and request id (JSON in AuditLog.details).
 // The payment provider is never called from here, so PAYMENTS_ENABLED stays untouched.
+import { openTerm } from "../terms.js";
 import { createLimiter } from "../ratelimit.js";
 import { toCsv } from "../exports.js";
 import { hasPrice } from "../plan-pricing.js";
@@ -115,24 +116,16 @@ export function registerAdminBillingRoutes(app, deps) {
   async function grantPlan({ userId, plan, cycle, months, adminId }, t) {
     const now = new Date();
     const paid = priceFor(plan, cycle) > 0;
-    const endsAt = new Date(now);
-    endsAt.setMonth(endsAt.getMonth() + months);
-    if (paid)
-      await Subscription.update(
-        { status: "canceled", canceledAt: now },
-        { where: { UserId: userId, status: "active" }, transaction: t },
-      );
+    const term = paid ? await openTerm({ userId, planId: plan.id, cycle, months, now }, t) : { status: "free", startsAt: now, endsAt: null };
     return Subscription.create(
       {
         UserId: userId,
         PlanId: plan.id,
         billingCycle: cycle,
-        status: paid ? "active" : "free",
         amountEgp: 0,
         provider: "comp",
         providerReference: `comp:${adminId}`,
-        startsAt: now,
-        endsAt: paid ? endsAt : null,
+        ...term,
       },
       { transaction: t },
     );

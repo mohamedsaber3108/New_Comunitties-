@@ -62,6 +62,17 @@ export function CheckoutPage() {
           ...(coupon ? { couponCode: coupon.code } : {}),
         }),
       });
+      if (result.cancelsAt) {
+        // Free was chosen while a paid term runs: the term is kept to its end.
+        setToast(
+          L(
+            `ستبقى عضويتك فعّالة حتى ${day(result.cancelsAt, L)}`,
+            `Your membership stays active until ${day(result.cancelsAt, L)}`,
+          ),
+        );
+        navigate("/billing", { replace: true });
+        return;
+      }
       if (result.status === "active") {
         // A 100% promo code: active immediately, nothing to pay.
         setToast(L("تم تفعيل عضويتك", "Your membership is active"));
