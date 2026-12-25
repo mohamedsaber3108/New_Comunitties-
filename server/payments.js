@@ -22,6 +22,7 @@
 // Money is stored in whole EGP on our side; the gateway works in decimal
 // strings, converted from integer piasters only inside server/mpgs.js.
 // -------------------------------------------------------------------------
+import { openTerm, isRenewed } from "./terms.js";
 import mpgs from "./mpgs.js";
 import { config } from "./config.js";
 import { logger } from "./logger.js";
@@ -778,28 +779,13 @@ async function activateFromPayment(deps, attempt, txn) {
   if (PAID_OR_REFUNDED.includes(attempt.status)) return false;
   const sub = await Subscription.findByPk(attempt.SubscriptionId);
   if (!sub) return false;
-  const endsAt = new Date();
-  endsAt.setMonth(endsAt.getMonth() + (sub.billingCycle === "yearly" ? 12 : 1));
   let activated = false;
   await sequelize.transaction(async (t) => {
     const fresh = await PaymentAttempt.findByPk(attempt.id, { transaction: t, lock: t.LOCK.UPDATE });
     if (!fresh || PAID_OR_REFUNDED.includes(fresh.status)) return;
-    // Cancel any other active subscription for this user.
-    await Subscription.update(
-      { status: "canceled", canceledAt: new Date() },
-      {
-        where: {
-          UserId: sub.UserId,
-          status: "active",
-          id: { [Op.ne]: sub.id },
-        },
-        transaction: t,
-      },
-    );
-    await sub.update(
-      { status: "active", startsAt: new Date(), endsAt, provider: "mpgs" },
-      { transaction: t },
-    );
+    // Ends the terms this one replaces; an early renewal is added after the running term.
+    const term = await openTerm({ userId: sub.UserId, planId: sub.PlanId, cycle: sub.billingCycle, exceptId: sub.id }, t);
+    await sub.update({ ...term, provider: "mpgs" }, { transaction: t });
     await fresh.update(
       {
         status: "paid",
@@ -1021,9 +1007,10 @@ export async function runPaymentMaintenance(d) {
     limit: 200,
   });
   for (const sub of ended) {
+    const renewed = await isRenewed(sub);
     await sub.update({ status: "expired" });
     stats.expiredActive++;
-    if (sub.User) {
+    if (sub.User && !renewed) {
       await enqueueEmail(sub.User.email, "subscriptionExpired", {
         name: sub.User.name,
         planName: sub.Plan?.nameEn || "membership",
@@ -1042,6 +1029,7 @@ export async function runPaymentMaintenance(d) {
     limit: 200,
   });
   for (const sub of soon) {
+    if (await isRenewed(sub)) continue; // already renewed: nothing to remind about
     await sub.update({ renewalReminderSentAt: now });
     stats.reminders++;
     if (sub.User) {

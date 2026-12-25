@@ -8,6 +8,7 @@
 // pending and not expired, the status change is claimed with a conditional
 // UPDATE so a double approve acts once.
 
+import { openTerm } from "./terms.js";
 import { logger } from "./logger.js";
 
 const TTL_MS = 24 * 60 * 60 * 1000;
@@ -213,13 +214,9 @@ export function registerApprovalRoutes(app, deps) {
               p.memberId !== item.UserId
             )
               throw stale();
-            endsAt = new Date();
-            endsAt.setMonth(endsAt.getMonth() + (item.billingCycle === "yearly" ? 12 : 1));
-            await Subscription.update(
-              { status: "canceled", canceledAt: new Date() },
-              { where: { UserId: item.UserId, status: "active", id: { [Op.ne]: item.id } }, transaction: t },
-            );
-            await item.update({ status: "active", startsAt: new Date(), endsAt }, { transaction: t });
+            const term = await openTerm({ userId: item.UserId, planId: item.PlanId, cycle: item.billingCycle, exceptId: item.id }, t);
+            endsAt = term.endsAt;
+            await item.update(term, { transaction: t });
             await PaymentAttempt.update(
               { status: "paid" },
               { where: { SubscriptionId: item.id, status: "pending" }, transaction: t },

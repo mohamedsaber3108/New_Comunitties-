@@ -159,6 +159,7 @@ import { precompressedStatic, originalPath } from "./static-compress.js";
 import { makeIsFlagOn, evaluateFlag } from "./flags.js";
 import { registerAdminFlagRoutes } from "./routes/admin-flags.js";
 import { registerMentorshipRoutes, askState } from "./routes/mentorship.js";
+import { openTerm } from "./terms.js";
 import { registerEntitlementRoutes } from "./routes/entitlements.js";
 import { registerSiteSettingRoutes } from "./routes/site-settings.js";
 import { setPwaHeaders } from "./pwa.js";
@@ -1169,12 +1170,11 @@ app.post("/api/v1/subscriptions", auth, requireVerified, async (req, res, next) 
         if (!q.ok || q.finalEgp !== 0) throw Object.assign(new Error(q.error || "coupon_changed"), { status: 409 });
         await Subscription.update(
           { status: "canceled", canceledAt: new Date() },
-          { where: { UserId: req.user.id, status: { [Op.in]: ["free", "active", "pending_payment"] } }, transaction: t },
+          { where: { UserId: req.user.id, status: { [Op.in]: ["free", "pending_payment"] } }, transaction: t },
         );
-        const endsAt = new Date();
-        endsAt.setMonth(endsAt.getMonth() + (cycle === "yearly" ? 12 : 1));
+        const term = await openTerm({ userId: req.user.id, planId: plan.id, cycle }, t);
         const subscription = await Subscription.create(
-          { UserId: req.user.id, PlanId: plan.id, billingCycle: cycle, status: "active", amountEgp: 0, provider: "coupon", startsAt: new Date(), endsAt },
+          { UserId: req.user.id, PlanId: plan.id, billingCycle: cycle, amountEgp: 0, provider: "coupon", ...term },
           { transaction: t },
         );
         await reserveCoupon(couponModels, q, { user: req.user, target: couponTarget, subscriptionId: subscription.id, redeemed: true }, t);
@@ -1191,6 +1191,21 @@ app.post("/api/v1/subscriptions", auth, requireVerified, async (req, res, next) 
       });
     }
     if (listAmount === 0) {
+      // A paid term that is still running is kept to its end: choosing Free
+      // only stops the renewal (same as DELETE /subscriptions/current).
+      const running = await Subscription.findAll({
+        where: { UserId: req.user.id, status: "active", endsAt: { [Op.gt]: new Date() } },
+        include: [Plan],
+        order: [["endsAt", "DESC"]],
+      });
+      if (running.length) {
+        await Subscription.update(
+          { canceledAt: new Date() },
+          { where: { id: { [Op.in]: running.map((s) => s.id) }, canceledAt: null } },
+        );
+        await audit(req, "cancel_subscription_at_period_end", "subscription", running[0].id);
+        return res.json({ subscriptionId: running[0].id, status: "active", cancelsAt: running[0].endsAt, plan: publicPlan(running[0].Plan) });
+      }
       await Subscription.update(
         { status: "canceled", canceledAt: new Date() },
         {
