@@ -76,7 +76,7 @@ export function Dashboard() {
           "Start in your community, follow the conversation and find a new professional step.",
         )}
       />
-      <section className="onboarding-panel">
+      {steps.some((x) => !x.done) && <section className="onboarding-panel">
         <div className="onboarding-top">
           <div>
             <span className="eyebrow">{L("بدايتك هنا", "GET STARTED")}</span>
@@ -111,7 +111,7 @@ export function Dashboard() {
           </span>
           <ArrowUpLeft size={16} />
         </Link>
-      </section>
+      </section>}
       <div className="dashboard-grid">
         <div className="dashboard-main">
           <Link

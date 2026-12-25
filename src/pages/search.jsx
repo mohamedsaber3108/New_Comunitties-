@@ -1,19 +1,19 @@
 // eslint-disable-next-line no-unused-vars -- classic JSX runtime needs React in scope
 import React from "react";
-import { useState } from "react";
-import { useLocation, Link } from "react-router-dom";
+import { useSearchParams, Link } from "react-router-dom";
 import { Search, UserRound, ArrowUpLeft, CalendarDays } from "lucide-react";
 import { useText } from "../core.jsx";
 import { useData, AppHeading, Loadable, PostList } from "./common.jsx";
 
 export function SearchPage() {
   const [t, L] = useText();
-  const [q, setQ] = useState(
-      new URLSearchParams(useLocation().search).get("q") || "",
-    ),
-    [submitted, setSubmitted] = useState("");
+  // The address holds the search, so a link, a refresh and Back all work.
+  const [params, setParams] = useSearchParams();
+  const submitted = (params.get("q") || "").trim();
   const { data, loading, error, stale, updatedAt, reload } = useData(
     `/search?q=${encodeURIComponent(submitted)}`,
+    0,
+    submitted.length >= 2,
   );
   return (
     <>
@@ -29,13 +29,15 @@ export function SearchPage() {
         className="search-form"
         onSubmit={(e) => {
           e.preventDefault();
-          setSubmitted(q);
+          const q = new FormData(e.currentTarget).get("q").trim();
+          setParams(q ? { q } : {});
         }}
       >
         <Search size={20} />
         <input
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
+          key={submitted}
+          name="q"
+          defaultValue={submitted}
           minLength="2"
           placeholder={L(
             "اسم، موضوع، أو فعالية...",

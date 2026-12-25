@@ -88,6 +88,7 @@ export const personaData = [
     icon: Rocket,
     color: "terracotta",
     tagsAr: ["شركات ناشئة", "إرشاد", "استثمار"],
+    tagLinks: ["/organizations", "/mentors", "/opportunities"], // same order as the tags
     tagsEn: ["Startups", "Mentorship", "Investment"],
   },
   {
@@ -103,6 +104,7 @@ export const personaData = [
     icon: PenLine,
     color: "blue",
     tagsAr: ["ملفات أعمال", "تعاون", "خبرات"],
+    tagLinks: ["/resources/portfolio-proof", "/opportunities", "/members"],
     tagsEn: ["Portfolios", "Collaboration", "Expertise"],
   },
   {
@@ -118,6 +120,7 @@ export const personaData = [
     icon: BriefcaseBusiness,
     color: "violet",
     tagsAr: ["مواهب", "شركات", "تدريب"],
+    tagLinks: ["/members", "/organizations", "/opportunities"],
     tagsEn: ["Talent", "Organizations", "Internships"],
   },
   {
@@ -133,6 +136,7 @@ export const personaData = [
     icon: GraduationCap,
     color: "green",
     tagsAr: ["مجتمعات جامعية", "تعلم", "تحديات"],
+    tagLinks: ["/communities", "/resources/learning-sprint", "/challenges"],
     tagsEn: ["Campus", "Learning", "Challenges"],
   },
 ];

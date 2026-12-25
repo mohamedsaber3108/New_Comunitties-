@@ -193,8 +193,13 @@ test("events: admin publishes free + paid events; registration, waitlist, ticket
   await expect(first.page.getByText("You are registered")).toBeVisible();
   await expect(first.page.getByText("1 / 1 seats")).toBeVisible();
   await first.page.getByRole("link", { name: "View my ticket" }).click();
-  await first.page.getByRole("button", { name: "View ticket" }).click();
-  await expect(first.page.getByText(/Check-in code: [0-9A-F]{20}/)).toBeVisible();
+  await expect(first.page).toHaveURL(/\/events\/[^/]+\/ticket$/);
+  // The ticket has its own page, so a refresh keeps the code on screen.
+  await first.page.reload();
+  await expect(first.page.locator(".saved-code strong")).toHaveText(/^[0-9A-F]{20}$/);
+  await expect(first.page.getByRole("button", { name: "Add to calendar" })).toBeVisible();
+  await first.page.goto("/me/activity?tab=events");
+  await expect(first.page.getByRole("link", { name: "View ticket" })).toBeVisible();
 
   // Member 2 is waitlisted, then promoted when member 1 cancels.
   await second.page.goto(`/events/${freeId}`);

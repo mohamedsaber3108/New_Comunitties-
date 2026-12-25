@@ -23,7 +23,7 @@ function participationTabs(L, flag) {
   ].filter(([, , flagKey]) => !flagKey || flag(flagKey));
 }
 function ParticipationPanels({ tab }) {
-  const [t, L] = useText();
+  const [, L] = useText();
   const { user, setToast } = useApp();
   const [refresh, setRefresh] = useState(0);
   const [roomText, setRoomText] = useState({}),
@@ -644,7 +644,7 @@ function OrganizationTeamCard({ org, onChanged }) {
   );
 }
 function MySubmissionsPanel() {
-  const [t, L] = useText();
+  const [, L] = useText();
   const { data, loading, error, stale, updatedAt, reload } = useData("/my-submissions");
   return (
     <>
@@ -739,7 +739,6 @@ function ActivityPanel() {
 }
 function MyEventsPanel() {
   const [t, L] = useText();
-  const { setToast } = useApp();
   const { data, loading, error, stale, updatedAt, reload } = useData("/my-events");
   return (
     <>
@@ -764,24 +763,10 @@ function MyEventsPanel() {
                     </small>
                   </Link>
                   {x.status === "registered" && (
-                    <button
-                      className="button-reset text-link"
-                      onClick={async () => {
-                        try {
-                          const result = await api(
-                            `/events/${x.Event?.id}/ticket`,
-                          );
-                          setToast(
-                            `${L("كود الدخول", "Check-in code")}: ${result.ticket.code}`,
-                          );
-                        } catch (e) {
-                          setToast(e.message);
-                        }
-                      }}
-                    >
+                    <Link className="text-link" to={`/events/${x.Event?.id}/ticket`}>
                       {L("عرض التذكرة", "View ticket")}
                       <BadgeCheck size={17} />
-                    </button>
+                    </Link>
                   )}
                 </div>
               ))}

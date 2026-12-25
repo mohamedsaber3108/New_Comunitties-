@@ -227,11 +227,11 @@ export function CommunityDetail() {
                   <div className="aside-card">
                     <h3>{L("مسارات يمكن أن تبدأ بها", "Ways to get started")}</h3>
                     {(lang === "ar" ? item.tagsAr : item.tagsEn).map((x, i) => (
-                      <div className="aside-link" key={x}>
-                        <span>0{i + 1}</span>
+                      <Link className="aside-link" key={x} to={item.tagLinks[i]}>
+                        <span aria-hidden="true">0{i + 1}</span>
                         {x}
-                        <ArrowUpLeft size={16} />
-                      </div>
+                        <ArrowUpLeft size={16} aria-hidden="true" />
+                      </Link>
                     ))}
                   </div>
                 )}

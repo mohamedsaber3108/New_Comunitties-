@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 import { ArrowUpLeft, ImagePlus, Mail, RefreshCcw, Send, X } from "lucide-react";
 import { useApp, useText, api } from "../core.jsx";
 import { Dialog, Tabs } from "../ui.jsx";
-import { useData, AppHeading, Loadable, stateOf, Empty } from "./common.jsx";
+import { useData, useMorePages, loadMoreRow, AppHeading, Loadable, stateOf, Empty } from "./common.jsx";
 import { mergeMessages, sinceCursor, lastSeenId, typingActive, newClientId, TYPING_TTL_MS } from "./messages-live.js";
 import "./messages.css";
 import { dateTime, clock } from "../dates.js";
@@ -83,6 +83,9 @@ export function MessagesPage() {
   const tab = params.get("tab") === "requests" ? "requests" : "inbox";
   const [refresh, setRefresh] = useState(0);
   const list = useData(`/messages?tab=${tab}`, refresh);
+  const peers = useMorePages(`/messages?tab=${tab}`, list.data, refresh);
+  // A conversation that moved up while older pages loaded is listed once.
+  const conversations = peers.items.filter((c, i, all) => all.findIndex((x) => x.id === c.id) === i);
   const [requestCount, setRequestCount] = useState(0);
   useEffect(() => {
     if (typeof list.data?.requestCount === "number") setRequestCount(list.data.requestCount);
@@ -176,7 +179,7 @@ export function MessagesPage() {
   );
 
   // Mark read while the thread is open and something new arrived from the other side.
-  const unreadHere = list.data?.items?.find((c) => c.id === id)?.unread || 0;
+  const unreadHere = conversations.find((c) => c.id === id)?.unread || 0;
   const lastOther = thread.items.filter((m) => m.SenderId !== user.id).at(-1)?.id;
   useEffect(() => {
     if (id && thread.state === "ready" && !thread.meta?.isRequest) api(`/messages/${id}/read`, { method: "PATCH" }).catch(() => {});
@@ -389,8 +392,9 @@ export function MessagesPage() {
           <Tabs id="msg-box" label={L("صندوق الرسائل", "Message box")} className="msg-tabs" tabs={tabs} value={tab} onChange={setTab} />
           <div role="tabpanel" id="msg-box-panel" aria-labelledby={`msg-box-tab-${tab}`}>
             <Loadable {...stateOf(list)}>
-              {list.data?.items?.length ? (
-                list.data.items.map((c) => (
+              {conversations.length ? (
+                <>
+                {conversations.map((c) => (
                   <Link className={`message-peer ${id === c.id ? "active" : ""}`} to={`/messages/${c.id}${tab === "requests" ? "?tab=requests" : ""}`} key={c.id} aria-current={id === c.id ? "page" : undefined}>
                     <span className="avatar" aria-hidden="true">{c.other?.name?.charAt(0)}</span>
                     <span>
@@ -411,7 +415,9 @@ export function MessagesPage() {
                       <ArrowUpLeft size={15} aria-hidden="true" />
                     )}
                   </Link>
-                ))
+                ))}
+                {(peers.hasMore || conversations.length > 50) && loadMoreRow(peers, L)}
+                </>
               ) : tab === "requests" ? (
                 <Empty icon={Mail} title={L("لا توجد طلبات رسائل", "No message requests")} body={L("الرسائل من أشخاص لا تتابعهم تظهر هنا أولًا.", "Messages from people you do not follow show up here first.")} />
               ) : (

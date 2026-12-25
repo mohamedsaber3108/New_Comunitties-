@@ -2,7 +2,7 @@ import { useLocation, useNavigate, Link, useSearchParams } from "react-router-do
 import React, { useState, useEffect } from "react";
 import { PageHeader } from "../components/PageHeader.jsx";
 import { SignInLink } from "../auth/AuthParts.jsx";
-import { ArrowUpLeft, Shield, Pin, X, Heart, MessageCircle, Bookmark, Share2, Flag, MoreHorizontal, Link2, CalendarDays, Gift, Users, Building2, Lightbulb, Search, MapPin, Check, Layers, Target, Handshake, BadgeCheck } from "lucide-react";
+import { ArrowUpLeft, Shield, Pin, X, Heart, MessageCircle, Bookmark, Share2, Flag, MoreHorizontal, Link2, CalendarDays, Gift, Users, Building2, Lightbulb, Search, MapPin, Check, Copy, Layers, Target, Handshake, BadgeCheck } from "lucide-react";
 import { Empty as StateEmpty, Loading, ErrorState, useStagger } from "../ui.jsx";
 import { CountUp, Burst } from "../motion/index.js";
 import { MentionText } from "../MentionSuggest.jsx";
@@ -208,6 +208,29 @@ export function useData(url, refresh = 0, enabled = true) {
   // url is still held (shown with its time, never replaced by zeros).
   const stale = !!error && data !== null && loadedUrl === url;
   return { data, loading, error, stale, updatedAt, reload: () => setRetries((n) => n + 1) };
+}
+// A code the member needs later (a ticket, a perk): shown, with a copy button.
+export function SavedCode({ label, code }) {
+  const { setToast } = useApp();
+  const [, L] = useText();
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(code);
+      setToast(L("تم نسخ الكود", "Code copied"));
+    } catch {
+      setToast(L("تعذّر النسخ. انسخ الكود يدويًا.", "Could not copy. Please copy the code by hand."));
+    }
+  }
+  return (
+    <div className="saved-code">
+      <span>{label}</span>
+      <strong dir="ltr" translate="no">{code}</strong>
+      <button type="button" className="button button-outline small-button" onClick={copy} aria-label={`${L("انسخ", "Copy")} ${label}`}>
+        <Copy size={15} aria-hidden="true" />
+        {L("انسخ", "Copy")}
+      </button>
+    </div>
+  );
 }
 export function AppHeading({ eyebrow, title, description, action, headingRef, ...nav }) {
   const { lang, user } = useApp();
@@ -536,6 +559,7 @@ export function Directory({ kind, embedded = false }) {
   const [t, L] = useText();
   const { user, setToast, celebrate, lang } = useApp();
   const askSignIn = useAskSignIn();
+  const navigate = useNavigate();
   const [refresh, setRefresh] = useState(0);
   // In-flight guard for Register: one request and one toast per event, even
   // on a double click (ref for the same tick, state to disable the button).
@@ -828,14 +852,9 @@ export function Directory({ kind, embedded = false }) {
                     onClick={async () => {
                       if (!user) return askSignIn();
                       try {
-                        const x = await api(`/offers/${item.id}/claim`, {
-                          method: "POST",
-                        });
-                        setToast(
-                          x.code
-                            ? `${L("كود الميزة", "Perk code")}: ${x.code}`
-                            : `${L("رقم المطالبة", "Claim ID")}: ${x.claimId}`,
-                        );
+                        await api(`/offers/${item.id}/claim`, { method: "POST" });
+                        setToast(L("حُفظت الميزة في «مزاياي»", "Saved in My perks"));
+                        navigate("/perks?tab=mine");
                       } catch (e) {
                         setToast(e.message);
                       }

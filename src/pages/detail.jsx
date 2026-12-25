@@ -13,7 +13,7 @@ import { useDocumentMeta } from "../seo/useDocumentMeta.js";
 import { Reveal, Stagger } from "../motion/index.js";
 import { Empty as StateEmpty } from "../ui.jsx";
 import { PageHeader } from "../components/PageHeader.jsx";
-import { Loadable, stateOf, useData } from "./common.jsx";
+import { Loadable, SavedCode, stateOf, useData } from "./common.jsx";
 import { programs, rooms, partners } from "../hub-content.js";
 import "./detail.css";
 
@@ -412,9 +412,12 @@ export function OfferDetail() {
               )}
             </dl>
             {claim ? (
-              <p role="status">
-                {claim.code ? `${L("الكود", "Code")}: ${claim.code}` : `${L("رقم المطالبة", "Claim ID")}: ${claim.claimId}`}
-              </p>
+              <div role="status">
+                <SavedCode label={claim.code ? L("الكود", "Code") : L("رقم المطالبة", "Claim ID")} code={claim.code || claim.claimId} />
+                <Link className="text-link" to="/perks?tab=mine">
+                  {L("محفوظ في «مزاياي»", "Saved in My perks")}
+                </Link>
+              </div>
             ) : (
               <div className="detail-actions">
                 <button type="button" className="button button-accent" onClick={doClaim} disabled={busy || unavailable}>
