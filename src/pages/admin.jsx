@@ -3692,7 +3692,8 @@ function AdminTabContent({ tab, setTab }) {
               <div className="admin-row" key={m.id}>
                 <div>
                   <strong dir="auto">{m.User?.name}</strong>
-                  <p>{m.expertise}</p>
+                  <p dir="auto">{m.pendingExpertise || m.expertise}</p>
+                  {m.pendingExpertise && <small dir="auto">{L("تعديل. المنشور الآن:", "Edit. Public now:")} {m.expertise}</small>}
                 </div>
                 <button
                   onClick={async () => {

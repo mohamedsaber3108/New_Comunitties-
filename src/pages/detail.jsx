@@ -294,7 +294,7 @@ export function MentorDetail() {
       setMessage("");
     } catch (err) {
       setToast(
-        { request_exists: L("أرسلت طلبًا لهذا المرشد من قبل", "You already sent this mentor a request"), email_verification_required: L("وثّق بريدك أولًا", "Verify your email first"), not_found: L("لا يمكنك طلب الإرشاد من نفسك", "You cannot request yourself") }[err.message] || err.message,
+        { request_exists: L("طلبك السابق لم يُرد عليه بعد", "Your earlier request is still waiting for an answer"), request_cooldown: L("يمكنك الطلب من هذا المرشد مرة أخرى بعد 30 يومًا من رده الأخير", "You can ask this mentor again 30 days after their last answer"), email_verification_required: L("وثّق بريدك أولًا", "Verify your email first"), not_found: L("لا يمكنك طلب الإرشاد من نفسك", "You cannot request yourself") }[err.message] || err.message,
       );
     } finally {
       setBusy(false);

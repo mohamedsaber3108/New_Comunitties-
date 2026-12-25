@@ -456,6 +456,9 @@ export const Mentor = sequelize.define("Mentor", {
   expertise: DataTypes.STRING(160),
   availability: DataTypes.STRING(160),
   published: { type: DataTypes.BOOLEAN, defaultValue: false },
+  // Migration 0033: an edit of a published profile, waiting for review.
+  pendingExpertise: DataTypes.STRING(160),
+  pendingAvailability: DataTypes.STRING(160),
 });
 export const MentorRequest = sequelize.define("MentorRequest", {
   ...common,

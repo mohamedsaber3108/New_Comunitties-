@@ -158,6 +158,7 @@ import { registerPublicPageRoutes } from "./routes/public-pages.js";
 import { precompressedStatic, originalPath } from "./static-compress.js";
 import { makeIsFlagOn, evaluateFlag } from "./flags.js";
 import { registerAdminFlagRoutes } from "./routes/admin-flags.js";
+import { registerMentorshipRoutes, askState } from "./routes/mentorship.js";
 import { registerSiteSettingRoutes } from "./routes/site-settings.js";
 import { setPwaHeaders } from "./pwa.js";
 import { render, rowFields, rowTexts } from "./notification-texts.js";
@@ -2543,113 +2544,6 @@ app.post("/api/v1/organizations", auth, requireVerified, async (req, res, next) 
     next(e);
   }
 });
-app.get("/api/v1/mentors", async (req, res, next) => {
-  try {
-    const rows = await Mentor.findAll({
-      where: { published: true },
-      include: [
-        {
-          model: User,
-          attributes: ["id", "name", "username", "bio", "location"],
-        },
-      ],
-    });
-    res.json({ items: rows });
-  } catch (e) {
-    next(e);
-  }
-});
-app.post("/api/v1/mentors/:id/request", auth, requireVerified, async (req, res, next) => {
-  try {
-    const mentor = await Mentor.findOne({
-      where: { id: req.params.id, published: true },
-    });
-    if (!mentor || mentor.UserId === req.user.id)
-      return fail(res, 404, "not_found");
-    const message = clean(req.body.message, 1000);
-    if (message.length < 10) return fail(res, 400, "invalid_message");
-    // Prevent duplicate outstanding requests from the same member.
-    const prior = await MentorRequest.findOne({
-      where: { MentorId: mentor.id, UserId: req.user.id },
-    });
-    if (prior) return fail(res, 409, "request_exists");
-    const r = await MentorRequest.create({
-      MentorId: mentor.id,
-      UserId: req.user.id,
-      message,
-    });
-    await notify(
-      mentor.UserId,
-      "mentor_request",
-      { t: "mentor_request", name: req.user.name },
-      "/mentorship",
-    );
-    res.status(201).json({ id: r.id, status: r.status });
-  } catch (e) {
-    next(e);
-  }
-});
-app.post("/api/v1/mentors", auth, requireVerified, async (req, res, next) => {
-  try {
-    const expertise = clean(req.body.expertise, 160),
-      availability = clean(req.body.availability, 160);
-    if (expertise.length < 3) return fail(res, 400, "invalid_expertise");
-    const [m] = await Mentor.findOrCreate({
-      where: { UserId: req.user.id },
-      defaults: { expertise, availability, published: false },
-    });
-    await m.update({ expertise, availability, published: false });
-    res.json({ id: m.id, status: "pending_review" });
-  } catch (e) {
-    next(e);
-  }
-});
-app.get("/api/v1/mentorship", auth, async (req, res, next) => {
-  try {
-    const own = await Mentor.findOne({ where: { UserId: req.user.id } });
-    const [sent, incoming] = await Promise.all([
-      MentorRequest.findAll({
-        where: { UserId: req.user.id },
-        include: [
-          {
-            model: Mentor,
-            include: [{ model: User, attributes: ["name", "username"] }],
-          },
-        ],
-        order: [["createdAt", "DESC"]],
-      }),
-      own
-        ? MentorRequest.findAll({
-            where: { MentorId: own.id },
-            include: [{ model: User, attributes: ["name", "username"] }],
-            order: [["createdAt", "DESC"]],
-          })
-        : [],
-    ]);
-    res.json({ mentor: own, sent, incoming });
-  } catch (e) {
-    next(e);
-  }
-});
-app.patch("/api/v1/mentorship/:id", auth, async (req, res, next) => {
-  try {
-    const r = await MentorRequest.findByPk(req.params.id, { include: Mentor });
-    if (!r) return fail(res, 404, "not_found");
-    if (r.Mentor.UserId !== req.user.id) return fail(res, 403, "forbidden");
-    if (!["accepted", "declined"].includes(req.body.status))
-      return fail(res, 400, "invalid_status");
-    await r.update({ status: req.body.status });
-    await notify(
-      r.UserId,
-      "mentor_response",
-      { t: "mentor_response", status: r.status },
-      "/mentorship",
-    );
-    res.json({ status: r.status });
-  } catch (e) {
-    next(e);
-  }
-});
 async function blocked(a, b) {
   return !!(await Block.findOne({
     where: {
@@ -2855,36 +2749,6 @@ app.get("/api/v1/my-submissions", auth, async (req, res, next) => {
     next(e);
   }
 });
-app.get("/api/v1/admin/mentors", auth, admin, async (req, res, next) => {
-  try {
-    res.json({
-      items: await Mentor.findAll({
-        where: { published: false },
-        include: [{ model: User, attributes: ["name", "username"] }],
-      }),
-    });
-  } catch (e) {
-    next(e);
-  }
-});
-app.patch("/api/v1/admin/mentors/:id", auth, admin, async (req, res, next) => {
-  try {
-    const m = await Mentor.findByPk(req.params.id);
-    if (!m) return fail(res, 404, "not_found");
-    if (req.body.published !== true) return fail(res, 400, "invalid_status");
-    await m.update({ published: true });
-    await audit(req, "approve_mentor", "mentor", m.id);
-    await notify(
-      m.UserId,
-      "mentor_review",
-      { t: "mentor_published" },
-      "/mentorship",
-    );
-    res.json({ ok: true });
-  } catch (e) {
-    next(e);
-  }
-});
 app.post("/api/v1/admin/challenges", auth, admin, async (req, res, next) => {
   try {
     const title = clean(req.body.title, 160),
@@ -2974,16 +2838,14 @@ app.get("/api/v1/members/:username", async (req, res, next) => {
     });
     let mentor = null;
     if (mentorProfile) {
-      const requested =
-        req.user &&
-        !!(await MentorRequest.findOne({
-          where: { MentorId: mentorProfile.id, UserId: req.user.id },
-        }));
+      const last = req.user
+        ? await MentorRequest.findOne({ where: { MentorId: mentorProfile.id, UserId: req.user.id }, order: [["createdAt", "DESC"]] })
+        : null;
       mentor = {
         id: mentorProfile.id,
         expertise: mentorProfile.expertise,
         availability: mentorProfile.availability,
-        requested: !!requested,
+        requested: !askState(last).can,
       };
     }
     // Referral badge: the count is public only when the member has at least one rewarded invite.
@@ -4724,6 +4586,7 @@ registerEventRoutes(app, routeDeps);
 const cmsDeps = { ...routeDeps, CmsProgram, CmsRoom, CmsPartner, Offer, Claim, Perk, PerkApplication, moderationLimiter };
 registerAdminCmsRoutes(app, cmsDeps);
 registerPublicPageRoutes(app, cmsDeps);
+registerMentorshipRoutes(app, { ...routeDeps, sequelize, auth, admin, requireVerified, fail, clean, audit, notify, blocked, publish, User, Mentor, MentorRequest, Conversation, Message });
 registerSeoRoutes(app, cmsDeps);
 registerAdminFlagRoutes(app, routeDeps);
 registerSiteSettingRoutes(app, { ...routeDeps, superAdmin });
