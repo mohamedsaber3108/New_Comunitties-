@@ -1,0 +1,40 @@
+/* Rendered rich bodies (posts and comments). Imported by RichText.jsx. */
+.rich-body {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.rich-body p,
+.rich-body blockquote,
+.rich-body pre,
+.rich-body ul,
+.rich-body ol {
+  margin: 0 0 var(--space-2);
+}
+.rich-body > :last-child {
+  margin-bottom: 0;
+}
+.rich-body ul,
+.rich-body ol {
+  padding-inline-start: var(--space-5);
+}
+.rich-body blockquote {
+  border-inline-start: 3px solid var(--line);
+  padding-inline-start: var(--space-3);
+  color: var(--muted);
+}
+.rich-body pre {
+  background: var(--soft);
+  padding: var(--space-2) var(--space-2);
+  overflow-x: auto;
+  font-family: ui-monospace, monospace;
+  direction: ltr;
+  text-align: start;
+}
+.rich-body code {
+  font-family: ui-monospace, monospace;
+  background: var(--soft);
+  padding: 0 var(--space-1);
+}
+.rich-body a.rich-link {
+  text-decoration: underline;
+}

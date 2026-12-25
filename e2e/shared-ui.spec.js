@@ -74,8 +74,7 @@ test("Dialog in Arabic (RTL): Esc closes and focus returns", async ({ browser })
 
 async function checkArrows(page, list, forward, back) {
   const tabs = list.getByRole("tab");
-  // The page is lazy-loaded: wait for the tabs before counting them.
-  await expect(tabs.first()).toBeVisible();
+  await tabs.first().waitFor();
   const n = await tabs.count();
   expect(n).toBeGreaterThan(2);
   await tabs.first().focus();

@@ -1,0 +1,105 @@
+/* Threads, composer field and drafts (feature 2, 7, 4). Imported by comment-thread.jsx. */
+.comment-thread h2 {
+  font-size: var(--fs-20);
+}
+.comment-thread h2 span {
+  color: var(--muted);
+  font-size: var(--fs-16);
+}
+.comment-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.comment-item .comment-replies {
+  margin-inline-start: var(--space-5);
+  padding-inline-start: var(--space-3);
+  border-inline-start: 2px solid var(--line);
+}
+.comment-item.depth-3 > .comment-replies {
+  margin-inline-start: 0;
+  padding-inline-start: 0;
+  border-inline-start: 0;
+}
+.comment-body {
+  font-size: var(--fs-14);
+  margin: var(--space-1) 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.comment-body .rich-body {
+  white-space: normal;
+}
+.comment-deleted {
+  font-style: italic;
+  margin: var(--space-2) 0;
+}
+.comment-actions {
+  display: flex;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.comment-actions button,
+.comment-toggle,
+.comment-more {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  background: none;
+  border: 0;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--fs-14);
+  cursor: pointer;
+}
+.comment-actions button.selected {
+  color: var(--accent, currentColor);
+}
+.comment-actions button:focus-visible,
+.comment-toggle:focus-visible,
+.comment-more:focus-visible {
+  outline: 2px solid var(--focus, currentColor);
+  outline-offset: 1px;
+}
+.comment-main {
+  min-width: 0;
+}
+.comment-form {
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.comment-form .rich-input {
+  flex: 1;
+  min-width: 180px;
+}
+.rich-input {
+  position: relative;
+  min-width: 0;
+}
+.rich-input textarea {
+  width: 100%;
+}
+.rich-plain-line {
+  min-height: 44px;
+}
+.compose-row .rich-input {
+  flex: 1;
+}
+.draft-note {
+  font-size: var(--fs-12);
+  color: var(--muted);
+  min-height: 1em;
+}
+.post-body-rich {
+  white-space: normal;
+}
+.emoji-sheet .emoji-search {
+  width: 100%;
+}
+.feed-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 0 var(--space-3);
+}

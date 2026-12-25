@@ -197,7 +197,7 @@ test("community roles: grant, unique per community+user, scoped moderation, revo
   assert.equal((await Post.findByPk(pb.id)).status, "published");
   assert.ok(await Comment.findByPk(cb.id));
   assert.equal((await req(`/posts/${pa.id}/comments/${ca.id}`, "DELETE", undefined, c.cam)).status, 200);
-  assert.equal(await Comment.findByPk(ca.id), null);
+  assert.equal((await Comment.findByPk(ca.id)).status, "deleted"); // soft delete: replies keep their place (migration 0030)
   assert.equal((await req(`/posts/${pa.id}`, "DELETE", undefined, c.cam)).status, 200);
   assert.equal((await Post.findByPk(pa.id)).status, "hidden");
   // A plain member with no role still cannot.

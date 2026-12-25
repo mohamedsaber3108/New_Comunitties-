@@ -103,7 +103,6 @@ export function MentionSuggest({ inputRef, value, onChange, search, L }) {
     if (!el) return;
     el.setAttribute("aria-autocomplete", "list");
     el.setAttribute("aria-controls", listId);
-    el.setAttribute("aria-expanded", open ? "true" : "false");
     if (open) el.setAttribute("aria-activedescendant", `${listId}-${active}`);
     else el.removeAttribute("aria-activedescendant");
   });

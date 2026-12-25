@@ -5,7 +5,7 @@
 // when the route changes.
 /* global document, window */ // used only inside page.evaluate() callbacks
 import { test, expect } from "@playwright/test";
-import { uniqueEmail, signUp, verifyEmail, makeAdmin } from "./helpers.js";
+import { uniqueEmail, signUp, verifyEmail, makeAdmin, fillRich } from "./helpers.js";
 
 async function person(browser, role, lang = "en") {
   const ctx = await browser.newContext();
@@ -187,7 +187,7 @@ test("a failed refresh keeps the old posts under a stale note; Try again clears 
     await page.goto("/feed");
     await page.getByRole("button", { name: "LaunchPad", exact: true }).click();
     const text = `Old post kept ${Date.now()}`;
-    await page.locator("form.compose textarea").fill(text);
+    await fillRich(page.locator("form.compose"), text);
     await page.getByRole("button", { name: /publish/i }).first().click();
     await expect(page.locator(".toast.toast-success", { hasText: "Your post is published" })).toBeVisible();
     await page.goto("/communities/launchpad");
